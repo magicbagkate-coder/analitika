@@ -10,6 +10,7 @@ import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-cha
 import { TelegramService } from '../telegram/telegram.service';
 import { ANALYSIS_WINDOW_HOURS, TARGET_STATUS, filterToRecentWindow, needsEvaluation } from '../evaluation/evaluation.constants';
 import { getKyivHourMinute } from '../kyiv-time';
+import { isLostChat } from './is-lost-chat';
 import { formatAttentionBlock, formatChatBlock, formatSummaryBlock } from './status-report-formatter';
 import { QUIET_HOURS_BEFORE_EVALUATING } from './status-report.constants';
 import type { PatternSynthesisResult } from '../evaluation/evaluation.types';
@@ -19,7 +20,6 @@ import type { ChatOutcome } from './status-report.types';
 
 const DELAY_BETWEEN_REQUESTS_MS = 1500;
 const PAGE_SIZE = 50;
-const LOST_THRESHOLD_MINUTES = 20;
 const REPORTS_DIR = join(process.cwd(), 'reports');
 
 /**
@@ -225,25 +225,11 @@ export class StatusReportService {
       closingSummary: evaluation.closingSummary,
       mistakes: evaluation.mistakes,
       recommendation: evaluation.recommendation,
-      isLost: this.isLost(messagesResponse.data),
+      isLost: isLostChat({ messages: messagesResponse.data, nowMs: Date.now() }),
       clientConflict: evaluation.clientConflict,
       responseTimes: evaluation.responseTimes,
     };
   }
-
-  /**
-   * Lost = last message is from the client (no managerName) AND it's been sitting unanswered
-   * for at least LOST_THRESHOLD_MINUTES — a client who wrote 5 minutes ago isn't "lost" yet.
-   * messages is newest-first (Sitniks API order) — [0] is the actual last message, not [length - 1].
-   */
-  private isLost(messages: ChatMessage[]): boolean {
-    const latestMessage = messages[0];
-    if (!latestMessage || latestMessage.managerName) return false;
-
-    const minutesSinceLastMessage = (Date.now() - new Date(latestMessage.createdAt).getTime()) / (60 * 1000);
-    return minutesSinceLastMessage >= LOST_THRESHOLD_MINUTES;
-  }
-
 
   /** Skip chats still being actively worked — judge only ones that have gone quiet. */
   private isQuietLongEnough(chat: ChatListItem): boolean {

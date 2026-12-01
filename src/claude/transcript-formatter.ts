@@ -27,11 +27,16 @@ const UNKNOWN_ATTACHMENT_LABEL = '[вкладення]';
  * bot, not the client — everything else unnamed is a genuine client message.
  */
 export function formatTranscript(messages: ChatMessage[]): string {
-  const accountSentBy = messages.find((message) => message.managerName)?.sentBy;
+  const accountSentBy = findAccountSentBy(messages);
 
   return sortChronologically(messages)
     .map((message) => `[${toKyivTime(message.createdAt)}] ${speakerLabel(message, accountSentBy)}: ${messageContent(message)}${unreadMarker(message)}`)
     .join('\n');
+}
+
+/** The shop account's own `sentBy`: unnamed messages sharing it are the auto-responder or our touch bot, not the client. */
+export function findAccountSentBy(messages: ChatMessage[]): string | undefined {
+  return messages.find((message) => message.managerName)?.sentBy;
 }
 
 /** Sitniks returns newest-first; read backwards, "which message came first" (order of the reply, who answered what) gets judged wrongly. */
