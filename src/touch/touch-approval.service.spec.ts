@@ -16,7 +16,7 @@ function build(params: { claimWins?: boolean; pending?: Array<{ id: string }>; a
   const sender = { sendTouch: jest.fn().mockResolvedValue(undefined) };
   const telegram = { sendOwnerMessage: jest.fn().mockResolvedValue(undefined) };
   const service = new TouchApprovalService(bot as never, log as never, sender as never, telegram as never);
-  service.startListening({ onForce: async (attemptId) => `forced ${attemptId}` });
+  service.startListening({ onForce: async (attemptId) => `forced ${attemptId}`, onRetry: async (chatId) => `retried ${chatId}` });
   return { service, bot, log, sender, telegram, press: (data: string) => handlers!.onButton({ data, messageId: 1 }), type: (text: string) => handlers!.onText(text) };
 }
 

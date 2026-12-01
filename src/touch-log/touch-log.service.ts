@@ -42,6 +42,11 @@ export class TouchLogService {
     await this.repository.update(params.id, { missingAlertedAt: new Date(), missingAlertedKey: params.key });
   }
 
+  /** The owner says she added the article or the video: the chat may be named again if something is still missing. */
+  async clearMissingAlerted(chatId: string): Promise<void> {
+    await this.repository.update({ chatId, state: 'watching' }, { missingAlertedAt: null, missingAlertedKey: null });
+  }
+
   async savePlan(params: { id: string; plan: TouchPlan }): Promise<void> {
     const { article, videos, messageText } = params.plan;
     await this.repository.update(params.id, { article, videos, messageText });

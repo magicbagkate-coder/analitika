@@ -10,9 +10,12 @@ const APPROVE_PREFIX = 'approve:';
 const SKIP_PREFIX = 'skip:';
 const EDIT_PREFIX = 'edit:';
 export const FORCE_PREFIX = 'force:';
+export const RETRY_PREFIX = 'retry:';
 const OWNER_YES = new Set(['ок', 'ok', 'да', 'так']);
 const CANCEL_WORDS = new Set(['отмена', 'отменить', 'cancel']);
 const MAX_OWN_TEXT_LENGTH = 900;
+
+type ExtraButtons = { onForce: (attemptId: string) => Promise<string>; onRetry: (chatId: string) => Promise<string> };
 
 /**
  * The owner's yes or no for the first touches (2026-11-20): the bot shows what it wants to send, with buttons;
@@ -33,10 +36,10 @@ export class TouchApprovalService {
     private readonly telegramService: TelegramService,
   ) {}
 
-  /** `onForce` answers the "touch anyway" buttons of the skipped list; it lives outside to keep this service free of a cycle. */
-  startListening(extra: { onForce: (attemptId: string) => Promise<string> }): void {
+  /** `onForce` answers the "touch anyway" buttons and `onRetry` the "added the article / the video" ones; both live outside to keep this service free of a cycle. */
+  startListening(extra: ExtraButtons): void {
     this.telegramOwnerBotService.startPolling({
-      onButton: (press) => this.handleButton({ press, onForce: extra.onForce }),
+      onButton: (press) => this.handleButton({ press, extra }),
       onText: (text) => this.handleText(text),
     });
   }
@@ -61,12 +64,13 @@ export class TouchApprovalService {
     await this.touchLogService.markPendingApproval({ id: attempt.id, approvalMessageId });
   }
 
-  private async handleButton(params: { press: ButtonPress; onForce: (attemptId: string) => Promise<string> }): Promise<string> {
+  private async handleButton(params: { press: ButtonPress; extra: ExtraButtons }): Promise<string> {
     const { data } = params.press;
     if (data.startsWith(APPROVE_PREFIX)) return this.approve(data.slice(APPROVE_PREFIX.length));
     if (data.startsWith(SKIP_PREFIX)) return this.skip(data.slice(SKIP_PREFIX.length));
     if (data.startsWith(EDIT_PREFIX)) return this.startEditing(data.slice(EDIT_PREFIX.length));
-    if (data.startsWith(FORCE_PREFIX)) return params.onForce(data.slice(FORCE_PREFIX.length));
+    if (data.startsWith(FORCE_PREFIX)) return params.extra.onForce(data.slice(FORCE_PREFIX.length));
+    if (data.startsWith(RETRY_PREFIX)) return params.extra.onRetry(data.slice(RETRY_PREFIX.length));
     return 'Неизвестная кнопка';
   }
 

@@ -3,12 +3,12 @@ import { TouchForceService } from './touch-force.service';
 const DETAILS = { id: 'c1', status: 'Вибір товару', tags: [], assignedManagerId: null, clientId: null, userName: 'Іра', initialSource: 'instagram' };
 
 function build(params: { attempt: object | null; result?: object }) {
-  const log = { findById: jest.fn().mockResolvedValue(params.attempt) };
+  const log = { findById: jest.fn().mockResolvedValue(params.attempt), clearMissingAlerted: jest.fn().mockResolvedValue(undefined) };
   const chats = { getChat: jest.fn().mockResolvedValue(DETAILS) };
   const chat = { processChat: jest.fn().mockResolvedValue({ hasUnansweredTouch: false, touched: true, noArticle: false, noVideo: [], skipped: null, ...params.result }) };
   const telegram = { sendOwnerMessage: jest.fn().mockResolvedValue(undefined) };
   const service = new TouchForceService(log as never, chats as never, chat as never, telegram as never);
-  return { service, chat, telegram };
+  return { service, chat, telegram, log };
 }
 
 const SKIPPED = { chatId: 'c1', clientName: 'Іра', state: 'skipped' };
@@ -39,5 +39,25 @@ describe('TouchForceService', () => {
     await service.forceTouch('a1');
     await settle();
     expect(telegram.sendOwnerMessage).toHaveBeenCalledWith(expect.stringContaining('нет заметки с артикулом'));
+  });
+});
+
+describe('TouchForceService.retryTouch', () => {
+  it('forgets the old "missing" alert and prepares the touch by the usual rules, not against the dialog', async () => {
+    const { service, chat, log, telegram } = build({ attempt: null });
+    expect(await service.retryTouch('c1')).toBe('Проверяю чат…');
+    await settle();
+
+    expect(log.clearMissingAlerted).toHaveBeenCalledWith('c1');
+    expect(chat.processChat).toHaveBeenCalledWith(expect.objectContaining({ pass: 'morning', force: false, chat: expect.objectContaining({ id: 'c1' }) }));
+    expect(telegram.sendOwnerMessage).not.toHaveBeenCalled();
+  });
+
+  it('names the article that still has no video', async () => {
+    const noVideo = [{ chatId: 'c1', clientName: 'Іра', article: 'M1111' }];
+    const { service, telegram } = build({ attempt: null, result: { touched: false, noVideo } });
+    await service.retryTouch('c1');
+    await settle();
+    expect(telegram.sendOwnerMessage).toHaveBeenCalledWith(expect.stringContaining('M1111'));
   });
 });
