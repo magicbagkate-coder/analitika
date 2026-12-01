@@ -9,6 +9,7 @@ function chatLine(chat: ChatRef): string {
 }
 
 function planLines(plan: TouchPlan): string[] {
+  if (plan.videos.length === 0) return ['1️⃣ 🚫 Без видео — только текст', `2️⃣ ${escapeHtml(plan.messageText)}`];
   const names = plan.videos.map((video) => escapeHtml(video.fileName)).join(', ');
   return [`1️⃣ 🎬 Видео (${plan.videos.length}): ${names}`, `2️⃣ ${escapeHtml(plan.messageText)}`];
 }
@@ -65,6 +66,7 @@ export function formatDoubleTouchRefused(params: ChatRef & { earlierAt: Date }):
 }
 
 export function formatTouchSent(params: ChatRef & { videoFileNames: string[] }): string {
+  if (params.videoFileNames.length === 0) return `✅ Касание без видео отправлено: ${chatLine(params)}`;
   return `✅ Касание отправлено: ${chatLine(params)}, видео ${escapeHtml(params.videoFileNames.join(', '))}`;
 }
 

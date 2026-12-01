@@ -11,11 +11,16 @@ const SKIP_PREFIX = 'skip:';
 const EDIT_PREFIX = 'edit:';
 export const FORCE_PREFIX = 'force:';
 export const RETRY_PREFIX = 'retry:';
+export const TEXT_ONLY_PREFIX = 'textonly:';
 const OWNER_YES = new Set(['ок', 'ok', 'да', 'так']);
 const CANCEL_WORDS = new Set(['отмена', 'отменить', 'cancel']);
 const MAX_OWN_TEXT_LENGTH = 900;
 
-type ExtraButtons = { onForce: (attemptId: string) => Promise<string>; onRetry: (chatId: string) => Promise<string> };
+type ExtraButtons = {
+  onForce: (attemptId: string) => Promise<string>;
+  onRetry: (chatId: string) => Promise<string>;
+  onTextOnly: (chatId: string) => Promise<string>;
+};
 
 /**
  * The owner's yes or no for the first touches (2026-11-20): the bot shows what it wants to send, with buttons;
@@ -36,7 +41,7 @@ export class TouchApprovalService {
     private readonly telegramService: TelegramService,
   ) {}
 
-  /** `onForce` answers the "touch anyway" buttons and `onRetry` the "added the article / the video" ones; both live outside to keep this service free of a cycle. */
+  /** The handlers answer the "touch anyway", "added the article / the video" and "touch without video" buttons; they live outside to keep this service free of a cycle. */
   startListening(extra: ExtraButtons): void {
     this.telegramOwnerBotService.startPolling({
       onButton: (press) => this.handleButton({ press, extra }),
@@ -71,6 +76,7 @@ export class TouchApprovalService {
     if (data.startsWith(EDIT_PREFIX)) return this.startEditing(data.slice(EDIT_PREFIX.length));
     if (data.startsWith(FORCE_PREFIX)) return params.extra.onForce(data.slice(FORCE_PREFIX.length));
     if (data.startsWith(RETRY_PREFIX)) return params.extra.onRetry(data.slice(RETRY_PREFIX.length));
+    if (data.startsWith(TEXT_ONLY_PREFIX)) return params.extra.onTextOnly(data.slice(TEXT_ONLY_PREFIX.length));
     return 'Неизвестная кнопка';
   }
 

@@ -23,7 +23,14 @@ export type TouchPlanResult = {
   plan: TouchPlan | null;
 };
 
-export type PlanTouchParams = { chatId: string; clientName: string; messagesNewestFirst: ChatMessage[]; forceTouch?: boolean };
+export type PlanTouchParams = {
+  chatId: string;
+  clientName: string;
+  messagesNewestFirst: ChatMessage[];
+  forceTouch?: boolean;
+  /** The owner chose a touch without video: no article is looked up, only the reminder text is written. */
+  textOnly?: boolean;
+};
 
 /**
  * Turns a chat that is due for a touch into what would be sent: the articles from the chat's internal notes (one
@@ -41,24 +48,33 @@ export class TouchPlannerService {
   ) {}
 
   async planTouch(params: PlanTouchParams): Promise<TouchPlanResult> {
+    if (params.textOnly) return this.finishPlan({ params, article: '', videos: [], missing: [] });
     const notes = await this.sitniksChatMessagesService.listInternalNotes({ chatId: params.chatId, limit: NOTES_TO_READ });
     const library = await this.touchVideoLibraryService.listVideos();
     const pick = pickTouchVideos({ noteTexts: notes.map((note) => note.text), fileNames: library.map((file) => file.fileName) });
+    // One missing video holds the whole touch back: the client gets all the videos at once (owner, 2026-12-01).
+    if (pick.status === 'found' && pick.missing.length > 0) return { status: 'no-video', skipReason: null, missing: pick.missing, plan: null };
     if (pick.status !== 'found') return { status: pick.status, skipReason: null, missing: pick.missing, plan: null };
 
     const videos = pick.found.flatMap((item): PlannedVideo[] => {
       const file = library.find((candidate) => candidate.fileName === item.fileName);
       return file ? [{ fileId: file.fileId, fileName: file.fileName, article: item.article }] : [];
     });
+    return this.finishPlan({ params, article: pick.found.map((item) => item.article).join(', '), videos, missing: pick.missing });
+  }
+
+  /** The text is written last. A touch without video has an empty article and no videos, which is how the sender tells it from a lost plan. */
+  private async finishPlan(params: { params: PlanTouchParams; article: string; videos: PlannedVideo[]; missing: string[] }): Promise<TouchPlanResult> {
+    const { videos, missing, article } = params;
     const examples = await this.touchLogService.findRecentCorrections(RECENT_CORRECTIONS);
     const recentTexts = await this.touchLogService.findRecentTouchTexts(RECENT_SENT_TEXTS);
     // Claude reads the dialog first: a chat where the client has said no costs no compression and no video.
-    const decision = await this.claudeTouchService.writeTouchTexts({ clientName: params.clientName, messagesNewestFirst: params.messagesNewestFirst, videoCount: videos.length, forceTouch: params.forceTouch, examples, recentTexts });
+    const { clientName, messagesNewestFirst, forceTouch } = params.params;
+    const decision = await this.claudeTouchService.writeTouchTexts({ clientName, messagesNewestFirst, videoCount: videos.length, forceTouch, examples, recentTexts });
     if (!decision.shouldTouch) return { status: 'skip', skipReason: decision.skipReason, missing: [], plan: null };
 
     // The light copies are made now if the background round has not got to them yet; a failed one is sent as the original.
     for (const video of videos) await this.touchVideoCompressorService.ensureCompressed(video.fileId);
-    const article = pick.found.map((item) => item.article).join(', ');
-    return { status: 'ready', skipReason: null, missing: pick.missing, plan: { article, videos, messageText: decision.messageText } };
+    return { status: 'ready', skipReason: null, missing, plan: { article, videos, messageText: decision.messageText } };
   }
 }

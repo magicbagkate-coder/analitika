@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppConfigService } from '../config/app-config.service';
 import { createAnthropicClient, withHardTimeout } from './anthropic-client';
 import { formatTranscript } from './transcript-formatter';
+import { plainMessage, TEXT_ONLY_RULE } from './touch-plain-messages';
 import { findBannedWord, findCopiedPhrase, findUnknownProduct } from './touch-copy-check';
 import { findUnprovenDetails, type UsedDetail } from './touch-message-check';
 import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages.types';
@@ -16,10 +17,6 @@ const MANY_VIDEOS_RULE =
   'Надіслано {count} відео — це кілька варіантів сумочок. Пиши про варіанти: починай "Знайшла для Вас кілька чудових варіантів — ' +
   'відправляю відеоогляди", похвали їх загалом, а запитання зроби про вибір: "Який варіант Вам сподобався найбільше? Допоможу з ' +
   'оформленням замовлення". Не пиши "ця сумка" в однині.';
-
-// Sent instead of a message whose bag details the dialog does not prove: no detail at all, only general praise.
-const PLAIN_MESSAGE_ONE = 'Знайшла для Вас чудовий відеоогляд цієї моделі 🤍 Вона дуже стильна та елегантна. Чи хотіли б Ви обрати її для себе? Якщо так, допоможу з оформленням замовлення';
-const PLAIN_MESSAGE_MANY = 'Знайшла для Вас кілька чудових варіантів — відправляю відеоогляди 🤍 Які ж вони стильні! Який варіант Вам сподобався найбільше? Допоможу з оформленням замовлення';
 
 // The owner pressed "touch anyway": step 1 is settled, and a price or a pending question must not make the text clumsy.
 const FORCED_TOUCH_RULE =
@@ -63,7 +60,7 @@ export class ClaudeTouchService {
     const prompt = this.buildPrompt({ clientName: params.clientName, transcript, videoCount: params.videoCount, forceTouch: params.forceTouch === true, examples: params.examples ?? [], recentTexts: params.recentTexts ?? [] });
     const written = await this.writeWithoutCopying({ prompt, transcript, videoCount: params.videoCount });
     // Forced touch: a "no" from the model must not stop it — the plain message goes out instead.
-    const decided = params.forceTouch && !written.shouldTouch ? { shouldTouch: true, skipReason: '', messageText: params.videoCount > 1 ? PLAIN_MESSAGE_MANY : PLAIN_MESSAGE_ONE } : written;
+    const decided = params.forceTouch && !written.shouldTouch ? { shouldTouch: true, skipReason: '', messageText: plainMessage(params.videoCount) } : written;
     return this.proveDetails({ texts: decided, transcript, videoCount: params.videoCount });
   }
 
@@ -90,7 +87,7 @@ export class ClaudeTouchService {
     const second = await this.askWriter(`${params.prompt}\n\nУВАГА: у твоїй попередній версії ${fault}. Напиши повідомлення ЗАНОВО: своїми словами, без фраз менеджерки, без пестливих слів (кажи "сумка", "модель") і без слова "виглядає".`);
     if (!second.shouldTouch || this.findFault({ texts: second, transcript: params.transcript }) === null) return second;
     this.logger.warn(`Touch message still has a fault (${fault}), sending the plain one`);
-    return { shouldTouch: true, skipReason: '', messageText: params.videoCount > 1 ? PLAIN_MESSAGE_MANY : PLAIN_MESSAGE_ONE };
+    return { shouldTouch: true, skipReason: '', messageText: plainMessage(params.videoCount) };
   }
 
   /** What is wrong with a written message, in words for the writer: a phrase copied from the dialog, or a diminutive. */
@@ -111,7 +108,7 @@ export class ClaudeTouchService {
     const unproven = findUnprovenDetails({ messageText: texts.messageText, transcript: params.transcript, usedDetails: texts.usedDetails ?? [] });
     if (unproven.length === 0) return texts;
     this.logger.warn(`Touch message had details the dialog does not prove (${unproven.join(', ')}), sending the plain one`);
-    return { shouldTouch: true, skipReason: '', messageText: params.videoCount > 1 ? PLAIN_MESSAGE_MANY : PLAIN_MESSAGE_ONE };
+    return { shouldTouch: true, skipReason: '', messageText: plainMessage(params.videoCount) };
   }
 
   private buildPrompt(params: { clientName: string; transcript: string; videoCount: number; forceTouch: boolean; examples: StyleExample[]; recentTexts: string[] }): string {
@@ -120,6 +117,7 @@ export class ClaudeTouchService {
       'Клієнтка мовчить після розмови з менеджером; їй ось-ось надішлють відео сумки.',
       '',
       params.forceTouch ? FORCED_TOUCH_RULE : '',
+      params.videoCount === 0 ? TEXT_ONLY_RULE : '',
       'КРОК 1. Вирішуй, чи доречне це повідомлення взагалі. НЕ торкайся (shouldTouch=false) ЛИШЕ коли з переписки ЯСНО видно одне з:',
       '— клієнтка відмовилась остаточно або не цікавиться ("не потрібно", "не цікаво", "передумала", "не буду");',
       '— просила більше не писати;',
@@ -166,11 +164,16 @@ export class ClaudeTouchService {
       '',
       ...this.buildExamplesBlock(params.examples),
       ...this.buildRecentBlock(params.recentTexts),
-      params.videoCount > 1 ? MANY_VIDEOS_RULE.replace('{count}', String(params.videoCount)) : 'Надіслано одне відео — пиши про одну сумку.',
+      this.buildVideoCountLine(params.videoCount),
       '',
       `Клієнтка: ${params.clientName}`,
       `ПЕРЕПИСКА:\n${params.transcript}`,
     ].join('\n');
+  }
+
+  private buildVideoCountLine(videoCount: number): string {
+    if (videoCount === 0) return '';
+    return videoCount > 1 ? MANY_VIDEOS_RULE.replace('{count}', String(videoCount)) : 'Надіслано одне відео — пиши про одну сумку.';
   }
 
   /** The owner's corrections, newest first: her wording and tone, not a script — and still no details the dialog lacks. */

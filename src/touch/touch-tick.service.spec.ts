@@ -42,7 +42,7 @@ describe('TouchTickService', () => {
     expect(ownerBot.sendWithButtons).toHaveBeenCalledTimes(1);
     expect(telegram.sendOwnerMessage).not.toHaveBeenCalled();
     const { text, rows } = ownerBot.sendWithButtons.mock.calls[0][0] as { text: string; rows: { data: string }[][] };
-    expect(rows.map((row) => row[0].data)).toEqual(['retry:1', 'retry:3', 'retry:2']);
+    expect(rows.map((row) => row[0].data)).toEqual(['retry:1', 'textonly:1', 'retry:3', 'textonly:3', 'retry:2', 'textonly:2']);
     expect(text).toContain('client-1');
     expect(text).toContain('client-3');
     expect(text).toContain('X9999');
@@ -57,7 +57,7 @@ describe('TouchTickService', () => {
     const { text, rows } = ownerBot.sendWithButtons.mock.calls[0][0] as { text: string; rows: { data: string }[][] };
     expect(text).toContain('Не касаемся');
     expect(text).toContain('не цікаво');
-    expect(rows.map((row) => row[0].data)).toEqual(['retry:3', 'force:att-1', 'force:att-2']);
+    expect(rows.map((row) => row[0].data)).toEqual(['retry:3', 'textonly:3', 'force:att-1', 'force:att-2']);
   });
 
   it('says nothing when every chat had what it needed', async () => {

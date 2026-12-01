@@ -43,6 +43,16 @@ describe('TouchForceService', () => {
   });
 });
 
+describe('TouchForceService.textOnlyTouch', () => {
+  it('prepares a touch without video by the usual rules, not against the dialog', async () => {
+    const { service, chat } = build({ attempt: null });
+    expect(await service.textOnlyTouch('c1')).toBe('Готовлю касание без видео…');
+    await settle();
+
+    expect(chat.processChat).toHaveBeenCalledWith(expect.objectContaining({ pass: 'morning', force: false, textOnly: true, chat: expect.objectContaining({ id: 'c1' }) }));
+  });
+});
+
 describe('TouchForceService.retryTouch', () => {
   it('forgets the old "missing" alert and prepares the touch by the usual rules, not against the dialog', async () => {
     const { service, chat, log, telegram } = build({ attempt: null });
@@ -61,6 +71,6 @@ describe('TouchForceService.retryTouch', () => {
     await settle();
     const sent = ownerBot.sendWithButtons.mock.calls[0][0] as { text: string; rows: { data: string }[][] };
     expect(sent.text).toContain('M1111');
-    expect(sent.rows[0][0].data).toBe('retry:c1');
+    expect(sent.rows.map((row) => row[0].data)).toEqual(['retry:c1', 'textonly:c1']);
   });
 });

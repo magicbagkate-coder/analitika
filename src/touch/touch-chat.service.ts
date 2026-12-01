@@ -15,7 +15,14 @@ import type { TouchAttemptEntity } from '../touch-log/touch-attempt.entity';
 
 export type TouchPass = 'regular' | 'morning';
 
-export type ProcessChatParams = { chat: ChatListItem; pass: TouchPass; /** The owner chose "touch anyway" for a chat the dialog had ruled out. */ force?: boolean };
+export type ProcessChatParams = {
+  chat: ChatListItem;
+  pass: TouchPass;
+  /** The owner chose "touch anyway" for a chat the dialog had ruled out. */
+  force?: boolean;
+  /** The owner chose "touch without video" for a chat that lacked an article or a video. */
+  textOnly?: boolean;
+};
 
 export type ProcessChatResult = {
   /** A touch went out earlier and the client has not written since — the morning pass closes such a chat. */
@@ -69,7 +76,7 @@ export class TouchChatService {
       hasUnansweredTouch: hasUnansweredTouch && params.chat.status !== TEST_STATUS,
       initialSource: params.chat.initialSource,
     });
-    const outcome = await this.act({ decision, chat: params.chat, anchorMessageId: facts.anchorMessageId, attempt, messages: response.data, force: params.force === true });
+    const outcome = await this.act({ decision, chat: params.chat, anchorMessageId: facts.anchorMessageId, attempt, messages: response.data, force: params.force === true, textOnly: params.textOnly === true });
     return { hasUnansweredTouch, ...outcome };
   }
 
@@ -94,7 +101,7 @@ export class TouchChatService {
     else if (attempt.state !== 'watching') return NOTHING_HAPPENED;
 
     const clientName = attempt.clientName;
-    const planned = await this.touchPlannerService.planTouch({ chatId: attempt.chatId, clientName, messagesNewestFirst: params.messages, forceTouch: params.force });
+    const planned = await this.touchPlannerService.planTouch({ chatId: attempt.chatId, clientName, messagesNewestFirst: params.messages, forceTouch: params.force, textOnly: params.textOnly });
     if (planned.status === 'skip') return this.skipByMeaning({ attempt, reason: planned.skipReason ?? '' });
     if (planned.status !== 'ready' || !planned.plan) return this.reportMissing({ attempt, planned });
 
@@ -198,4 +205,5 @@ type ActParams = {
   attempt: TouchAttemptEntity | null;
   messages: Parameters<TouchPlannerService['planTouch']>[0]['messagesNewestFirst'];
   force: boolean;
+  textOnly: boolean;
 };

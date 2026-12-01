@@ -4,11 +4,11 @@ import { TelegramOwnerBotService } from '../telegram/telegram-owner-bot.service'
 import { TelegramService } from '../telegram/telegram.service';
 import { escapeHtml } from '../telegram/telegram-format';
 import { TouchLogService } from '../touch-log/touch-log.service';
-import { RETRY_PREFIX } from './touch-approval.service';
+import { RETRY_PREFIX, TEXT_ONLY_PREFIX } from './touch-approval.service';
 import { TouchChatService, type ProcessChatResult } from './touch-chat.service';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
 
-type PrepareParams = { chatId: string; clientName?: string; force: boolean };
+type PrepareParams = { chatId: string; clientName?: string; force: boolean; textOnly?: boolean };
 
 /**
  * The owner's buttons under the "what the bot could not do" message: "touch anyway" under a skipped client
@@ -46,6 +46,12 @@ export class TouchForceService {
     return 'Проверяю чат…';
   }
 
+  /** "Touch without video" (owner, 2026-12-01): no video exists, so the bot prepares a general reminder text and asks her to approve it. */
+  async textOnlyTouch(chatId: string): Promise<string> {
+    this.prepareInBackground({ chatId, force: false, textOnly: true });
+    return 'Готовлю касание без видео…';
+  }
+
   private prepareInBackground(params: PrepareParams): void {
     void this.prepare(params).catch((error) => this.logger.error(`Touch preparation failed: ${(error as Error).message}`));
   }
@@ -64,7 +70,7 @@ export class TouchForceService {
         userNickName: details.userNickName,
         initialSource: details.initialSource,
       };
-      const result = await this.touchChatService.processChat({ chat, pass: 'morning', force: params.force });
+      const result = await this.touchChatService.processChat({ chat, pass: 'morning', force: params.force, textOnly: params.textOnly });
       if (!result.touched) await this.tellFailure({ chatId: params.chatId, clientName, result });
     } catch (error) {
       await this.tell(`⚠️ Не вышло подготовить касание для ${escapeHtml(clientName)}: ${escapeHtml((error as Error).message)}`);
@@ -83,7 +89,11 @@ export class TouchForceService {
     const text = `⚠️ Не вышло подготовить касание для ${escapeHtml(clientName)}: ${this.explain(result)}`;
     if (!result.noArticle && result.noVideo.length === 0) return this.tell(text);
     const label = result.noArticle ? 'Добавила артикул' : 'Добавила видео';
-    await this.telegramOwnerBotService.sendWithButtons({ text, rows: [[{ label: `${label}: ${clientName}`.slice(0, 40), data: `${RETRY_PREFIX}${chatId}` }]] });
+    const rows = [
+      [{ label: `${label}: ${clientName}`.slice(0, 40), data: `${RETRY_PREFIX}${chatId}` }],
+      [{ label: `Касание без видео: ${clientName}`.slice(0, 40), data: `${TEXT_ONLY_PREFIX}${chatId}` }],
+    ];
+    await this.telegramOwnerBotService.sendWithButtons({ text, rows });
   }
 
   private async tell(text: string): Promise<void> {

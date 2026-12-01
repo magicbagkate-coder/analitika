@@ -52,7 +52,9 @@ export class TouchSenderService {
   async sendTouch(params: SendTouchParams): Promise<void> {
     const { attempt } = params;
     const videos = attempt.videos ?? [];
-    if (videos.length === 0 || !attempt.messageText) throw new Error(`Touch ${attempt.id} has no plan to send`);
+    // A touch without video (owner, 2026-12-01) has an EMPTY article; a row that merely lost its plan has none at all.
+    const textOnly = videos.length === 0 && attempt.article === '';
+    if ((videos.length === 0 && !textOnly) || !attempt.messageText) throw new Error(`Touch ${attempt.id} has no plan to send`);
     if (await this.refuseDoubleTouch(attempt)) return;
 
     for (const [index, video] of videos.entries()) {
@@ -61,8 +63,8 @@ export class TouchSenderService {
       if (failure) return this.finishWithTrouble(failure);
     }
 
-    await this.delay(this.messageGapMs);
-    const message = await this.sendStep({ chatId: attempt.chatId, name: 'сообщение', body: { text: attempt.messageText } });
+    if (!textOnly) await this.delay(this.messageGapMs);
+    const message =await this.sendStep({ chatId: attempt.chatId, name: 'сообщение', body: { text: attempt.messageText } });
     if (message.result.outcome !== 'sent') return this.finishWithTrouble({ attempt, step: message, nothingSent: false });
 
     await this.touchLogService.finishSend({ id: attempt.id, state: 'sent' });

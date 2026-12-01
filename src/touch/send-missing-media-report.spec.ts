@@ -8,7 +8,7 @@ function build() {
 }
 
 describe('sendMissingMediaReport', () => {
-  it('puts "added the article", "added the video" and "touch anyway" buttons under their clients, one row each', async () => {
+  it('puts "added the article / the video", "touch without video" and "touch anyway" buttons under their clients, one row each', async () => {
     const { ownerBot, send } = build();
     const missing = emptyMissingMedia();
     missing.noArticle.push({ chatId: '10', clientName: 'ann' });
@@ -19,7 +19,9 @@ describe('sendMissingMediaReport', () => {
     const rows = ownerBot.sendWithButtons.mock.calls[0][0].rows;
     expect(rows).toEqual([
       [{ label: 'Добавила артикул: ann', data: 'retry:10' }],
+      [{ label: 'Касание без видео: ann', data: 'textonly:10' }],
       [{ label: 'Добавила видео: olga', data: 'retry:20' }],
+      [{ label: 'Касание без видео: olga', data: 'textonly:20' }],
       [{ label: 'Всё равно коснуться: kate', data: 'force:a30' }],
     ]);
   });

@@ -1,6 +1,6 @@
 import { TelegramOwnerBotService } from '../telegram/telegram-owner-bot.service';
 import { TelegramService } from '../telegram/telegram.service';
-import { FORCE_PREFIX, RETRY_PREFIX } from './touch-approval.service';
+import { FORCE_PREFIX, RETRY_PREFIX, TEXT_ONLY_PREFIX } from './touch-approval.service';
 import { formatMissingMedia, type MissingMedia } from './touch-messages';
 import type { OwnerButton } from '../telegram/telegram-owner-bot.service';
 
@@ -25,9 +25,10 @@ function uniqueChats<Chat extends { chatId: string }>(chats: Chat[]): Chat[] {
 export async function sendMissingMediaReport(params: MissingMediaReport): Promise<void> {
   const { missing } = params;
   const text = formatMissingMedia(missing);
+  const withoutVideoRow = (chat: { chatId: string; clientName: string }): OwnerButton[] => buttonRow({ label: `Касание без видео: ${chat.clientName}`, data: `${TEXT_ONLY_PREFIX}${chat.chatId}` });
   const rows = [
-    ...uniqueChats(missing.noArticle).slice(0, MAX_BUTTONS).map((chat) => buttonRow({ label: `Добавила артикул: ${chat.clientName}`, data: `${RETRY_PREFIX}${chat.chatId}` })),
-    ...uniqueChats(missing.noVideo).slice(0, MAX_BUTTONS).map((chat) => buttonRow({ label: `Добавила видео: ${chat.clientName}`, data: `${RETRY_PREFIX}${chat.chatId}` })),
+    ...uniqueChats(missing.noArticle).slice(0, MAX_BUTTONS).flatMap((chat) => [buttonRow({ label: `Добавила артикул: ${chat.clientName}`, data: `${RETRY_PREFIX}${chat.chatId}` }), withoutVideoRow(chat)]),
+    ...uniqueChats(missing.noVideo).slice(0, MAX_BUTTONS).flatMap((chat) => [buttonRow({ label: `Добавила видео: ${chat.clientName}`, data: `${RETRY_PREFIX}${chat.chatId}` }), withoutVideoRow(chat)]),
     ...missing.skipped.slice(0, MAX_BUTTONS).map((chat) => buttonRow({ label: `Всё равно коснуться: ${chat.clientName}`, data: `${FORCE_PREFIX}${chat.attemptId}` })),
   ];
   if (rows.length === 0) return params.telegramService.sendOwnerMessage(text);

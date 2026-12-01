@@ -43,6 +43,7 @@ export class TouchSchedulerService implements OnModuleInit {
     this.touchApprovalService.startListening({
       onForce: (attemptId) => this.touchForceService.forceTouch(attemptId),
       onRetry: (chatId) => this.touchForceService.retryTouch(chatId),
+      onTextOnly: (chatId) => this.touchForceService.textOnlyTouch(chatId),
     });
     setInterval(() => {
       this.checkClock().catch((error) => this.logger.error(`Touch clock failed: ${(error as Error).message}`));

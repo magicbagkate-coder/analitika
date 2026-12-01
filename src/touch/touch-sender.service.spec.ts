@@ -40,6 +40,24 @@ function sentKinds(send: jest.Mock): string[] {
 }
 
 describe('TouchSenderService', () => {
+  it('sends a touch without video as the message alone', async () => {
+    const { service, send, log, tagger } = build(['sent']);
+    const attempt = { ...ATTEMPT, article: '', videos: [], messageText: 'Хотіла нагадати про себе 🤍' } as unknown as TouchAttemptEntity;
+    await service.sendTouch({ attempt, announce: false });
+
+    expect(sentKinds(send)).toEqual(['text']);
+    expect(log.finishSend).toHaveBeenCalledWith({ id: 'a1', state: 'sent' });
+    expect(tagger.tagTouch).toHaveBeenCalled();
+  });
+
+  it('still refuses a row that lost its video plan (no article at all)', async () => {
+    const { service, send } = build(['sent']);
+    const attempt = { ...ATTEMPT, article: null, videos: [] } as unknown as TouchAttemptEntity;
+    await expect(service.sendTouch({ attempt, announce: false })).rejects.toThrow('no plan to send');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+
   it('does not send a second touch to a chat that got one within a day, and tells the owner', async () => {
     const { service, send, log, telegram } = build(['sent', 'sent']);
     log.findLatestMadeTouch.mockResolvedValue({ id: 'other', touchedAt: new Date(Date.now() - 3 * 60 * 60 * 1000) });
