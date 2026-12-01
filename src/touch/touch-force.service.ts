@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SitniksChatService } from '../sitniks-chat/sitniks-chat.service';
+import { TelegramOwnerBotService } from '../telegram/telegram-owner-bot.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { escapeHtml } from '../telegram/telegram-format';
 import { TouchLogService } from '../touch-log/touch-log.service';
+import { RETRY_PREFIX } from './touch-approval.service';
 import { TouchChatService, type ProcessChatResult } from './touch-chat.service';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
 
@@ -24,6 +26,7 @@ export class TouchForceService {
     private readonly sitniksChatService: SitniksChatService,
     private readonly touchChatService: TouchChatService,
     private readonly telegramService: TelegramService,
+    private readonly telegramOwnerBotService: TelegramOwnerBotService,
   ) {}
 
   /** The short answer shown on the pressed button. */
@@ -62,7 +65,7 @@ export class TouchForceService {
         initialSource: details.initialSource,
       };
       const result = await this.touchChatService.processChat({ chat, pass: 'morning', force: params.force });
-      if (!result.touched) await this.tell(`⚠️ Не вышло подготовить касание для ${escapeHtml(clientName)}: ${this.explain(result)}`);
+      if (!result.touched) await this.tellFailure({ chatId: params.chatId, clientName, result });
     } catch (error) {
       await this.tell(`⚠️ Не вышло подготовить касание для ${escapeHtml(clientName)}: ${escapeHtml((error as Error).message)}`);
     }
@@ -72,6 +75,15 @@ export class TouchForceService {
     if (result.noArticle) return 'в чате нет заметки с артикулом.';
     if (result.noVideo.length > 0) return `для артикула ${escapeHtml(result.noVideo.map((chat) => chat.article).join(', '))} нет видео в папке.`;
     return 'чат изменился (клиентка ответила или не прочитала сообщение менеджера).';
+  }
+
+  /** A missing article or video gets its button again: the one under the first message is gone once pressed. */
+  private async tellFailure(params: { chatId: string; clientName: string; result: ProcessChatResult }): Promise<void> {
+    const { chatId, clientName, result } = params;
+    const text = `⚠️ Не вышло подготовить касание для ${escapeHtml(clientName)}: ${this.explain(result)}`;
+    if (!result.noArticle && result.noVideo.length === 0) return this.tell(text);
+    const label = result.noArticle ? 'Добавила артикул' : 'Добавила видео';
+    await this.telegramOwnerBotService.sendWithButtons({ text, rows: [[{ label: `${label}: ${clientName}`.slice(0, 40), data: `${RETRY_PREFIX}${chatId}` }]] });
   }
 
   private async tell(text: string): Promise<void> {

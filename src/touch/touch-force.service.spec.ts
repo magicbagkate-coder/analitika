@@ -7,8 +7,9 @@ function build(params: { attempt: object | null; result?: object }) {
   const chats = { getChat: jest.fn().mockResolvedValue(DETAILS) };
   const chat = { processChat: jest.fn().mockResolvedValue({ hasUnansweredTouch: false, touched: true, noArticle: false, noVideo: [], skipped: null, ...params.result }) };
   const telegram = { sendOwnerMessage: jest.fn().mockResolvedValue(undefined) };
-  const service = new TouchForceService(log as never, chats as never, chat as never, telegram as never);
-  return { service, chat, telegram, log };
+  const ownerBot = { sendWithButtons: jest.fn().mockResolvedValue(1) };
+  const service = new TouchForceService(log as never, chats as never, chat as never, telegram as never, ownerBot as never);
+  return { service, chat, telegram, log, ownerBot };
 }
 
 const SKIPPED = { chatId: 'c1', clientName: 'Іра', state: 'skipped' };
@@ -34,11 +35,11 @@ describe('TouchForceService', () => {
     expect(await build({ attempt: null }).service.forceTouch('zzz')).toBe('Не найдено');
   });
 
-  it('tells the owner why when nothing could be prepared', async () => {
-    const { service, telegram } = build({ attempt: SKIPPED, result: { touched: false, noArticle: true } });
+  it('tells the owner why when nothing could be prepared, with a retry button', async () => {
+    const { service, ownerBot } = build({ attempt: SKIPPED, result: { touched: false, noArticle: true } });
     await service.forceTouch('a1');
     await settle();
-    expect(telegram.sendOwnerMessage).toHaveBeenCalledWith(expect.stringContaining('нет заметки с артикулом'));
+    expect(ownerBot.sendWithButtons).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining('нет заметки с артикулом') }));
   });
 });
 
@@ -55,9 +56,11 @@ describe('TouchForceService.retryTouch', () => {
 
   it('names the article that still has no video', async () => {
     const noVideo = [{ chatId: 'c1', clientName: 'Іра', article: 'M1111' }];
-    const { service, telegram } = build({ attempt: null, result: { touched: false, noVideo } });
+    const { service, ownerBot } = build({ attempt: null, result: { touched: false, noVideo } });
     await service.retryTouch('c1');
     await settle();
-    expect(telegram.sendOwnerMessage).toHaveBeenCalledWith(expect.stringContaining('M1111'));
+    const sent = ownerBot.sendWithButtons.mock.calls[0][0] as { text: string; rows: { data: string }[][] };
+    expect(sent.text).toContain('M1111');
+    expect(sent.rows[0][0].data).toBe('retry:c1');
   });
 });
