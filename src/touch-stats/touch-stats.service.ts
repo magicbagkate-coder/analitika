@@ -26,12 +26,19 @@ export class TouchStatsService {
     private readonly sheetWriter: TouchStatsSheetWriter,
   ) {}
 
-  /** Throws only if the spreadsheet cannot be written; a chat that fails is checked again the next day. */
-  async refresh(): Promise<void> {
+  /**
+   * Throws only if the spreadsheet cannot be written; a chat that fails is checked again next time. When `shouldStop`
+   * says so (the twice-daily report has started), the remaining chats wait for the next refresh and the sheet is written as is.
+   */
+  async refresh(params: { shouldStop: () => boolean } = { shouldStop: () => false }): Promise<void> {
     const now = new Date();
     const touches = (await this.touchLogService.findSentTouches()).filter((touch): touch is SentTouch => touch.touchedAt !== null && touch.sourceStatus !== TEST_STATUS);
     const toCheck = touches.filter((touch) => needsOutcomeCheck(touch));
-    for (const touch of toCheck) {
+    for (const [index, touch] of toCheck.entries()) {
+      if (params.shouldStop()) {
+        this.logger.log(`Touch statistics: the report has started, ${toCheck.length - index} chats are left for the next refresh`);
+        break;
+      }
       await this.checkTouch({ touch, now }).catch((error) => this.logger.warn(`Touch outcome of chat ${touch.chatId} not checked: ${(error as Error).message}`));
       await new Promise((resolve) => setTimeout(resolve, DELAY_BETWEEN_CHATS_MS));
     }

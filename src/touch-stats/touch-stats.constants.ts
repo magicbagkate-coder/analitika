@@ -7,8 +7,11 @@ export const TOUCH_STATS_WEEK_TAB = 'По неделям';
 export const WEEK_START_WEEKDAY = 2;
 export const WEEK_HEADER_LABEL = 'Неделя (вт–пн)';
 
-/** Once a day at 06:00 Kyiv: after the night report's budget, before the 08:00 morning pass (see schedule.md). */
-export const TOUCH_STATS_HOUR = 6;
+/**
+ * Kyiv times of the refresh (see schedule.md): 06:00 — after the night report's budget, before the 08:00 morning pass;
+ * 15:30 — fresh numbers for the 15:45 report (owner, 2026-12-02). A refresh still checking chats at 15:45 stops for the report.
+ */
+export const TOUCH_STATS_TIMES = ['06:00', '15:30'];
 
 /** A reply or an order counts for a touch if it comes within this many days of it (owner, 2026-12-02: "за неделю"). */
 export const ATTRIBUTION_DAYS = 7;

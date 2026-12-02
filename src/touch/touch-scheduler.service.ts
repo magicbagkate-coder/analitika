@@ -4,7 +4,7 @@ import { formatKyivDateKey, getKyivHourMinute } from '../kyiv-time';
 import { ReportRunStatusService } from '../report-run-status/report-run-status.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { TouchStatsService } from '../touch-stats/touch-stats.service';
-import { TOUCH_STATS_HOUR } from '../touch-stats/touch-stats.constants';
+import { TOUCH_STATS_TIMES } from '../touch-stats/touch-stats.constants';
 import { CLOCK_CHECK_MS, MORNING_PASS_HOUR, TICK_INTERVAL_MS } from './touch.constants';
 import { formatTouchError } from './touch-messages';
 import { TouchApprovalService } from './touch-approval.service';
@@ -24,7 +24,8 @@ export class TouchSchedulerService implements OnModuleInit {
   private running = false;
   private lastTickAt = 0;
   private lastMorningDay: string | null = null;
-  private lastStatsDay: string | null = null;
+  /** "2026-12-02 15:30": the last statistics refresh that ran, so each time of the day runs once. */
+  private lastStatsRun: string | null = null;
 
   constructor(
     private readonly appConfig: AppConfigService,
@@ -66,19 +67,22 @@ export class TouchSchedulerService implements OnModuleInit {
     await this.runGuarded('Проверка касаний', () => this.touchTickService.runTick());
   }
 
-  /** The once-a-day jobs: the 08:00 morning pass and the 06:00 touch statistics. True when one of them ran. */
+  /** The daily jobs: the 08:00 morning pass and the touch statistics at 06:00 and 15:30. True when one of them ran. */
   private async runDailyJob(): Promise<boolean> {
     const dayKey = formatKyivDateKey(new Date());
-    const { hour } = getKyivHourMinute();
+    const { hour, minute } = getKyivHourMinute();
     if (hour === MORNING_PASS_HOUR && this.lastMorningDay !== dayKey) {
       this.lastMorningDay = dayKey;
       await this.runGuarded('Утренний разбор', () => this.touchMorningService.runMorningPass());
       return true;
     }
-    if (hour !== TOUCH_STATS_HOUR || this.lastStatsDay === dayKey) return false;
+    const clock = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    // Due from its minute to the end of that hour, so a busy minute does not make it miss the day.
+    const statsTime = TOUCH_STATS_TIMES.find((time) => time.slice(0, 2) === clock.slice(0, 2) && time <= clock);
+    if (!statsTime || this.lastStatsRun === `${dayKey} ${statsTime}`) return false;
 
-    this.lastStatsDay = dayKey;
-    await this.runGuarded('Статистика касаний', () => this.touchStatsService.refresh());
+    this.lastStatsRun = `${dayKey} ${statsTime}`;
+    await this.runGuarded('Статистика касаний', () => this.touchStatsService.refresh({ shouldStop: () => this.reportRunStatusService.isBusy() }));
     return true;
   }
 
