@@ -1,0 +1,48 @@
+/** The owner's touch-statistics spreadsheet "Касания — эффективность" (created 2026-12-02); the service account writes only here. */
+export const TOUCH_STATS_SHEET_ID = '1gzdEH9YY93QImv53Py2lRVf8K9H5imiDeH5DNGBSQBY';
+export const TOUCH_STATS_TAB = 'По дням';
+export const TOUCH_STATS_WEEK_TAB = 'По неделям';
+
+/** Weeks run Tuesday to Monday (owner, 2026-12-02); JS weekday numbering, 0 = Sunday. */
+export const WEEK_START_WEEKDAY = 2;
+export const WEEK_HEADER_LABEL = 'Неделя (вт–пн)';
+
+/** Once a day at 06:00 Kyiv: after the night report's budget, before the 08:00 morning pass (see schedule.md). */
+export const TOUCH_STATS_HOUR = 6;
+
+/** A reply or an order counts for a touch if it comes within this many days of it (owner, 2026-12-02: "за неделю"). */
+export const ATTRIBUTION_DAYS = 7;
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The bot's own touch messages land around the touch time; nothing that close to it is the client's answer. */
+export const TOUCH_ECHO_MS = 2 * 60 * 1000;
+
+/** Sitniks writes this to the chat once an order has its waybill — the order signal, whatever the chat's status later. */
+export const ORDER_MARKER = 'додано ТТН';
+
+export const MESSAGES_PAGE_SIZE = 50;
+export const MAX_MESSAGE_PAGES = 4;
+export const DELAY_BETWEEN_CHATS_MS = 1000;
+
+export const TOTAL_ROW_LABEL = 'Всего';
+export const DAY_CLOSED_LABEL = 'итог';
+export const DAY_OPEN_LABEL = 'считается до';
+
+export const TOUCH_STATS_HEADER = [
+  'Дата касания',
+  'Касаний всего',
+  '1-я смена (до 16:00)',
+  '2-я смена (после 16:00)',
+  'Ответили',
+  'Заказали',
+  '% ответов',
+  '% заказов',
+  'Заказ: ответила в день касания',
+  'Заказ: ответила позже (до 7 дней)',
+  'Вибір товару: касаний',
+  'Вибір товару: заказов',
+  'Новий БОТ: касаний',
+  'Новий БОТ: заказов',
+  'Статус',
+  'Обновлено',
+];

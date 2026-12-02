@@ -9,6 +9,7 @@ import { SitniksChatStatusModule } from '../sitniks-chat-status/sitniks-chat-sta
 import { SitniksChatUpdateModule } from '../sitniks-chat-update/sitniks-chat-update.module';
 import { TelegramModule } from '../telegram/telegram.module';
 import { TouchLogModule } from '../touch-log/touch-log.module';
+import { TouchStatsModule } from '../touch-stats/touch-stats.module';
 import { TouchVideoLibraryModule } from '../touch-video-library/touch-video-library.module';
 import { TouchApprovalService } from './touch-approval.service';
 import { TouchChatService } from './touch-chat.service';
@@ -33,6 +34,7 @@ import { TouchTickService } from './touch-tick.service';
     SitniksChatUpdateModule,
     TelegramModule,
     TouchLogModule,
+    TouchStatsModule,
     TouchVideoLibraryModule,
   ],
   providers: [TouchPlannerService, TouchSenderService, TouchTaggerService, TouchApprovalService, TouchChatService, TouchForceService, TouchTickService, TouchMorningService, TouchSchedulerService],

@@ -104,6 +104,16 @@ export class TouchLogService {
     return this.repository.find({ where: { state: 'pending_approval' }, order: { createdAt: 'ASC' } });
   }
 
+  /** Every touch that surely went out, oldest first — the base of the touch statistics. */
+  async findSentTouches(): Promise<TouchAttemptEntity[]> {
+    return this.repository.find({ where: { state: 'sent' }, order: { touchedAt: 'ASC' } });
+  }
+
+  async saveOutcome(params: { id: string; repliedAt: Date | null; orderedAt: Date | null; outcomeCheckedAt: Date }): Promise<void> {
+    const { id, ...outcome } = params;
+    await this.repository.update(id, outcome);
+  }
+
   /** Rows still waiting for the owner or for the hour — used to close them when their chat has moved on. */
   async findOpenForChat(chatId: string): Promise<TouchAttemptEntity[]> {
     return this.repository.find({ where: { chatId, state: In<TouchState>(['watching', 'pending_approval']) } });

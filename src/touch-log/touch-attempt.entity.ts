@@ -62,6 +62,17 @@ export class TouchAttemptEntity {
   @Column({ type: 'timestamp', nullable: true })
   touchedAt!: Date | null;
 
+  /** The client's first message after the touch, within the counting window (see touch-stats). */
+  @Column({ type: 'timestamp', nullable: true })
+  repliedAt!: Date | null;
+
+  /** When the chat got an order waybill ("додано ТТН") after the touch, within the counting window. */
+  @Column({ type: 'timestamp', nullable: true })
+  orderedAt!: Date | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  outcomeCheckedAt!: Date | null;
+
   @CreateDateColumn()
   createdAt!: Date;
 }

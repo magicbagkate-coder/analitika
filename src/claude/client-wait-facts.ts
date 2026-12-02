@@ -5,7 +5,7 @@ import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages
 const MAX_FACT_LINES = 20;
 
 // A tap on the bot's price button is answered by the bot itself (it posts the price), so no manager reply is due.
-const BOT_BUTTON_TEXTS = new Set(['дізнатись ціну', '⬇натисніть тут⬇']);
+export const BOT_BUTTON_TEXTS =new Set(['дізнатись ціну', '⬇натисніть тут⬇']);
 
 /**
  * "How long did the client wait for each manager reply" as plain lines for the evaluation prompt —

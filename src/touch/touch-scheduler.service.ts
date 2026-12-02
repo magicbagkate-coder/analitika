@@ -3,6 +3,8 @@ import { AppConfigService } from '../config/app-config.service';
 import { formatKyivDateKey, getKyivHourMinute } from '../kyiv-time';
 import { ReportRunStatusService } from '../report-run-status/report-run-status.service';
 import { TelegramService } from '../telegram/telegram.service';
+import { TouchStatsService } from '../touch-stats/touch-stats.service';
+import { TOUCH_STATS_HOUR } from '../touch-stats/touch-stats.constants';
 import { CLOCK_CHECK_MS, MORNING_PASS_HOUR, TICK_INTERVAL_MS } from './touch.constants';
 import { formatTouchError } from './touch-messages';
 import { TouchApprovalService } from './touch-approval.service';
@@ -22,6 +24,7 @@ export class TouchSchedulerService implements OnModuleInit {
   private running = false;
   private lastTickAt = 0;
   private lastMorningDay: string | null = null;
+  private lastStatsDay: string | null = null;
 
   constructor(
     private readonly appConfig: AppConfigService,
@@ -30,6 +33,7 @@ export class TouchSchedulerService implements OnModuleInit {
     private readonly touchMorningService: TouchMorningService,
     private readonly touchApprovalService: TouchApprovalService,
     private readonly touchForceService: TouchForceService,
+    private readonly touchStatsService: TouchStatsService,
     private readonly telegramService: TelegramService,
   ) {}
 
@@ -52,13 +56,7 @@ export class TouchSchedulerService implements OnModuleInit {
 
   private async checkClock(): Promise<void> {
     if (this.running) return;
-
-    const dayKey = formatKyivDateKey(new Date());
-    if (getKyivHourMinute().hour === MORNING_PASS_HOUR && this.lastMorningDay !== dayKey) {
-      this.lastMorningDay = dayKey;
-      await this.runGuarded('Утренний разбор', () => this.touchMorningService.runMorningPass());
-      return;
-    }
+    if (await this.runDailyJob()) return;
     if (Date.now() - this.lastTickAt < TICK_INTERVAL_MS) return;
     if (this.reportRunStatusService.isBusy()) {
       this.logger.log('Skipping the touch check — the twice-daily report is running');
@@ -66,6 +64,22 @@ export class TouchSchedulerService implements OnModuleInit {
     }
     this.lastTickAt = Date.now();
     await this.runGuarded('Проверка касаний', () => this.touchTickService.runTick());
+  }
+
+  /** The once-a-day jobs: the 08:00 morning pass and the 06:00 touch statistics. True when one of them ran. */
+  private async runDailyJob(): Promise<boolean> {
+    const dayKey = formatKyivDateKey(new Date());
+    const { hour } = getKyivHourMinute();
+    if (hour === MORNING_PASS_HOUR && this.lastMorningDay !== dayKey) {
+      this.lastMorningDay = dayKey;
+      await this.runGuarded('Утренний разбор', () => this.touchMorningService.runMorningPass());
+      return true;
+    }
+    if (hour !== TOUCH_STATS_HOUR || this.lastStatsDay === dayKey) return false;
+
+    this.lastStatsDay = dayKey;
+    await this.runGuarded('Статистика касаний', () => this.touchStatsService.refresh());
+    return true;
   }
 
   /** A failed run must not stop the clock, and the owner should hear about it. */
