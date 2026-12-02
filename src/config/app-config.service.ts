@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { join } from 'node:path';
 
-import { TOUCH_WINDOW_END_HOUR, TOUCH_WINDOW_START_HOUR } from '../touch/touch.constants';
+import { formatKyivDateKey } from '../kyiv-time';
+import { TEST_STATUS, TOUCH_WINDOW_END_HOUR, TOUCH_WINDOW_START_HOUR } from '../touch/touch.constants';
 
 /** Typed access to environment variables used across the app. */
 @Injectable()
@@ -52,10 +53,17 @@ export class AppConfigService {
     return mode === 'live' || mode === 'dry-run' ? mode : 'off';
   }
 
-  /** The statuses the touch bot works in, comma-separated; set to the test status to try it without touching real clients. */
-  getTouchTargetStatuses(): string[] {
+  /**
+   * The statuses the touch bot works in, comma-separated; set to the test status to try it without touching real clients.
+   * TOUCH_REAL_STATUSES_UNTIL (a Kyiv date, "2026-12-04") ends a trial by itself: after that day only the test status is left
+   * (owner, 2026-12-02: automatic touches on the 3rd and 4th only).
+   */
+  getTouchTargetStatuses(now: Date = new Date()): string[] {
     const value = this.configService.get<string>('TOUCH_TARGET_STATUS') || 'Вибір товару';
-    return value.split(',').map((status) => status.trim()).filter((status) => status.length > 0);
+    const statuses = value.split(',').map((status) => status.trim()).filter((status) => status.length > 0);
+    const until = this.configService.get<string>('TOUCH_REAL_STATUSES_UNTIL');
+    if (!until || formatKyivDateKey(now) <= until) return statuses;
+    return statuses.filter((status) => status === TEST_STATUS);
   }
 
   /** Every touch in a real status waits for the owner's button until she says «начали» (owner, 2026-11-27): TOUCH_APPROVAL_REQUIRED=false then. */
