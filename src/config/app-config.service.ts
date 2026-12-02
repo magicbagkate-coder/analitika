@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { join } from 'node:path';
 
+import { TOUCH_WINDOW_END_HOUR, TOUCH_WINDOW_START_HOUR } from '../touch/touch.constants';
+
 /** Typed access to environment variables used across the app. */
 @Injectable()
 export class AppConfigService {
@@ -63,6 +65,14 @@ export class AppConfigService {
 
   getTouchClosedStatus(): string {
     return this.configService.get<string>('TOUCH_CLOSED_STATUS') || 'Завершено';
+  }
+
+  /** Kyiv hours the touches go out in; 09:00–23:00 unless .env says otherwise (owner, 2026-12-02: first shift only, 08:00–16:00). */
+  getTouchWindow(): { startHour: number; endHour: number } {
+    return {
+      startHour: Number(this.configService.get<string>('TOUCH_WINDOW_START_HOUR') || TOUCH_WINDOW_START_HOUR),
+      endHour: Number(this.configService.get<string>('TOUCH_WINDOW_END_HOUR') || TOUCH_WINDOW_END_HOUR),
+    };
   }
 
   /** Minutes to wait after the bot first sees the client read a message (60 for real work, 1-2 for a test). */

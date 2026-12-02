@@ -3,7 +3,7 @@ import { AppConfigService } from '../config/app-config.service';
 import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-chat-messages.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { TouchLogService } from '../touch-log/touch-log.service';
-import { MESSAGES_TO_READ, NEW_BOT_STATUS, TEST_STATUS } from './touch.constants';
+import { HUMAN_TOUCHER_NAMES, MESSAGES_TO_READ, NEW_BOT_STATUS, TEST_STATUS } from './touch.constants';
 import { readChatTouchFacts, type ChatTouchFacts } from './touch-chat-facts';
 import { decideTouch, type TouchDecision } from './touch-decision';
 import { formatDryRunTouch, type MissingVideoChat, type SkippedChat } from './touch-messages';
@@ -63,6 +63,9 @@ export class TouchChatService {
     const hasUnansweredTouch = await this.hasUnansweredTouch({ chatId: params.chat.id, facts });
     await this.retireOutdatedAttempts({ chatId: params.chat.id, currentAnchor: facts.anchorMessageId });
     if (facts.anchorMessageId === null) return { hasUnansweredTouch, ...NOTHING_HAPPENED };
+    const anchor = response.data.find((message) => message.id === facts.anchorMessageId);
+    // A toucher's message is a touch already (owner, 2026-12-02): the bot must not add a second one after it.
+    if (anchor?.managerName && HUMAN_TOUCHER_NAMES.includes(anchor.managerName)) return { hasUnansweredTouch, ...NOTHING_HAPPENED };
 
     const attempt = await this.touchLogService.findForAnchor({ chatId: params.chat.id, anchorMessageId: facts.anchorMessageId });
     const decision = decideTouch({
@@ -75,6 +78,7 @@ export class TouchChatService {
       // set the chats up again on purpose (owner, 2026-11-26). The morning pass still gets the real answer below.
       hasUnansweredTouch: hasUnansweredTouch && params.chat.status !== TEST_STATUS,
       initialSource: params.chat.initialSource,
+      touchWindow: this.appConfig.getTouchWindow(),
     });
     const outcome = await this.act({ decision, chat: params.chat, anchorMessageId: facts.anchorMessageId, attempt, messages: response.data, force: params.force === true, textOnly: params.textOnly === true });
     return { hasUnansweredTouch, ...outcome };

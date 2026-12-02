@@ -1,5 +1,5 @@
 import { isInsideMessagingWindow } from './messaging-window';
-import { isInsideTouchWindow } from './touch-time';
+import { isInsideTouchWindow, type TouchWindow } from './touch-time';
 import { MAX_TOUCH_AGE_HOURS } from './touch.constants';
 import type { ChatTouchFacts } from './touch-chat-facts';
 
@@ -17,6 +17,7 @@ export type TouchDecisionInput = {
   hasUnansweredTouch: boolean;
   /** The channel of the chat ('instagram', 'facebook'...), which decides how long the client may still be written to. */
   initialSource: string | undefined;
+  touchWindow: TouchWindow;
 };
 
 /**
@@ -35,13 +36,13 @@ function isEligible(input: TouchDecisionInput): boolean {
 
 /**
  * Owner's rules (2026-11-20 / 2026-11-25): touch only after a manager's message that the client has read and
- * not answered, an hour after the bot first saw it read, from 09:00 to 23:00. In the morning pass the hour and
+ * not answered, an hour after the bot first saw it read, inside the touch window. In the morning pass the hour and
  * the window do not apply — those chats waited all night.
  */
 export function decideTouch(input: TouchDecisionInput): TouchDecision {
   if (!isEligible(input)) return 'ignore';
   if (input.pass === 'morning') return 'touch';
   if (input.readSeenAt === null) return 'start-waiting';
-  if (!isInsideTouchWindow(input.now)) return 'wait';
+  if (!isInsideTouchWindow({ now: input.now, window: input.touchWindow })) return 'wait';
   return input.now.getTime() - input.readSeenAt.getTime() >= input.waitMinutes * MINUTE_MS ? 'touch' : 'wait';
 }

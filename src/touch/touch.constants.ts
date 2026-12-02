@@ -1,6 +1,9 @@
-/** Touch window (owner, 2026-11-20): touches go out from 09:00 until 23:00 Kyiv time, every day. */
+/** Touch window (owner, 2026-11-20): touches go out from 09:00 until 23:00 Kyiv time, every day. TOUCH_WINDOW_START_HOUR / TOUCH_WINDOW_END_HOUR in .env override it. */
 export const TOUCH_WINDOW_START_HOUR = 9;
 export const TOUCH_WINDOW_END_HOUR = 23;
+
+/** The staff who make touches by hand (owner, 2026-12-02): their message closing a chat is already a touch, the bot adds none. */
+export const HUMAN_TOUCHER_NAMES = ['Ольга Кошельнюк', 'Ілона Бабанова'];
 
 /** Morning pass (owner, 2026-11-25): at 08:00 Kyiv the previous day is closed out. */
 export const MORNING_PASS_HOUR = 8;

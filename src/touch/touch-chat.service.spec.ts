@@ -30,7 +30,7 @@ function build(setup: Setup) {
   const approval = { requestApproval: jest.fn().mockResolvedValue(undefined) };
   const sender = { sendTouch: jest.fn().mockResolvedValue(undefined) };
   const telegram = { sendOwnerMessage: jest.fn().mockResolvedValue(undefined) };
-  const config = { getTouchMode: () => setup.mode ?? 'live', getTouchWaitMinutes: () => 60, getTouchApprovalRequired: () => setup.approvalOff !== true };
+  const config = { getTouchMode: () => setup.mode ?? 'live', getTouchWaitMinutes: () => 60, getTouchWindow: () => ({ startHour: 0, endHour: 24 }), getTouchApprovalRequired: () => setup.approvalOff !== true };
   const messages = { listMessages: jest.fn().mockResolvedValue({ data: setup.messages }) };
   const service = new TouchChatService(config as never, messages as never, log as never, planner as never, approval as never, sender as never, telegram as never);
   return { service, log, planner, approval, sender, telegram };
@@ -52,6 +52,15 @@ describe('TouchChatService', () => {
     expect(approval.requestApproval).toHaveBeenCalledTimes(1);
     expect(sender.sendTouch).not.toHaveBeenCalled();
     expect(result.touched).toBe(true);
+  });
+
+  it('adds no touch after a message of a toucher, which is a touch already', async () => {
+    const toucherMessage = { ...managerMessage({ viewed: true, minutesAgo: 120 }), managerName: 'Ілона Бабанова' };
+    const { service, planner, log } = build({ messages: [toucherMessage], attempt: READ_LONG_AGO, approvalOff: true });
+    const result = await service.processChat({ chat: CHAT, pass: 'morning' });
+    expect(result.touched).toBe(false);
+    expect(planner.planTouch).not.toHaveBeenCalled();
+    expect(log.createWatching).not.toHaveBeenCalled();
   });
 
   it('sends by itself once the owner has switched the approval off', async () => {

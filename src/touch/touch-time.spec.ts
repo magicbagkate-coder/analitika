@@ -2,11 +2,20 @@ import { getClosingCutoff, getTouchTag, isInsideTouchWindow } from './touch-time
 
 // Kyiv is UTC+2 in November.
 describe('isInsideTouchWindow', () => {
-  it('is open from 09:00 and closed from 23:00 Kyiv time', () => {
-    expect(isInsideTouchWindow(new Date('2026-11-25T06:59:00.000Z'))).toBe(false); // 08:59
-    expect(isInsideTouchWindow(new Date('2026-11-25T07:00:00.000Z'))).toBe(true); // 09:00
-    expect(isInsideTouchWindow(new Date('2026-11-25T20:59:00.000Z'))).toBe(true); // 22:59
-    expect(isInsideTouchWindow(new Date('2026-11-25T21:00:00.000Z'))).toBe(false); // 23:00
+  const usual = { startHour: 9, endHour: 23 };
+  const firstShift = { startHour: 8, endHour: 16 };
+
+  it('is open from the start hour and closed from the end hour, Kyiv time', () => {
+    expect(isInsideTouchWindow({ now: new Date('2026-11-25T06:59:00.000Z'), window: usual })).toBe(false); // 08:59
+    expect(isInsideTouchWindow({ now: new Date('2026-11-25T07:00:00.000Z'), window: usual })).toBe(true); // 09:00
+    expect(isInsideTouchWindow({ now: new Date('2026-11-25T20:59:00.000Z'), window: usual })).toBe(true); // 22:59
+    expect(isInsideTouchWindow({ now: new Date('2026-11-25T21:00:00.000Z'), window: usual })).toBe(false); // 23:00
+  });
+
+  it('follows a first-shift window of 08:00 to 16:00', () => {
+    expect(isInsideTouchWindow({ now: new Date('2026-11-25T06:00:00.000Z'), window: firstShift })).toBe(true); // 08:00
+    expect(isInsideTouchWindow({ now: new Date('2026-11-25T13:59:00.000Z'), window: firstShift })).toBe(true); // 15:59
+    expect(isInsideTouchWindow({ now: new Date('2026-11-25T14:00:00.000Z'), window: firstShift })).toBe(false); // 16:00
   });
 });
 

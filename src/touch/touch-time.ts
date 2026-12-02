@@ -1,12 +1,14 @@
 import { getKyivHourMinute, kyivWallTimeToUtc, startOfKyivDayUtc } from '../kyiv-time';
-import { CLOSING_CUTOFF_HOUR, SECOND_TOUCH_START_HOUR, TOUCH_TAG_FIRST, TOUCH_TAG_SECOND, TOUCH_WINDOW_END_HOUR, TOUCH_WINDOW_START_HOUR } from './touch.constants';
+import { CLOSING_CUTOFF_HOUR, SECOND_TOUCH_START_HOUR, TOUCH_TAG_FIRST, TOUCH_TAG_SECOND } from './touch.constants';
 
 const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 
-/** 09:00 up to (not including) 23:00 Kyiv time. */
-export function isInsideTouchWindow(now: Date): boolean {
-  const { hour } = getKyivHourMinute(now);
-  return hour >= TOUCH_WINDOW_START_HOUR && hour < TOUCH_WINDOW_END_HOUR;
+/** Kyiv hours: from startHour up to (not including) endHour. */
+export type TouchWindow = { startHour: number; endHour: number };
+
+export function isInsideTouchWindow(params: { now: Date; window: TouchWindow }): boolean {
+  const { hour } = getKyivHourMinute(params.now);
+  return hour >= params.window.startHour && hour < params.window.endHour;
 }
 
 /** The statistics tag of a touch made at `now`: before 16:00 Kyiv time the first, from 16:00 the second. */

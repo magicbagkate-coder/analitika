@@ -12,6 +12,7 @@ function input(overrides: Partial<TouchDecisionInput> = {}): TouchDecisionInput 
     readSeenAt: new Date('2026-11-25T08:50:00.000Z'),
     hasUnansweredTouch: false,
     initialSource: 'telegram_private',
+    touchWindow: { startHour: 9, endHour: 23 },
     ...overrides,
   };
 }
