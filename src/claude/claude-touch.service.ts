@@ -81,17 +81,19 @@ export class ClaudeTouchService {
   /** The manager's own description of the bag must not come back in the touch (owner, 2026-11-27): one rewrite, then the plain message. */
   private async writeWithoutCopying(params: { prompt: string; transcript: string; videoCount: number }): Promise<TouchTexts> {
     const first = await this.askWriter(params.prompt);
-    const fault = first.shouldTouch ? this.findFault({ texts: first, transcript: params.transcript }) : null;
+    const fault = first.shouldTouch ? this.findFault({ texts: first, transcript: params.transcript, videoCount: params.videoCount }) : null;
     if (fault === null) return first;
 
     const second = await this.askWriter(`${params.prompt}\n\nУВАГА: у твоїй попередній версії ${fault}. Напиши повідомлення ЗАНОВО: своїми словами, без фраз менеджерки, без пестливих слів (кажи "сумка", "модель") і без слова "виглядає".`);
-    if (!second.shouldTouch || this.findFault({ texts: second, transcript: params.transcript }) === null) return second;
+    if (!second.shouldTouch || this.findFault({ texts: second, transcript: params.transcript, videoCount: params.videoCount }) === null) return second;
     this.logger.warn(`Touch message still has a fault (${fault}), sending the plain one`);
     return { shouldTouch: true, skipReason: '', messageText: plainMessage(params.videoCount) };
   }
 
   /** What is wrong with a written message, in words for the writer: a phrase copied from the dialog, or a diminutive. */
-  private findFault(params: { texts: TouchTexts; transcript: string }): string | null {
+  private findFault(params: { texts: TouchTexts; transcript: string; videoCount: number }): string | null {
+    // A touch without video once promised "a video review" anyway (2026-12-03): the client got text about a video that never came.
+    if (params.videoCount === 0 && /відео/i.test(params.texts.messageText)) return 'згадано відео, а відео клієнтка НЕ отримає';
     const copied = findCopiedPhrase({ messageText: params.texts.messageText, transcript: params.transcript });
     if (copied !== null) return `була дослівна фраза з переписки: "${copied}"`;
     const banned = findBannedWord(params.texts.messageText);
