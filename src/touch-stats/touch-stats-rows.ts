@@ -29,6 +29,7 @@ function countRow(touches: StatsTouch[]): SheetCell[] {
   const firstShift = touches.filter((touch) => getKyivHourMinute(touch.touchedAt).hour < SECOND_TOUCH_START_HOUR).length;
   const newBot = touches.filter((touch) => touch.sourceStatus === NEW_BOT_STATUS);
   const newBotOrders = newBot.filter((touch) => touch.orderedAt).length;
+  const newBotReplied = newBot.filter((touch) => touch.repliedAt).length;
   return [
     touches.length,
     firstShift,
@@ -43,6 +44,9 @@ function countRow(touches: StatsTouch[]): SheetCell[] {
     ordered.length - newBotOrders,
     newBot.length,
     newBotOrders,
+    newBotReplied,
+    percent(newBotReplied, newBot.length),
+    percent(newBotOrders, newBot.length),
   ];
 }
 
