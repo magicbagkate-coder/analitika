@@ -15,6 +15,7 @@ import { TouchApprovalService } from './touch-approval.service';
 import { TouchChatService } from './touch-chat.service';
 import { TouchForceService } from './touch-force.service';
 import { TouchMorningService } from './touch-morning.service';
+import { TouchNewBotService } from './touch-new-bot.service';
 import { TouchPlannerService } from './touch-planner.service';
 import { TouchSchedulerService } from './touch-scheduler.service';
 import { TouchSenderService } from './touch-sender.service';
@@ -37,6 +38,6 @@ import { TouchTickService } from './touch-tick.service';
     TouchStatsModule,
     TouchVideoLibraryModule,
   ],
-  providers: [TouchPlannerService, TouchSenderService, TouchTaggerService, TouchApprovalService, TouchChatService, TouchForceService, TouchTickService, TouchMorningService, TouchSchedulerService],
+  providers: [TouchPlannerService, TouchSenderService, TouchTaggerService, TouchApprovalService, TouchChatService, TouchForceService, TouchTickService, TouchMorningService, TouchNewBotService, TouchSchedulerService],
 })
 export class TouchModule {}

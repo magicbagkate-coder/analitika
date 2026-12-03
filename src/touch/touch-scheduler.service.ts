@@ -5,8 +5,10 @@ import { ReportRunStatusService } from '../report-run-status/report-run-status.s
 import { TelegramService } from '../telegram/telegram.service';
 import { TouchStatsService } from '../touch-stats/touch-stats.service';
 import { TOUCH_STATS_TIMES } from '../touch-stats/touch-stats.constants';
-import { CLOCK_CHECK_MS, MORNING_PASS_HOUR, TICK_INTERVAL_MS } from './touch.constants';
+import { CLOCK_CHECK_MS, MORNING_PASS_HOUR, NEW_BOT_INTERVAL_MS, NEW_BOT_STATUS, TICK_INTERVAL_MS } from './touch.constants';
 import { formatTouchError } from './touch-messages';
+import { TouchNewBotService } from './touch-new-bot.service';
+import { isInsideTouchWindow } from './touch-time';
 import { TouchApprovalService } from './touch-approval.service';
 import { TouchForceService } from './touch-force.service';
 import { TouchMorningService } from './touch-morning.service';
@@ -26,6 +28,7 @@ export class TouchSchedulerService implements OnModuleInit {
   private lastMorningDay: string | null = null;
   /** "2026-12-02 15:30": the last statistics refresh that ran, so each time of the day runs once. */
   private lastStatsRun: string | null = null;
+  private lastNewBotAt = 0;
 
   constructor(
     private readonly appConfig: AppConfigService,
@@ -36,6 +39,7 @@ export class TouchSchedulerService implements OnModuleInit {
     private readonly touchForceService: TouchForceService,
     private readonly touchStatsService: TouchStatsService,
     private readonly telegramService: TelegramService,
+    private readonly touchNewBotService: TouchNewBotService,
   ) {}
 
   onModuleInit(): void {
@@ -58,6 +62,7 @@ export class TouchSchedulerService implements OnModuleInit {
   private async checkClock(): Promise<void> {
     if (this.running) return;
     if (await this.runDailyJob()) return;
+    if (await this.runNewBotPass()) return;
     if (Date.now() - this.lastTickAt < TICK_INTERVAL_MS) return;
     if (this.reportRunStatusService.isBusy()) {
       this.logger.log('Skipping the touch check — the twice-daily report is running');
@@ -83,6 +88,17 @@ export class TouchSchedulerService implements OnModuleInit {
 
     this.lastStatsRun = `${dayKey} ${statsTime}`;
     await this.runGuarded('Статистика касаний', () => this.touchStatsService.refresh({ shouldStop: () => this.reportRunStatusService.isBusy() }));
+    return true;
+  }
+
+  /** The new-bot text touch (owner, 2026-12-03): every two hours inside the touch window, while its status is a target one. True when it ran. */
+  private async runNewBotPass(): Promise<boolean> {
+    if (!this.appConfig.getTouchTargetStatuses().includes(NEW_BOT_STATUS)) return false;
+    if (Date.now() - this.lastNewBotAt < NEW_BOT_INTERVAL_MS) return false;
+    if (!isInsideTouchWindow({ now: new Date(), window: this.appConfig.getTouchWindow() }) || this.reportRunStatusService.isBusy()) return false;
+
+    this.lastNewBotAt = Date.now();
+    await this.runGuarded('Касания «Новий БОТ»', () => this.touchNewBotService.runPass({ shouldStop: () => this.reportRunStatusService.isBusy() }));
     return true;
   }
 

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, MoreThan, Repository } from 'typeorm';
 import { TouchAttemptEntity } from './touch-attempt.entity';
 import { TouchCorrectionEntity } from './touch-correction.entity';
 import type { CorrectionExample, NewTouchAttempt, TouchPlan, TouchState } from './touch-log.types';
@@ -28,6 +28,12 @@ export class TouchLogService {
   /** The newest touch that really went out (or may have) in this chat. */
   async findLatestMadeTouch(chatId: string): Promise<TouchAttemptEntity | null> {
     return this.repository.findOne({ where: { chatId, state: In(TOUCH_MADE_STATES) }, order: { touchedAt: 'DESC' } });
+  }
+
+  /** Whether this client got a touch since then in ANY chat: one client may write to both shop accounts (2026-12-03). */
+  async hasClientTouchSince(params: { clientName: string; since: Date }): Promise<boolean> {
+    const found = await this.repository.findOne({ where: { clientName: params.clientName, state: In(TOUCH_MADE_STATES), touchedAt: MoreThan(params.since) } });
+    return found !== null;
   }
 
   async createWatching(attempt: NewTouchAttempt): Promise<TouchAttemptEntity> {

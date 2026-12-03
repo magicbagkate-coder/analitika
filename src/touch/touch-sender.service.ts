@@ -4,7 +4,7 @@ import { SitniksChatSendService } from '../sitniks-chat-send/sitniks-chat-send.s
 import { TelegramService } from '../telegram/telegram.service';
 import { TouchLogService } from '../touch-log/touch-log.service';
 import { TouchVideoStoreService } from '../touch-video-library/touch-video-store.service';
-import { DOUBLE_TOUCH_WINDOW_HOURS, MESSAGE_GAP_MS, TEST_STATUS, VIDEO_CONFIRM_INTERVAL_MS, VIDEO_CONFIRM_MS } from './touch.constants';
+import { DOUBLE_TOUCH_WINDOW_HOURS, MESSAGE_GAP_MS, NEW_BOT_STATUS, NEW_BOT_TAG_SUFFIX, TEST_STATUS, VIDEO_CONFIRM_INTERVAL_MS, VIDEO_CONFIRM_MS } from './touch.constants';
 import { formatDoubleTouchRefused, formatSendTrouble, formatTouchSent } from './touch-messages';
 import { getTouchTag } from './touch-time';
 import { TouchTaggerService } from './touch-tagger.service';
@@ -69,7 +69,8 @@ export class TouchSenderService {
 
     await this.touchLogService.finishSend({ id: attempt.id, state: 'sent' });
     // Every status is counted for the statistics except the test one (owner, 2026-11-27); the status tells them apart.
-    if (attempt.sourceStatus !== TEST_STATUS) await this.touchTaggerService.tagTouch({ chatId: attempt.chatId, tag: getTouchTag(new Date()) });
+    const suffix = attempt.sourceStatus === NEW_BOT_STATUS ? NEW_BOT_TAG_SUFFIX : '';
+    if (attempt.sourceStatus !== TEST_STATUS) await this.touchTaggerService.tagTouch({ chatId: attempt.chatId, tag: `${getTouchTag(new Date())}${suffix}` });
     if (params.announce) await this.tryTell(formatTouchSent({ chatId: attempt.chatId, clientName: attempt.clientName, videoFileNames: videos.map((video) => video.fileName) }));
   }
 

@@ -4,7 +4,7 @@ import { SitniksChatListService } from '../sitniks-chat-list/sitniks-chat-list.s
 import { TelegramOwnerBotService } from '../telegram/telegram-owner-bot.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { listChatsInStatus } from './list-chats-in-status';
-import { DELAY_BETWEEN_REQUESTS_MS, MAX_TOUCH_AGE_HOURS } from './touch.constants';
+import { DELAY_BETWEEN_REQUESTS_MS, MAX_TOUCH_AGE_HOURS, NEW_BOT_STATUS } from './touch.constants';
 import { TouchChatService } from './touch-chat.service';
 import { sendMissingMediaReport } from './send-missing-media-report';
 import { emptyMissingMedia, hasMissingMedia, recordMissingMedia } from './touch-missing';
@@ -30,7 +30,8 @@ export class TouchTickService {
 
   async runTick(): Promise<void> {
     const chats: ChatListItem[] = [];
-    for (const status of this.appConfig.getTouchTargetStatuses()) {
+    // The new-bot status has its own two-hour text touch (TouchNewBotService).
+    for (const status of this.appConfig.getTouchTargetStatuses().filter((item) => item !== NEW_BOT_STATUS)) {
       const inStatus = await listChatsInStatus({ chatListService: this.sitniksChatListService, status, lastMessageAfter: new Date(Date.now() - MAX_TOUCH_AGE_HOURS * HOUR_MS) });
       chats.push(...inStatus);
     }

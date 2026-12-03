@@ -84,12 +84,12 @@ describe('TouchSenderService', () => {
     expect(tagger.tagTouch).toHaveBeenCalledWith({ chatId: 'c1', tag: expect.stringMatching(/^касание [12]$/) });
   });
 
-  it('tags a touch in the new-bot status too', async () => {
+  it('tags a touch in the new-bot status with its own NB tag', async () => {
     const attempt = { ...ATTEMPT, sourceStatus: 'Новий БОТ' } as unknown as TouchAttemptEntity;
     const { service, tagger } = build(['sent', 'sent']);
     await service.sendTouch({ attempt, announce: false });
 
-    expect(tagger.tagTouch).toHaveBeenCalledTimes(1);
+    expect(tagger.tagTouch).toHaveBeenCalledWith({ chatId: 'c1', tag: expect.stringMatching(/^касание [12] NB$/) });
   });
 
   it('does not tag a touch made in the test status', async () => {

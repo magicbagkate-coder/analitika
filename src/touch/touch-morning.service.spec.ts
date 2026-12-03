@@ -44,7 +44,7 @@ describe('TouchMorningService', () => {
     expect(status.changeStatus).toHaveBeenCalledWith({ chatId: 'late', status: 'Завершено' });
   });
 
-  it('touches the new-bot chats but never closes them, old or late', async () => {
+  it('leaves the new-bot chats to their own two-hour touch: never closes nor touches them', async () => {
     const { service, status, chatService } = build({
       mode: 'live',
       statuses: ['Новий БОТ'],
@@ -54,7 +54,7 @@ describe('TouchMorningService', () => {
     await service.runMorningPass();
 
     expect(status.changeStatus).not.toHaveBeenCalled();
-    expect(chatService.processChat).toHaveBeenCalledTimes(1);
+    expect(chatService.processChat).not.toHaveBeenCalled();
   });
 
   it('changes nothing in a dry run and only reports the numbers', async () => {

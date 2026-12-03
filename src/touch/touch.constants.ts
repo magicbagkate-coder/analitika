@@ -19,6 +19,11 @@ export const MAX_TOUCH_AGE_HOURS = 24;
  */
 export const TEST_STATUS = 'ТЕСТ КАТЯ';
 export const NEW_BOT_STATUS = 'Новий БОТ';
+/** The new-bot text touch runs every two hours (owner, 2026-12-03), not with the 10-minute check. */
+export const NEW_BOT_INTERVAL_MS = 2 * 60 * 60 * 1000;
+export const NEW_BOT_MESSAGES_TO_READ = 30;
+/** Its statistics tag is "касание 1 NB" / "касание 2 NB" (owner, 2026-12-02), told apart from the touches with video. */
+export const NEW_BOT_TAG_SUFFIX = ' NB';
 
 export const TICK_INTERVAL_MS = 10 * 60 * 1000;
 export const CLOCK_CHECK_MS = 60 * 1000;

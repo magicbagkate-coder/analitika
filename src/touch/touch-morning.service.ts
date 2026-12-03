@@ -37,7 +37,8 @@ export class TouchMorningService {
   async runMorningPass(): Promise<void> {
     const summary: MorningSummary = { closed: 0, touched: 0, failed: 0, dryRun: this.appConfig.getTouchMode() === 'dry-run' };
     const missing = emptyMissingMedia();
-    for (const status of this.appConfig.getTouchTargetStatuses()) await this.runStatusPass({ status, summary, missing });
+    // The new-bot status has its own two-hour text touch (TouchNewBotService) and is never closed in the morning.
+    for (const status of this.appConfig.getTouchTargetStatuses().filter((item) => item !== NEW_BOT_STATUS)) await this.runStatusPass({ status, summary, missing });
 
     await this.telegramService.sendOwnerMessage(formatMorningSummary(summary));
     if (hasMissingMedia(missing)) await sendMissingMediaReport({ missing, telegramService: this.telegramService, ownerBot: this.ownerBot });
