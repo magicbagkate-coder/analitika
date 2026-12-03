@@ -43,6 +43,18 @@ describe('parseFileArticles', () => {
 });
 
 describe('findMatchingFiles', () => {
+  it('takes the model video for a colour article of a backpack', () => {
+    const files = ['124.mp4', '9001.mp4', '18297-1.mp4', '18297.mp4'];
+    expect(findMatchingFiles('124-03', files)).toEqual(['124.mp4']);
+    expect(findMatchingFiles('9001-01', files)).toEqual(['9001.mp4']);
+    expect(findMatchingFiles('18297-1', files)).toEqual(['18297-1.mp4']);
+  });
+
+  it('never cuts a whole dotted article or a letter colour down to the model', () => {
+    expect(findMatchingFiles('0320.281', ['0320.mp4'])).toEqual([]);
+    expect(findMatchingFiles('M1299-F', ['M1299.mp4'])).toEqual([]);
+  });
+
   it('finds a multi-article file from any one of its articles', () => {
     expect(findMatchingFiles('01023Y2', REAL_FILES)).toEqual([REAL_FILES[0]]);
     expect(findMatchingFiles('0320 286', REAL_FILES)).toEqual([REAL_FILES[1]]);
