@@ -40,6 +40,11 @@ export class TouchVideoLibraryService {
     }
   }
 
+  /** The owner has just uploaded a video (her "added the video" button): the next look reads the folder anew, not the 10-minute list. */
+  forgetList(): void {
+    if (this.cached) this.cached.loadedAt = 0;
+  }
+
   private async fetchListing(): Promise<VideoFile[]> {
     const folderId = this.appConfig.getTouchVideoFolderId();
     if (!folderId) throw new Error('TOUCH_VIDEO_FOLDER_ID is not set');

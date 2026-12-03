@@ -4,6 +4,7 @@ import { TelegramOwnerBotService } from '../telegram/telegram-owner-bot.service'
 import { TelegramService } from '../telegram/telegram.service';
 import { escapeHtml } from '../telegram/telegram-format';
 import { TouchLogService } from '../touch-log/touch-log.service';
+import { TouchVideoLibraryService } from '../touch-video-library/touch-video-library.service';
 import { RETRY_PREFIX, TEXT_ONLY_PREFIX } from './touch-approval.service';
 import { TouchChatService, type ProcessChatResult } from './touch-chat.service';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
@@ -27,6 +28,7 @@ export class TouchForceService {
     private readonly touchChatService: TouchChatService,
     private readonly telegramService: TelegramService,
     private readonly telegramOwnerBotService: TelegramOwnerBotService,
+    private readonly touchVideoLibraryService: TouchVideoLibraryService,
   ) {}
 
   /** The short answer shown on the pressed button. */
@@ -42,6 +44,8 @@ export class TouchForceService {
   /** "Added the article / the video": the bot looks at the chat again by its usual rules and names what is still missing. */
   async retryTouch(chatId: string): Promise<string> {
     await this.touchLogService.clearMissingAlerted(chatId);
+    // Pressed right after an upload, the 10-minute folder list did not have the new video yet (2026-12-03).
+    this.touchVideoLibraryService.forgetList();
     this.prepareInBackground({ chatId, force: false });
     return 'Проверяю чат…';
   }

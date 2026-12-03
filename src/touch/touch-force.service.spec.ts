@@ -8,8 +8,9 @@ function build(params: { attempt: object | null; result?: object }) {
   const chat = { processChat: jest.fn().mockResolvedValue({ hasUnansweredTouch: false, touched: true, noArticle: false, noVideo: [], skipped: null, ...params.result }) };
   const telegram = { sendOwnerMessage: jest.fn().mockResolvedValue(undefined) };
   const ownerBot = { sendWithButtons: jest.fn().mockResolvedValue(1) };
-  const service = new TouchForceService(log as never, chats as never, chat as never, telegram as never, ownerBot as never);
-  return { service, chat, telegram, log, ownerBot };
+  const library = { forgetList: jest.fn() };
+  const service = new TouchForceService(log as never, chats as never, chat as never, telegram as never, ownerBot as never, library as never);
+  return { service, chat, telegram, log, ownerBot, library };
 }
 
 const SKIPPED = { chatId: 'c1', clientName: 'Іра', state: 'skipped' };
@@ -29,6 +30,14 @@ describe('TouchForceService', () => {
     const { service, chat } = build({ attempt: { ...SKIPPED, state: 'sent' } });
     expect(await service.forceTouch('a1')).toBe('Уже обработано');
     expect(chat.processChat).not.toHaveBeenCalled();
+  });
+
+  it('reads the video folder anew when the owner says she added a video', async () => {
+    const { service, library, chat } = build({ attempt: null });
+    expect(await service.retryTouch('c1')).toBe('Проверяю чат…');
+    await settle();
+    expect(library.forgetList).toHaveBeenCalledTimes(1);
+    expect(chat.processChat).toHaveBeenCalledWith(expect.objectContaining({ force: false, chat: expect.objectContaining({ id: 'c1' }) }));
   });
 
   it('answers "not found" for an unknown touch', async () => {
