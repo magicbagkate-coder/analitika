@@ -19,7 +19,7 @@ const HOUR_MS = 60 * 60 * 1000;
 type SentChat = { chatId: string; clientName: string };
 
 /**
- * The text touch of the new-bot status (owner, 2026-12-03), every two hours: the client asked the price through the
+ * The text touch of the new-bot status (owner, 2026-12-03), every 20 minutes: the client asked the price through the
  * shop's bot and went quiet. No article and no video there, so no Claude either — the owner's own wording with the
  * item and material from the bot's price message (see writeNewBotTouchText). Sent, sent for approval or, in a dry
  * run, only described — the same switches as the other touches.

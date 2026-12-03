@@ -91,7 +91,7 @@ export class TouchSchedulerService implements OnModuleInit {
     return true;
   }
 
-  /** The new-bot text touch (owner, 2026-12-03): every two hours inside the touch window, while its status is a target one. True when it ran. */
+  /** The new-bot text touch (owner, 2026-12-03): every 20 minutes inside the touch window, while its status is a target one. True when it ran. */
   private async runNewBotPass(): Promise<boolean> {
     if (!this.appConfig.getTouchTargetStatuses().includes(NEW_BOT_STATUS)) return false;
     if (Date.now() - this.lastNewBotAt < NEW_BOT_INTERVAL_MS) return false;

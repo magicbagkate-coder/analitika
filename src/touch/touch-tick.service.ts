@@ -30,7 +30,7 @@ export class TouchTickService {
 
   async runTick(): Promise<void> {
     const chats: ChatListItem[] = [];
-    // The new-bot status has its own two-hour text touch (TouchNewBotService).
+    // The new-bot status has its own 20-minute text touch (TouchNewBotService).
     for (const status of this.appConfig.getTouchTargetStatuses().filter((item) => item !== NEW_BOT_STATUS)) {
       const inStatus = await listChatsInStatus({ chatListService: this.sitniksChatListService, status, lastMessageAfter: new Date(Date.now() - MAX_TOUCH_AGE_HOURS * HOUR_MS) });
       chats.push(...inStatus);
