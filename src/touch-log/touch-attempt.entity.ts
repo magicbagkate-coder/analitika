@@ -66,7 +66,7 @@ export class TouchAttemptEntity {
   @Column({ type: 'timestamp', nullable: true })
   repliedAt!: Date | null;
 
-  /** When the chat got an order waybill ("додано ТТН") after the touch, within the counting window. */
+  /** When the client sent a payment receipt after the manager's payment details (before 2026-12-03: when the chat got "додано ТТН"), within the counting window. */
   @Column({ type: 'timestamp', nullable: true })
   orderedAt!: Date | null;
 

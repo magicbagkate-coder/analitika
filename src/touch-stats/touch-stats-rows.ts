@@ -24,7 +24,7 @@ function percent(part: number, total: number): string {
 function countRow(touches: StatsTouch[]): SheetCell[] {
   const ordered = touches.filter((touch) => touch.orderedAt);
   const replied = touches.filter((touch) => touch.repliedAt).length;
-  // The waybill usually comes the next morning, so "same day" is judged by the client's answer, not by the waybill.
+  // "Same day" is judged by the client's first answer to the touch, not by the receipt that may come later.
   const sameDay = ordered.filter((touch) => touch.repliedAt && formatKyivDateKey(touch.repliedAt) === formatKyivDateKey(touch.touchedAt)).length;
   const firstShift = touches.filter((touch) => getKyivHourMinute(touch.touchedAt).hour < SECOND_TOUCH_START_HOUR).length;
   const newBot = touches.filter((touch) => touch.sourceStatus === NEW_BOT_STATUS);

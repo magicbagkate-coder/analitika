@@ -13,7 +13,7 @@ type SentTouch = TouchAttemptEntity & { touchedAt: Date };
 
 /**
  * The daily touch statistics (owner, 2026-12-02): looks at every touch of the last week for the client's answer and
- * for an order waybill, saves what it found, then rewrites the owner's spreadsheet from the whole touch journal.
+ * for an order (the client's payment receipt), saves what it found, then rewrites the owner's spreadsheet from the whole touch journal.
  * Orders come days after a touch and the chat's status is closed in the morning anyway, so the dialog is the source.
  */
 @Injectable()

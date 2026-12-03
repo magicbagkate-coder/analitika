@@ -20,8 +20,8 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 /** The bot's own touch messages land around the touch time; nothing that close to it is the client's answer. */
 export const TOUCH_ECHO_MS = 2 * 60 * 1000;
 
-/** Sitniks writes this to the chat once an order has its waybill — the order signal, whatever the chat's status later. */
-export const ORDER_MARKER = 'додано ТТН';
+/** What a manager's payment-details message looks like: the word, an IBAN or a card number (owner, 2026-12-03). */
+export const REQUISITES_PATTERN = /реквізит|реквизит|UA\d{12,}|\b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b/i;
 
 export const MESSAGES_PAGE_SIZE = 50;
 export const MAX_MESSAGE_PAGES = 4;
