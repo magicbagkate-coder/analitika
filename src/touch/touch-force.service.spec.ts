@@ -2,8 +2,8 @@ import { TouchForceService } from './touch-force.service';
 
 const DETAILS = { id: 'c1', status: 'Вибір товару', tags: [], assignedManagerId: null, clientId: null, userName: 'Іра', initialSource: 'instagram' };
 
-function build(params: { attempt: object | null; result?: object }) {
-  const log = { findById: jest.fn().mockResolvedValue(params.attempt), clearMissingAlerted: jest.fn().mockResolvedValue(undefined) };
+function build(params: { attempt: object | null; result?: object; latestTouch?: object }) {
+  const log = { findById: jest.fn().mockResolvedValue(params.attempt), clearMissingAlerted: jest.fn().mockResolvedValue(undefined), findLatestMadeTouch: jest.fn().mockResolvedValue(params.latestTouch ?? null) };
   const chats = { getChat: jest.fn().mockResolvedValue(DETAILS) };
   const chat = { processChat: jest.fn().mockResolvedValue({ hasUnansweredTouch: false, touched: true, noArticle: false, noVideo: [], skipped: null, ...params.result }) };
   const telegram = { sendOwnerMessage: jest.fn().mockResolvedValue(undefined) };
@@ -38,6 +38,16 @@ describe('TouchForceService', () => {
     await settle();
     expect(library.forgetList).toHaveBeenCalledTimes(1);
     expect(chat.processChat).toHaveBeenCalledWith(expect.objectContaining({ force: false, chat: expect.objectContaining({ id: 'c1' }) }));
+  });
+
+  it('says the touch was already sent instead of "the chat changed"', async () => {
+    const touchedAt = new Date(Date.now() - 5 * 60_000);
+    const { service, telegram, ownerBot } = build({ attempt: null, result: { touched: false }, latestTouch: { touchedAt } });
+    await service.retryTouch('c1');
+    await settle();
+    await settle();
+    expect(telegram.sendOwnerMessage).toHaveBeenCalledWith(expect.stringContaining('касание уже отправлено в'));
+    expect(ownerBot.sendWithButtons).not.toHaveBeenCalled();
   });
 
   it('answers "not found" for an unknown touch', async () => {

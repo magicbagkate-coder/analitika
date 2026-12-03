@@ -13,6 +13,18 @@ describe('findCopiedPhrase', () => {
     expect(findCopiedPhrase({ messageText, transcript: `${TRANSCRIPT} Чи хотіли б Ви обрати її для себе?` })).toBeNull();
   });
 
+  it('finds a short decorative pair of the manager words', () => {
+    const transcript = 'Менеджер: Стильна замшева сумка з приємною фактурою, яка додає образу особливого шарму.';
+    const messageText = 'Знайшла для Вас чудовий відеоогляд цієї сумки 🤍 Замшева фактура справді надає їй особливого шарму.';
+    expect(findCopiedPhrase({ messageText, transcript })).toBe('особливого шарму');
+  });
+
+  it('lets a shared detail pair through, the details check covers it', () => {
+    const transcript = 'Менеджер: Сумка з натуральної шкіри, дуже практична.';
+    const messageText = 'Знайшла для Вас чудовий відеоогляд цієї сумки 🤍 Натуральної шкіри модель прослужить довго. Чи сподобався Вам такий варіант?';
+    expect(findCopiedPhrase({ messageText, transcript })).toBeNull();
+  });
+
   it('does not mind a few shared words', () => {
     const messageText = 'Знайшла для Вас чудовий відеоогляд цієї сумки 🤍 Така елегантна, дивіться, як їй личить комфорт';
     expect(findCopiedPhrase({ messageText, transcript: TRANSCRIPT })).toBeNull();

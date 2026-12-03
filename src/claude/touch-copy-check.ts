@@ -22,6 +22,22 @@ function normalize(text: string): string {
   return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+// A short pair of the manager's decorative words ("особливого шарму") is copying too (owner, 2026-12-03); a pair that
+// names a detail ("натуральної шкіри") is allowed, the details check covers those.
+const MIN_PAIR_WORD_LENGTH = 5;
+const DETAIL_STEMS = [
+  'натуральн', 'шкір', 'замш', 'колір', 'кольор', 'відтін', 'розмір', 'модел', 'фурнітур', 'сумк', 'рюкзак', 'гаманц', 'клатч',
+  'фактур', 'ремін', 'ремен', 'ручк', 'дизайн', 'форм', 'прямокутн', 'застібк', 'кишен', 'відділ', 'варіант',
+  'знімн', 'регульов', 'силует', 'італій', 'лаков', 'внутрішн', 'тримає', 'тканин', 'тиснен',
+  'бордов', 'чорн', 'беж', 'коричн', 'шоколад', 'молочн', 'сір', 'зелен', 'синь', 'червон', 'золот', 'срібл',
+];
+
+function wordPairs(piece: string): string[] {
+  const words = piece.split(' ').filter((word) => word.length > 0);
+  const isDecorative = (word: string): boolean => word.length >= MIN_PAIR_WORD_LENGTH && !DETAIL_STEMS.some((stem) => word.startsWith(stem));
+  return words.slice(0, -1).map((word, index) => [word, words[index + 1]]).filter((pair) => pair.every(isDecorative)).map((pair) => pair.join(' '));
+}
+
 function wordRuns(piece: string): string[] {
   const words = piece.split(' ').filter((word) => word.length > 0);
   return words.slice(0, Math.max(0, words.length - MIN_COPIED_WORDS + 1)).map((_, index) => words.slice(index, index + MIN_COPIED_WORDS).join(' '));
@@ -34,7 +50,8 @@ function wordRuns(piece: string): string[] {
 export function findCopiedPhrase(params: { messageText: string; transcript: string }): string | null {
   const dialog = ` ${normalize(params.transcript)} `;
   const withoutStandard = STANDARD_PHRASES.reduce((text, phrase) => text.split(phrase).join(' | '), normalize(params.messageText));
-  const runs = withoutStandard.split('|').flatMap(wordRuns);
+  const pieces = withoutStandard.split('|');
+  const runs = [...pieces.flatMap(wordRuns), ...pieces.flatMap(wordPairs)];
   return runs.find((run) => dialog.includes(` ${run} `)) ?? null;
 }
 

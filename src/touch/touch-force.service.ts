@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { getKyivHourMinute } from '../kyiv-time';
 import { SitniksChatService } from '../sitniks-chat/sitniks-chat.service';
 import { TelegramOwnerBotService } from '../telegram/telegram-owner-bot.service';
 import { TelegramService } from '../telegram/telegram.service';
@@ -9,7 +10,10 @@ import { RETRY_PREFIX, TEXT_ONLY_PREFIX } from './touch-approval.service';
 import { TouchChatService, type ProcessChatResult } from './touch-chat.service';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
 
-type PrepareParams = { chatId: string; clientName?: string; force: boolean; textOnly?: boolean };
+/** A touch younger than this is the one the owner's button was about. */
+const RECENT_TOUCH_MS = 24 * 60 * 60 * 1000;
+
+type PrepareParams ={ chatId: string; clientName?: string; force: boolean; textOnly?: boolean };
 
 /**
  * The owner's buttons under the "what the bot could not do" message: "touch anyway" under a skipped client
@@ -87,9 +91,19 @@ export class TouchForceService {
     return 'чат изменился (клиентка ответила или не прочитала сообщение менеджера).';
   }
 
+  /** The bot may have touched the client by itself before the button was pressed: that is said plainly, not "the chat changed" (2026-12-03). */
+  private async findRecentTouch(chatId: string): Promise<string | null> {
+    const latest = await this.touchLogService.findLatestMadeTouch(chatId);
+    if (!latest?.touchedAt || Date.now() - latest.touchedAt.getTime() > RECENT_TOUCH_MS) return null;
+    const { hour, minute } = getKyivHourMinute(latest.touchedAt);
+    return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  }
+
   /** A missing article or video gets its button again: the one under the first message is gone once pressed. */
   private async tellFailure(params: { chatId: string; clientName: string; result: ProcessChatResult }): Promise<void> {
     const { chatId, clientName, result } = params;
+    const touchedAt = await this.findRecentTouch(chatId);
+    if (touchedAt) return this.tell(`✅ ${escapeHtml(clientName)}: касание уже отправлено в ${touchedAt}, повторно не нужно.`);
     const text = `⚠️ Не вышло подготовить касание для ${escapeHtml(clientName)}: ${this.explain(result)}`;
     if (!result.noArticle && result.noVideo.length === 0) return this.tell(text);
     const label = result.noArticle ? 'Добавила артикул' : 'Добавила видео';
