@@ -8,7 +8,7 @@ import { listChatsInStatus } from './list-chats-in-status';
 import { checkNewBotChat } from './new-bot-chat-check';
 import { writeNewBotTouchText } from './new-bot-touch-text';
 import { DELAY_BETWEEN_REQUESTS_MS, DOUBLE_TOUCH_WINDOW_HOURS, MAX_TOUCH_AGE_HOURS, NEW_BOT_MESSAGES_TO_READ, NEW_BOT_STATUS } from './touch.constants';
-import { formatDryRunTouch, formatNewBotSent } from './touch-messages';
+import { formatDryRunTouch } from './touch-messages';
 import { TouchApprovalService } from './touch-approval.service';
 import { TouchSenderService } from './touch-sender.service';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
@@ -16,7 +16,6 @@ import type { TouchAttemptEntity } from '../touch-log/touch-attempt.entity';
 
 const HOUR_MS = 60 * 60 * 1000;
 
-type SentChat = { chatId: string; clientName: string };
 
 /**
  * The text touch of the new-bot status (owner, 2026-12-03), every 20 minutes: the client asked the price through the
@@ -41,15 +40,15 @@ export class TouchNewBotService {
   /** `shouldStop` turns true when the twice-daily report starts: the rest wait for the next pass. */
   async runPass(params: { shouldStop: () => boolean }): Promise<void> {
     const chats = await listChatsInStatus({ chatListService: this.sitniksChatListService, status: NEW_BOT_STATUS, lastMessageAfter: new Date(Date.now() - MAX_TOUCH_AGE_HOURS * HOUR_MS) });
-    const sent: SentChat[] = [];
+    let touchedCount = 0;
     for (const chat of chats) {
       if (params.shouldStop()) break;
       const touched = await this.touchChat(chat).catch((error) => this.logger.warn(`New-bot touch failed for chat ${chat.id}: ${(error as Error).message}`));
-      if (touched) sent.push({ chatId: chat.id, clientName: touched.clientName });
+      if (touched) touchedCount++;
       await new Promise((resolve) => setTimeout(resolve, DELAY_BETWEEN_REQUESTS_MS));
     }
-    this.logger.log(`New-bot touch pass done: ${chats.length} chats, ${sent.length} touched`);
-    if (sent.length > 0) await this.telegramService.sendOwnerMessage(formatNewBotSent(sent));
+    // No Telegram list of who was touched: the owner finds it noise (2026-12-04).
+    this.logger.log(`New-bot touch pass done: ${chats.length} chats, ${touchedCount} touched`);
   }
 
   /** The attempt that went out, or null when the chat is not due. */

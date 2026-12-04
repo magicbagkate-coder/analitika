@@ -33,13 +33,13 @@ describe('TouchNewBotService.runPass', () => {
   beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'Date'], advanceTimers: true }));
   afterEach(() => jest.useRealTimers());
 
-  it('sends the text about the backpack and tells the owner', async () => {
+  it('sends the text about the backpack without a Telegram list', async () => {
     const { service, log, sender, telegram } = build();
     await service.runPass({ shouldStop: () => false });
 
     expect(log.savePlan).toHaveBeenCalledWith({ id: 'a1', plan: expect.objectContaining({ article: '', videos: [], messageText: expect.stringContaining('ціною на рюкзак з натуральної шкіри') }) });
     expect(sender.sendTouch).toHaveBeenCalledTimes(1);
-    expect(telegram.sendOwnerMessage).toHaveBeenCalledWith(expect.stringContaining('Новий БОТ — касания отправлены (1)'));
+    expect(telegram.sendOwnerMessage).not.toHaveBeenCalled();
   });
 
   it('leaves a client who got a touch in another chat today', async () => {

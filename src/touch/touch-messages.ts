@@ -19,11 +19,6 @@ export function formatApprovalRequest(params: ChatRef & { plan: TouchPlan; statu
   return ['📨<b>Касание — отправить?</b>', `Клиент: ${chatLine(params)} (статус «${escapeHtml(params.status)}»)`, ...planLines(params.plan)].join('\n');
 }
 
-/** After a new-bot pass (owner, 2026-12-03): who got the text touch, as links to the chats. */
-export function formatNewBotSent(chats: ChatRef[]): string {
-  return [`🤖<b>Новий БОТ — касания отправлены (${chats.length}):</b>`, ...chats.map((chat) => `• ${chatLine(chat)}`)].join('\n');
-}
-
 /** Dry-run: the same picture, but nothing will be sent. */
 export function formatDryRunTouch(params: ChatRef & { plan: TouchPlan }): string {
   return ['🧪<b>Проба: касание ушло бы так</b>', `Клиент: ${chatLine(params)}`, ...planLines(params.plan), 'Ничего не отправлено.'].join('\n');
