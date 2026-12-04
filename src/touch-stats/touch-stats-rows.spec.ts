@@ -29,7 +29,7 @@ describe('buildTouchStatsRows', () => {
   });
 
   it('splits a day by shift, by status and by same-day or later order', () => {
-    expect(oldest.slice(1, 18)).toEqual([3, 2, 1, 2, 2, '67%', '67%', 1, 1, 2, 1, 1, 1, 1, '100%', '100%', 'считается до 04.12']);
+    expect(oldest.slice(1, 21)).toEqual([3, 2, 1, 2, 2, '67%', '67%', 1, 1, 2, 1, 1, '50%', '50%', 1, 1, 1, '100%', '100%', 'считается до 04.12']);
   });
 
   it('groups weeks from Tuesday to Monday', () => {
@@ -42,6 +42,6 @@ describe('buildTouchStatsRows', () => {
 
   it('marks a day final once a week has passed since its last touch', () => {
     const [, , day] = buildTouchStatsRows({ touches: [touch({ at: '2026-11-20T10:00:00Z' })], now: NOW });
-    expect(day[17]).toBe('итог');
+    expect(day[20]).toBe('итог');
   });
 });

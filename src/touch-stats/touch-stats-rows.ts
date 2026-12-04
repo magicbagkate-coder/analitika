@@ -30,6 +30,9 @@ function countRow(touches: StatsTouch[]): SheetCell[] {
   const newBot = touches.filter((touch) => touch.sourceStatus === NEW_BOT_STATUS);
   const newBotOrders = newBot.filter((touch) => touch.orderedAt).length;
   const newBotReplied = newBot.filter((touch) => touch.repliedAt).length;
+  const productChoice = touches.filter((touch) => touch.sourceStatus !== NEW_BOT_STATUS);
+  const productChoiceOrders = productChoice.filter((touch) => touch.orderedAt).length;
+  const productChoiceReplied = productChoice.filter((touch) => touch.repliedAt).length;
   return [
     touches.length,
     firstShift,
@@ -40,8 +43,11 @@ function countRow(touches: StatsTouch[]): SheetCell[] {
     percent(ordered.length, touches.length),
     sameDay,
     ordered.length - sameDay,
-    touches.length - newBot.length,
-    ordered.length - newBotOrders,
+    productChoice.length,
+    productChoiceOrders,
+    productChoiceReplied,
+    percent(productChoiceReplied, productChoice.length),
+    percent(productChoiceOrders, productChoice.length),
     newBot.length,
     newBotOrders,
     newBotReplied,
