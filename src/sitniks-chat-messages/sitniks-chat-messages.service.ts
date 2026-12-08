@@ -6,8 +6,9 @@ const INTERNAL_NOTE_SCOPE = 'internal_note';
 
 /**
  * Wraps GET /open-api/chats/{chatId}/messages — reading one chat's messages, nothing else.
- * Staff-only internal notes are dropped here, at the single entry point: the client never sees them,
- * so they must not count as manager replies, evaluated content or "new messages" for re-evaluation.
+ * Staff-only internal notes and deleted messages are dropped here, at the single entry point: the client
+ * does not see them, so they must not count as manager replies, unanswered questions, evaluated content
+ * or "new messages" for re-evaluation.
  */
 @Injectable()
 export class SitniksChatMessagesService {
@@ -16,7 +17,8 @@ export class SitniksChatMessagesService {
   async listMessages(params: ListChatMessagesParams): Promise<ListChatMessagesResponse> {
     const { chatId, ...query } = params;
     const response = await this.sitniksClient.get<ListChatMessagesResponse>(`/open-api/chats/${chatId}/messages`, query);
-    return { ...response, data: response.data.filter((message) => message.messageScope !== INTERNAL_NOTE_SCOPE) };
+    const visible = response.data.filter((message) => message.messageScope !== INTERNAL_NOTE_SCOPE && !message.isDeleted);
+    return { ...response, data: visible, fetchedCount: response.data.length };
   }
 
   /**

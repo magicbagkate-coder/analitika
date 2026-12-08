@@ -58,14 +58,14 @@ export class TouchStatsService {
     await this.touchLogService.saveOutcome({ id: touch.id, repliedAt: touch.repliedAt, orderedAt: touch.orderedAt, outcomeCheckedAt: params.now });
   }
 
-  /** Newest-first pages until the touch is reached (internal notes are already left out by the messages service). */
+  /** Newest-first pages until the touch is reached (internal notes and deleted messages are already left out by the messages service). */
   private async readSince(params: { chatId: string; since: Date }): Promise<ChatMessage[]> {
     const messages: ChatMessage[] = [];
     for (let page = 0; page < MAX_MESSAGE_PAGES; page++) {
       const response = await this.messagesService.listMessages({ chatId: params.chatId, limit: MESSAGES_PAGE_SIZE, skip: page * MESSAGES_PAGE_SIZE });
       messages.push(...response.data);
       const oldest = response.data.at(-1);
-      if (response.data.length < MESSAGES_PAGE_SIZE || !oldest || Date.parse(oldest.createdAt) < params.since.getTime()) break;
+      if ((response.fetchedCount ?? response.data.length) < MESSAGES_PAGE_SIZE || !oldest || Date.parse(oldest.createdAt) < params.since.getTime()) break;
     }
     return messages;
   }

@@ -20,8 +20,12 @@ export type ChatMessage = {
   attachmentUrl?: string;
   /** "standard" (visible to the client) or "internal_note" (staff-only, never sent to the client); absent on some old messages. */
   messageScope?: string;
+  /** True when the client (or manager) deleted the message in the channel; Sitniks added it to the API in Dec 2026. */
+  isDeleted?: boolean;
 };
 
 export type ListChatMessagesResponse = {
   data: ChatMessage[];
+  /** Messages on the page before filtering; paging must compare this, not `data.length`, against the limit. */
+  fetchedCount?: number;
 };
