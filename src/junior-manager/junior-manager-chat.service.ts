@@ -52,6 +52,10 @@ export class JuniorManagerChatService {
     if (this.answeredAt.get(chat.id) === messages[0].id) return true;
     // A new conversation starts from a clean slate: last time's model must not stick to a new request.
     if (!turn.greeted) this.modelByChat.delete(chat.id);
+    // The greeting and the video card go out at once (owner, 2026-12-10: «чего так долго?»): recognising a photo takes a minute.
+    const live = this.appConfig.getJuniorManagerMode() === 'live';
+    if (live && !turn.greeted) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: GREETING_TEXT }, { attachment: VIDEO_CARD_URL }] });
+    const newestClientId = turn.clientMessages[turn.clientMessages.length - 1].id;
 
     const transcript = formatAgentTranscript({ messagesNewestFirst: messages, clientId: String(chat.userId) });
     const clientImages = await this.downloadImages(turn.clientMessages);
@@ -77,18 +81,22 @@ export class JuniorManagerChatService {
       },
     });
     // She may have written again while Alina was thinking: then the next tick answers everything together (2026-12-09).
-    if ((await this.readMessages(chat.id))[0]?.id !== messages[0].id) return false;
+    if (this.newestClientMessageId(await this.readMessages(chat.id), String(chat.userId)) !== newestClientId) return false;
 
     this.answeredAt.set(chat.id, messages[0].id);
     if (reply.modelKey && this.knowledge.findProduct(reply.modelKey)) this.modelByChat.set(chat.id, reply.modelKey);
-    const parts = this.planParts({ reply, greeted: turn.greeted });
-    if (this.appConfig.getJuniorManagerMode() === 'dry-run') {
+    const parts = this.planParts({ reply, greeted: turn.greeted || live });
+    if (!live) {
       await this.sender.notifyOwner({ chat, title: 'черновик (не отправлено)', details: this.describeParts(parts) });
       return true;
     }
     await this.sender.sendParts({ chatId: chat.id, parts });
     await this.handOver({ chat, reply });
     return true;
+  }
+
+  private newestClientMessageId(messagesNewestFirst: ChatMessage[], clientId: string): string | undefined {
+    return messagesNewestFirst.find((message) => !message.managerName && message.sentBy === clientId)?.id;
   }
 
   private async readMessages(chatId: string): Promise<ChatMessage[]> {

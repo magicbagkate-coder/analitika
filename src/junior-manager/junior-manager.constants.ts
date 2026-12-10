@@ -1,6 +1,8 @@
 /** The agent's clock (owner, 2026-12-10: «надо быстро»): a cheap look every 15 s, only changed chats are read. */
 export const JUNIOR_TICK_MS = 15 * 1000;
 /** A client often writes two or three messages in a row: answer only after she has been quiet this long. */
+/** Chats handled at the same time: enough that one slow chat blocks nobody, few enough for Sitniks' rate limit. */
+export const MAX_CHATS_IN_FLIGHT = 4;
 export const CLIENT_QUIET_MS = 25 * 1000;
 /** Meta lets the shop write only within 24 hours of the client's last message; older chats are left alone. */
 export const ANSWER_WINDOW_MS = 21 * 60 * 60 * 1000;

@@ -9,7 +9,8 @@ import { createAnthropicClient, withHardTimeout } from './anthropic-client';
 import { GOODS_TOOLS, runGoodsTool } from './junior-goods-tools';
 
 const SUBMIT_TOOL = 'submit_identification';
-const MAX_STEPS = 10;
+/** Recognition must not keep the client waiting (2026-12-10: it once searched for minutes): a few steps, then the best answer. */
+const MAX_STEPS = 5;
 
 export type IdentifyParams = { question: string; transcript: string; clientImages: ClientImage[]; lookup: ProductLookup; previews: PhotoPreviews };
 
@@ -44,9 +45,14 @@ export class ClaudeModelIdentifierService {
       messages.push({ role: 'assistant', content: response.content });
       messages.push(calls.length === 0
         ? { role: 'user', content: `Відповідай викликом ${SUBMIT_TOOL}.` }
-        : { role: 'user', content: calls.map((call) => ({ type: 'tool_result' as const, tool_use_id: call.id, content: runGoodsTool(call, params) ?? 'Невідомий інструмент.' })) });
+        : { role: 'user', content: [...calls.map((call) => ({ type: 'tool_result' as const, tool_use_id: call.id, content: runGoodsTool(call, params) ?? 'Невідомий інструмент.' })), ...this.hurry(step)] });
     }
-    return 'Claude не встиг визначити модель.';
+    return 'Claude не встиг визначити модель. ДІЯ: модель не називай — спитай клієнтку назву чи ціну з допису.';
+  }
+
+  /** Near the step limit the model is told to answer now, so recognition never runs out empty. */
+  private hurry(step: number): Anthropic.TextBlockParam[] {
+    return step >= MAX_STEPS - 2 ? [{ type: 'text', text: `Час вийшов: зараз же виклич ${SUBMIT_TOOL} з найкращою відповіддю.` }] : [];
   }
 
   private describe(input: { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown }): string {
@@ -74,6 +80,7 @@ export class ClaudeModelIdentifierService {
       'Якщо в наявності є кілька темних кольорів цієї моделі (чорний, шоколад, кава, бордо) — НЕ обирай сам: у colour перелічи їх усі і напиши, що колір треба уточнити.',
       '5) Розмір/версію (звичайна чи -L, велика) визначай лише за розмірами з тексту на скріншоті. Не роби висновків з того, що в сумку "влазить А5" чи щось інше.',
       'Якщо версій кілька і розміру не видно — назви обидві і напиши, що версію треба уточнити.',
+      'ШВИДКО: не більше 2-3 пошуків і 2-3 переглядів фото, потім одразу submit_identification.',
       '6) Перевір УСІ схожі кандидати (той самий вид, фактура, колір), а не перший. found=true лише якщо підходить РІВНО ОДНА модель і її відрізняють видимі деталі',
       '(застібка, клапан, ручки, кишені, текст рілсу). Підходять дві чи більше — found=false, у modelKey найсхожішу, у reason перелічи всіх кандидатів і чим вони різняться',
       '(було: на одному скріншоті тричі називали різні моделі).',
