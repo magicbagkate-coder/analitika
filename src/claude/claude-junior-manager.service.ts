@@ -2,42 +2,52 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Injectable, Logger } from '@nestjs/common';
 
 import type { Playbook } from '../junior-manager/shop-data.types';
+import type { PhotoPreviews, ProductLookup } from './junior-goods-tools';
 
 import { AppConfigService } from '../config/app-config.service';
 import { createAnthropicClient, withHardTimeout } from './anthropic-client';
+import { GOODS_TOOLS, runGoodsTool } from './junior-goods-tools';
 import { buildJuniorInstructions } from './junior-manager-prompt';
 
-const SEARCH_TOOL = 'search_products';
 const REPLY_TOOL = 'send_reply';
-const PHOTOS_TOOL = 'view_photos';
 const EXPERT_TOOL = 'ask_photo_expert';
-const PHOTOS_PER_VIEW = 6;
+const IDENTIFY_TOOL = 'ask_claude_identify';
 const MAX_STEPS = 8;
 const MAX_TEXT_LENGTH = 1200;
+
 export type JuniorHandoff = 'none' | 'order' | 'manager';
 const HANDOFFS: JuniorHandoff[] = ['none', 'order', 'manager'];
 export type JuniorReply = { text: string; modelKey: string; photosArticle: string; photoNumbers: number[]; sendOrderForm: boolean; handoff: JuniorHandoff; handoffReason: string };
-export type ProductLookup = (params: { query: string; maxPrice?: number }) => string;
-/** Small preview URLs of a model's photos, in photo-base order (number = index + 1); empty if the model is unknown. */
-export type PhotoPreviews = (article: string) => string[];
-/** A stronger model looks at the model's photos and answers only when sure. */
-export type PhotoExpert = (params: { article: string; question: string }) => Promise<string>;
 /** A photo the client sent, downloaded by the server: Instagram's CDN refuses Anthropic's fetcher (robots.txt, 2026-12-10). */
 export type ClientImage = { mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'; data: string };
+/** Escalations to the strongest model: a photo question about a known model, or "which bag is this at all". */
+export type Escalations = {
+  expert: (params: { article: string; question: string }) => Promise<string>;
+  identify: (question: string) => Promise<string>;
+};
 /**
  * knownModel: the card of the model this chat is about, as Alina identified it earlier (empty if none yet).
  * greetingSent: the system sends the greeting and the video card right before this reply.
  */
-export type ReplyToClientParams = { transcript: string; greetingSent: boolean; knownModel: string; playbooks: Playbook[]; clientImages: ClientImage[]; lookup: ProductLookup; previews: PhotoPreviews; expert: PhotoExpert };
+export type ReplyToClientParams = {
+  transcript: string;
+  greetingSent: boolean;
+  knownModel: string;
+  playbooks: Playbook[];
+  clientImages: ClientImage[];
+  lookup: ProductLookup;
+  previews: PhotoPreviews;
+  escalations: Escalations;
+};
 
 type ReplyInput = { text?: unknown; modelKey?: unknown; photosArticle?: unknown; photoNumbers?: unknown; sendOrderForm?: unknown; handoff?: unknown; handoffReason?: unknown };
-type PhotosInput = { article?: unknown; fromNumber?: unknown };
-type ExpertInput = { article?: unknown; question?: unknown };
-type SearchInput = { query?: unknown; maxPrice?: unknown };
+type EscalationInput = { article?: unknown; question?: unknown };
+type ResultContent = string | Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam>;
 
 /**
- * The junior-manager agent's brain (owner, 2026-12-10): reads the dialog, looks goods up through search_products as
- * often as it needs, and ends with one send_reply. It never sends anything itself — the caller does.
+ * The junior-manager agent's brain (owner, 2026-12-10): reads the dialog, looks goods up as often as it needs, turns to
+ * the strongest model when it cannot tell the bag («сначала к Клоду, потом к менеджеру»), and ends with one send_reply.
+ * It runs on the everyday model; the strong one only recognises (owner: «не так, чтобы мы обанкротились»).
  */
 @Injectable()
 export class ClaudeJuniorManagerService {
@@ -53,14 +63,13 @@ export class ClaudeJuniorManagerService {
       return await this.runAgent(params, params.clientImages);
     } catch (error) {
       if (params.clientImages.length === 0) throw error;
-      // An Instagram CDN link may be expired or closed to outsiders: the dialog text alone is better than no answer.
       this.logger.warn(`Retrying without the client's images: ${(error as Error).message}`);
       return this.runAgent(params, []);
     }
   }
 
   private async runAgent(params: ReplyToClientParams, clientImages: ClientImage[]): Promise<JuniorReply> {
-    const images: Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> = clientImages.flatMap((image, index): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [
+    const images = clientImages.flatMap((image, index): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [
       { type: 'text', text: `Фото від клієнтки №${index + 1} (з її останніх повідомлень):` },
       { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
     ]);
@@ -73,11 +82,10 @@ export class ClaudeJuniorManagerService {
       const response = await withHardTimeout(
         this.client.messages.create({
           model: this.appConfig.getJuniorManagerModel(),
-          max_tokens: 3000,
+          max_tokens: 2000,
           system: [{ type: 'text', text: buildJuniorInstructions(params.playbooks), cache_control: { type: 'ephemeral' } }],
-          tools: this.buildTools(),
-          // Opus takes no forced tool choice: a turn without a tool call is answered with a reminder below.
-          tool_choice: { type: 'auto' },
+          tools: [...GOODS_TOOLS, ...this.buildTools()],
+          tool_choice: { type: 'any' },
           messages,
         }),
         'ClaudeJuniorManagerService.replyToClient',
@@ -85,46 +93,22 @@ export class ClaudeJuniorManagerService {
       const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
       const reply = calls.find((call) => call.name === REPLY_TOOL);
       if (reply) return this.parseReply(reply.input as ReplyInput);
-      if (calls.length === 0) {
-        messages.push({ role: 'assistant', content: response.content });
-        messages.push({ role: 'user', content: 'Відповідь клієнтці дай ТІЛЬКИ викликом send_reply.' });
-        continue;
-      }
+      if (calls.length === 0) throw new Error(`Junior manager gave no tool call (stop_reason: ${response.stop_reason})`);
 
       messages.push({ role: 'assistant', content: response.content });
-      messages.push({ role: 'user', content: await Promise.all(calls.map((call) => this.runTool({ call, params }))) });
+      messages.push({ role: 'user', content: await Promise.all(calls.map(async (call) => ({ type: 'tool_result' as const, tool_use_id: call.id, content: await this.runTool(call, params) }))) });
     }
     throw new Error('Junior manager did not reply within the step limit');
   }
 
-  private async runTool(params: { call: Anthropic.ToolUseBlock; params: ReplyToClientParams }): Promise<Anthropic.ToolResultBlockParam> {
-    const { call } = params;
-    if (call.name === EXPERT_TOOL) return { type: 'tool_result', tool_use_id: call.id, content: await this.askExpert(call.input as ExpertInput, params.params.expert) };
-    if (call.name === PHOTOS_TOOL) return { type: 'tool_result', tool_use_id: call.id, content: this.showPhotos(call.input as PhotosInput, params.params.previews) };
-    return { type: 'tool_result', tool_use_id: call.id, content: this.runSearch(call.input as SearchInput, params.params.lookup) };
-  }
-
-  /** The agent looks at the photos before choosing (owner, 2026-12-09: a back view with screws was sent; colours must match). */
-  private showPhotos(input: PhotosInput, previews: PhotoPreviews): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> {
-    const article = typeof input.article === 'string' ? input.article : '';
-    const from = typeof input.fromNumber === 'number' && input.fromNumber >= 1 ? Math.round(input.fromNumber) : 1;
-    const urls = previews(article);
-    if (urls.length === 0) return [{ type: 'text', text: `Фото моделі "${article}" немає.` }];
-    const shown = urls.slice(from - 1, from - 1 + PHOTOS_PER_VIEW);
-    const blocks = shown.flatMap((url, index): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [{ type: 'text', text: `Фото ${from + index}:` }, { type: 'image', source: { type: 'url', url } }]);
-    return [{ type: 'text', text: `Модель ${article}: всього ${urls.length} фото, показано ${from}-${from + shown.length - 1}.` }, ...blocks];
-  }
-
-  private async askExpert(input: ExpertInput, expert: PhotoExpert): Promise<string> {
-    const article = typeof input.article === 'string' ? input.article : '';
+  private async runTool(call: Anthropic.ToolUseBlock, params: ReplyToClientParams): Promise<ResultContent> {
+    const goods = runGoodsTool(call, params);
+    if (goods !== null) return goods;
+    const input = call.input as EscalationInput;
     const question = typeof input.question === 'string' ? input.question : '';
-    return article && question ? expert({ article, question }) : 'Потрібні article і question.';
-  }
-
-  private runSearch(input: SearchInput, lookup: ProductLookup): string {
-    const query = typeof input.query === 'string' ? input.query : '';
-    const maxPrice = typeof input.maxPrice === 'number' && input.maxPrice > 0 ? input.maxPrice : undefined;
-    return query.trim().length === 0 ? 'Порожній запит.' : lookup({ query, maxPrice });
+    if (call.name === IDENTIFY_TOOL) return question ? params.escalations.identify(question) : 'Потрібне question.';
+    const article = typeof input.article === 'string' ? input.article : '';
+    return article && question ? params.escalations.expert({ article, question }) : 'Потрібні article і question.';
   }
 
   /** A forced tool call is not a type guarantee (2026-09-15 incident): every field is checked before anything is sent. */
@@ -147,38 +131,16 @@ export class ClaudeJuniorManagerService {
   private buildTools(): Anthropic.Tool[] {
     return [
       {
-        name: SEARCH_TOOL,
-        description: 'Find bags in stock by article or by words (kind, colour, material, brand). Returns price, colours in stock with quantity, size, photo count.',
-        input_schema: {
-          type: 'object',
-          properties: {
-            query: { type: 'string', description: 'Article (e.g. M1103) or Ukrainian words: "чорна шкіряна кросбоді".' },
-            maxPrice: { type: 'integer', description: 'Optional budget limit in UAH.' },
-          },
-          required: ['query'],
-        },
-      },
-      {
-        name: PHOTOS_TOOL,
-        description: 'Look at the photos of a model (6 at a time) before choosing which to send: front view, the colour the client wants.',
-        input_schema: {
-          type: 'object',
-          properties: {
-            article: { type: 'string', description: 'Model key from search_products.' },
-            fromNumber: { type: 'integer', description: 'First photo number to show, 1 by default.' },
-          },
-          required: ['article'],
-        },
+        name: IDENTIFY_TOOL,
+        description: 'You cannot tell which bag the client means (screenshot, photo, reel): the strongest model sees her photos, searches and compares, and names the model or says it is not sure. Use BEFORE handing over to a manager.',
+        input_schema: { type: 'object', properties: { question: { type: 'string', description: 'What is unclear, in Ukrainian.' } }, required: ['question'] },
       },
       {
         name: EXPERT_TOOL,
-        description: 'When the client asks what only the photos can show (compartments, pockets inside, how it closes) and the data has no answer: a stronger model studies the photos and answers only if sure.',
+        description: 'The model is known, but the client asks what only the photos can show (compartments, pockets inside, how it closes): the strongest model studies the photos and answers only if sure.',
         input_schema: {
           type: 'object',
-          properties: {
-            article: { type: 'string', description: 'Model key from search_products.' },
-            question: { type: 'string', description: 'The client question, in Ukrainian.' },
-          },
+          properties: { article: { type: 'string', description: 'Model key from search_products.' }, question: { type: 'string', description: 'The client question, in Ukrainian.' } },
           required: ['article', 'question'],
         },
       },

@@ -6,6 +6,7 @@ import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages
 import type { OutgoingPart } from './junior-manager-sender.service';
 
 import { ClaudeJuniorManagerService } from '../claude/claude-junior-manager.service';
+import { ClaudeModelIdentifierService } from '../claude/claude-model-identifier.service';
 import { ClaudePhotoExpertService } from '../claude/claude-photo-expert.service';
 import { AppConfigService } from '../config/app-config.service';
 import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-chat-messages.service';
@@ -37,6 +38,7 @@ export class JuniorManagerChatService {
     private readonly knowledge: ShopKnowledgeService,
     private readonly claude: ClaudeJuniorManagerService,
     private readonly photoExpert: ClaudePhotoExpertService,
+    private readonly identifier: ClaudeModelIdentifierService,
     private readonly sender: JuniorManagerSenderService,
   ) {}
 
@@ -51,15 +53,24 @@ export class JuniorManagerChatService {
     // A new conversation starts from a clean slate: last time's model must not stick to a new request.
     if (!turn.greeted) this.modelByChat.delete(chat.id);
 
+    const transcript = formatAgentTranscript({ messagesNewestFirst: messages, clientId: String(chat.userId) });
+    const clientImages = await this.downloadImages(turn.clientMessages);
+    const lookup = (params: { query: string; maxPrice?: number }): string => this.lookup(params);
+    const previews = (article: string): string[] => (this.knowledge.findProduct(article)?.photoIds ?? []).map((id) => this.knowledge.previewUrl(id));
+    // One identification per client turn: she asked the strongest model three times in a row once (2026-12-10).
+    let identified: Promise<string> | null = null;
     const reply = await this.claude.replyToClient({
-      transcript: formatAgentTranscript({ messagesNewestFirst: messages, clientId: String(chat.userId) }),
+      transcript,
       greetingSent: !turn.greeted,
       knownModel: this.describeKnownModel(chat.id),
       playbooks: this.knowledge.getData().playbooks,
-      clientImages: await this.downloadImages(turn.clientMessages),
-      lookup: (params) => this.lookup(params),
-      expert: (params) => this.askPhotoExpert(params),
-      previews: (article) => (this.knowledge.findProduct(article)?.photoIds ?? []).map((id) => this.knowledge.previewUrl(id)),
+      clientImages,
+      lookup,
+      previews,
+      escalations: {
+        expert: (params) => this.askPhotoExpert(params),
+        identify: (question) => (identified ??= this.identifier.identify({ question, transcript, clientImages, lookup, previews })),
+      },
     });
     // She may have written again while Alina was thinking: then the next tick answers everything together (2026-12-09).
     if ((await this.readMessages(chat.id))[0]?.id !== messages[0].id) return false;

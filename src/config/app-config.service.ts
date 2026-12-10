@@ -102,9 +102,9 @@ export class AppConfigService {
     return this.configService.get<string>('TOUCH_VIDEO_FOLDER_ID') || null;
   }
 
-  /** The agent's own model (owner, 2026-12-10: «если надо потратить больше токенов — потрать»): the strongest one. */
+  /** The agent's everyday model; the strongest one is kept for recognising the bag (owner, 2026-12-10: «не так, чтобы мы обанкротились»). */
   getJuniorManagerModel(): string {
-    return this.configService.get<string>('JUNIOR_MANAGER_MODEL') || 'claude-opus-5-5';
+    return this.configService.get<string>('JUNIOR_MANAGER_MODEL') || this.getAnthropicModel();
   }
 
   /** The stronger model that re-checks photos when the agent is unsure (owner, 2026-12-10). */

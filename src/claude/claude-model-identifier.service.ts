@@ -1,0 +1,96 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { Injectable } from '@nestjs/common';
+
+import type { ClientImage } from './claude-junior-manager.service';
+import type { PhotoPreviews, ProductLookup } from './junior-goods-tools';
+
+import { AppConfigService } from '../config/app-config.service';
+import { createAnthropicClient, withHardTimeout } from './anthropic-client';
+import { GOODS_TOOLS, runGoodsTool } from './junior-goods-tools';
+
+const SUBMIT_TOOL = 'submit_identification';
+const MAX_STEPS = 10;
+
+export type IdentifyParams = { question: string; transcript: string; clientImages: ClientImage[]; lookup: ProductLookup; previews: PhotoPreviews };
+
+/**
+ * Where Alina turns first when she cannot tell which bag the client means (owner, 2026-12-10: «сначала к Клоду, потом
+ * к менеджеру»). The strongest model, used only for this: it searches the stock, compares photos and says the model or
+ * that it is not sure — so the expensive model runs on recognition, not on every message.
+ */
+@Injectable()
+export class ClaudeModelIdentifierService {
+  private readonly client: Anthropic;
+
+  constructor(private readonly appConfig: AppConfigService) {
+    this.client = createAnthropicClient(this.appConfig.getAnthropicApiKey());
+  }
+
+  async identify(params: IdentifyParams): Promise<string> {
+    const images = params.clientImages.flatMap((image, index): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [
+      { type: 'text', text: `Фото від клієнтки №${index + 1}:` },
+      { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
+    ]);
+    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...images, { type: 'text', text: this.buildTask(params) }] }];
+
+    for (let step = 0; step < MAX_STEPS; step += 1) {
+      const response = await withHardTimeout(
+        this.client.messages.create({ model: this.appConfig.getAnthropicExpertModel(), max_tokens: 2000, tools: [...GOODS_TOOLS, this.buildSubmitTool()], tool_choice: { type: 'auto' }, messages }),
+        'ClaudeModelIdentifierService.identify',
+      );
+      const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
+      const submit = calls.find((call) => call.name === SUBMIT_TOOL);
+      if (submit) return this.describe(submit.input as { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown });
+      messages.push({ role: 'assistant', content: response.content });
+      messages.push(calls.length === 0
+        ? { role: 'user', content: `Відповідай викликом ${SUBMIT_TOOL}.` }
+        : { role: 'user', content: calls.map((call) => ({ type: 'tool_result' as const, tool_use_id: call.id, content: runGoodsTool(call, params) ?? 'Невідомий інструмент.' })) });
+    }
+    return 'Claude не встиг визначити модель.';
+  }
+
+  private describe(input: { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown }): string {
+    const reason = typeof input.reason === 'string' ? input.reason : '';
+    if (input.found !== true || typeof input.modelKey !== 'string' || input.modelKey.length === 0) return `Claude не впевнений: ${reason}`;
+    const colour = typeof input.colour === 'string' ? input.colour : '';
+    const unsure = /[;,]|уточн/i.test(colour) || /уточн/i.test(reason);
+    // Alina once named the colour anyway after the identifier said it was unclear (2026-12-10): the action is spelled out.
+    const action = unsure ? ' ДІЯ: колір/версію НЕ називай — спитай клієнтку, який з варіантів у наявності їй до душі.' : '';
+    return `Claude визначив модель: ${input.modelKey}${colour ? `, варіанти в наявності: ${colour}` : ''}. ${reason}${action}`;
+  }
+
+  private buildTask(params: IdentifyParams): string {
+    return [
+      'Ти — експерт магазину сумок MagicBag. Менеджерка не може зрозуміти, яку сумку має на увазі клієнтка. Визнач модель з нашої наявності.',
+      `Питання менеджерки: ${params.question}`,
+      '1) Прочитай усе на фото клієнтки: текст рілсу, розміри ("16/9,5/23 см"), ручку, ремінець, матеріал, ціну. Розмір шукай у search_products — це найнадійніше.',
+      '2) Назви в 1С короткі: бочонок, трапец, клатч, лодочка, планшет, шопер, рюкзак, кісет, ділова; карм попереду, клапан, хлястик, застібка, поцілуйчик,',
+      'пряжк, ланцюг, плетіння; шкіра, замш, текстиль, пітон, глянець, ламана шкіра; чорний, шоколад, бежевий, бордо, сірий, хакі, априкот. Зроби кілька пошуків.',
+      '3) Подивись view_photos у кандидатів і порівняй форму, застібку, кишені, ручки, фактуру.',
+      '4) Колір на скріншоті з телефону часто темніший: шоколад і темно-коричневий виглядають ЧОРНИМИ (було: шоколадну сумку назвали чорною).',
+      'Якщо в наявності є кілька темних кольорів цієї моделі (чорний, шоколад, кава, бордо) — НЕ обирай сам: у colour перелічи їх усі і напиши, що колір треба уточнити.',
+      '5) Розмір/версію (звичайна чи -L, велика) визначай лише за розмірами з тексту на скріншоті. Не роби висновків з того, що в сумку "влазить А5" чи щось інше.',
+      'Якщо версій кілька і розміру не видно — назви обидві і напиши, що версію треба уточнити.',
+      '6) found=true лише при явному збігу моделі. Інакше found=false і поясни, чого бракує.',
+      '',
+      `ПЕРЕПИСКА:\n${params.transcript}`,
+    ].join('\n');
+  }
+
+  private buildSubmitTool(): Anthropic.Tool {
+    return {
+      name: SUBMIT_TOOL,
+      description: 'The identified model, or that it is not clear.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          found: { type: 'boolean' },
+          modelKey: { type: 'string', description: 'Model key from search_products; empty if not found.' },
+          colour: { type: 'string', description: 'Variant from stock that matches the client photo, e.g. "Q6185 COFFEE".' },
+          reason: { type: 'string', description: 'In Ukrainian, short: why this model, or what is missing.' },
+        },
+        required: ['found', 'modelKey', 'colour', 'reason'],
+      },
+    };
+  }
+}
