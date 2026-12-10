@@ -102,6 +102,11 @@ export class AppConfigService {
     return this.configService.get<string>('TOUCH_VIDEO_FOLDER_ID') || null;
   }
 
+  /** The agent's own model (owner, 2026-12-10: «если надо потратить больше токенов — потрать»): the strongest one. */
+  getJuniorManagerModel(): string {
+    return this.configService.get<string>('JUNIOR_MANAGER_MODEL') || 'claude-opus-5-5';
+  }
+
   /** The stronger model that re-checks photos when the agent is unsure (owner, 2026-12-10). */
   getAnthropicExpertModel(): string {
     return this.configService.get<string>('ANTHROPIC_EXPERT_MODEL') || 'claude-opus-5-5';
@@ -117,6 +122,12 @@ export class AppConfigService {
   getJuniorManagerStatuses(): string[] {
     const value = this.configService.get<string>('JUNIOR_MANAGER_STATUSES') || 'ТЕСТ КАТЯ';
     return value.split(',').map((status) => status.trim()).filter((status) => status.length > 0);
+  }
+
+  /** How long Alina's greeting counts (minutes); the test status uses a short one, so every new test request is greeted (owner, 2026-12-10). */
+  getJuniorGreetingFreshMinutes(fallback: number): number {
+    const value = Number(this.configService.get<string>('JUNIOR_GREETING_FRESH_MINUTES'));
+    return Number.isFinite(value) && value > 0 ? value : fallback;
   }
 
   /** Stock, photo index, sizes, prices and the dialog library, mounted read-only from /home/cloud/bot-data. */

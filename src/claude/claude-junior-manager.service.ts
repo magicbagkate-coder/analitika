@@ -12,7 +12,7 @@ const REPLY_TOOL = 'send_reply';
 const PHOTOS_TOOL = 'view_photos';
 const EXPERT_TOOL = 'ask_photo_expert';
 const PHOTOS_PER_VIEW = 6;
-const MAX_STEPS = 5;
+const MAX_STEPS = 8;
 const MAX_TEXT_LENGTH = 1200;
 export type JuniorHandoff = 'none' | 'order' | 'manager';
 const HANDOFFS: JuniorHandoff[] = ['none', 'order', 'manager'];
@@ -22,8 +22,13 @@ export type ProductLookup = (params: { query: string; maxPrice?: number }) => st
 export type PhotoPreviews = (article: string) => string[];
 /** A stronger model looks at the model's photos and answers only when sure. */
 export type PhotoExpert = (params: { article: string; question: string }) => Promise<string>;
-/** knownModel: the card of the model this chat is about, as Alina identified it earlier (empty if none yet). */
-export type ReplyToClientParams = { transcript: string; knownModel: string; playbooks: Playbook[]; imageUrls: string[]; lookup: ProductLookup; previews: PhotoPreviews; expert: PhotoExpert };
+/** A photo the client sent, downloaded by the server: Instagram's CDN refuses Anthropic's fetcher (robots.txt, 2026-12-10). */
+export type ClientImage = { mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'; data: string };
+/**
+ * knownModel: the card of the model this chat is about, as Alina identified it earlier (empty if none yet).
+ * greetingSent: the system sends the greeting and the video card right before this reply.
+ */
+export type ReplyToClientParams = { transcript: string; greetingSent: boolean; knownModel: string; playbooks: Playbook[]; clientImages: ClientImage[]; lookup: ProductLookup; previews: PhotoPreviews; expert: PhotoExpert };
 
 type ReplyInput = { text?: unknown; modelKey?: unknown; photosArticle?: unknown; photoNumbers?: unknown; sendOrderForm?: unknown; handoff?: unknown; handoffReason?: unknown };
 type PhotosInput = { article?: unknown; fromNumber?: unknown };
@@ -45,28 +50,34 @@ export class ClaudeJuniorManagerService {
 
   async replyToClient(params: ReplyToClientParams): Promise<JuniorReply> {
     try {
-      return await this.runAgent(params, params.imageUrls);
+      return await this.runAgent(params, params.clientImages);
     } catch (error) {
-      if (params.imageUrls.length === 0) throw error;
+      if (params.clientImages.length === 0) throw error;
       // An Instagram CDN link may be expired or closed to outsiders: the dialog text alone is better than no answer.
       this.logger.warn(`Retrying without the client's images: ${(error as Error).message}`);
       return this.runAgent(params, []);
     }
   }
 
-  private async runAgent(params: ReplyToClientParams, imageUrls: string[]): Promise<JuniorReply> {
-    const images: Anthropic.ImageBlockParam[] = imageUrls.map((url) => ({ type: 'image', source: { type: 'url', url } }));
+  private async runAgent(params: ReplyToClientParams, clientImages: ClientImage[]): Promise<JuniorReply> {
+    const images: Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> = clientImages.flatMap((image, index): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [
+      { type: 'text', text: `Фото від клієнтки №${index + 1} (з її останніх повідомлень):` },
+      { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
+    ]);
     const known = params.knownModel ? `МОДЕЛЬ ЦІЄЇ РОЗМОВИ (ти визначила її раніше):\n${params.knownModel}\n\n` : '';
-    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...images, { type: 'text', text: `${known}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\nНапиши наступну відповідь клієнтці.` }] }];
+    // Without this she wrote «Вітаю знову» right after the system's own greeting (2026-12-10).
+    const greeting = params.greetingSent ? 'Привітання від Аліни і відеовізитку система надішле ПЕРЕД твоїм текстом — сама не вітайся.' : 'Ти вже віталась у цій розмові — не вітайся знову.';
+    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...images, { type: 'text', text: `${known}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${greeting}\nНапиши наступну відповідь клієнтці.` }] }];
 
     for (let step = 0; step < MAX_STEPS; step += 1) {
       const response = await withHardTimeout(
         this.client.messages.create({
-          model: this.appConfig.getAnthropicModel(),
-          max_tokens: 1500,
+          model: this.appConfig.getJuniorManagerModel(),
+          max_tokens: 3000,
           system: [{ type: 'text', text: buildJuniorInstructions(params.playbooks), cache_control: { type: 'ephemeral' } }],
           tools: this.buildTools(),
-          tool_choice: { type: 'any' },
+          // Opus takes no forced tool choice: a turn without a tool call is answered with a reminder below.
+          tool_choice: { type: 'auto' },
           messages,
         }),
         'ClaudeJuniorManagerService.replyToClient',
@@ -74,7 +85,11 @@ export class ClaudeJuniorManagerService {
       const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
       const reply = calls.find((call) => call.name === REPLY_TOOL);
       if (reply) return this.parseReply(reply.input as ReplyInput);
-      if (calls.length === 0) throw new Error(`Junior manager gave no tool call (stop_reason: ${response.stop_reason})`);
+      if (calls.length === 0) {
+        messages.push({ role: 'assistant', content: response.content });
+        messages.push({ role: 'user', content: 'Відповідь клієнтці дай ТІЛЬКИ викликом send_reply.' });
+        continue;
+      }
 
       messages.push({ role: 'assistant', content: response.content });
       messages.push({ role: 'user', content: await Promise.all(calls.map((call) => this.runTool({ call, params }))) });

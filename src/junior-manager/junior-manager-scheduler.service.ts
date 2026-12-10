@@ -17,6 +17,8 @@ import { ShopKnowledgeService } from './shop-knowledge.service';
 export class JuniorManagerSchedulerService implements OnModuleInit {
   private readonly logger = new Logger(JuniorManagerSchedulerService.name);
   private running = false;
+  /** The last message time of each chat that needed nothing more: unchanged chats are not read again (owner: «надо быстро»). */
+  private readonly settledAt = new Map<string, string>();
 
   constructor(
     private readonly appConfig: AppConfigService,
@@ -52,9 +54,9 @@ export class JuniorManagerSchedulerService implements OnModuleInit {
 
   private async runStatus(status: string): Promise<void> {
     const chats = await listChatsInStatus({ chatListService: this.chatListService, status, lastMessageAfter: new Date(Date.now() - ANSWER_WINDOW_MS) });
-    for (const chat of chats) {
+    for (const chat of chats.filter((item) => this.settledAt.get(item.id) !== item.lastMessageCreatedAt)) {
       try {
-        await this.chatService.handleChat(chat);
+        if (await this.chatService.handleChat(chat)) this.settledAt.set(chat.id, chat.lastMessageCreatedAt);
       } catch (error) {
         this.logger.warn(`Junior manager failed on chat ${chat.id}: ${(error as Error).message}`);
       }

@@ -9,7 +9,7 @@ export type PendingTurn = { due: true; clientMessages: ChatMessage[]; greeted: b
  * often writes in two or three bits), and the Meta window is still open. Returns every message she wrote since the
  * shop's last one, so no question of hers is skipped (owner, 2026-12-09: «ты проигнорировал вопрос»).
  */
-export function findPendingTurn(params: { messagesNewestFirst: ChatMessage[]; clientId: string; now: Date }): PendingTurn {
+export function findPendingTurn(params: { messagesNewestFirst: ChatMessage[]; clientId: string; now: Date; greetingFreshMs: number }): PendingTurn {
   const { messagesNewestFirst, clientId, now } = params;
   const isClient = (message: ChatMessage): boolean => !message.managerName && message.sentBy === clientId;
   const newest = messagesNewestFirst[0];
@@ -22,6 +22,6 @@ export function findPendingTurn(params: { messagesNewestFirst: ChatMessage[]; cl
 
   const firstShopIndex = messagesNewestFirst.findIndex((message) => !isClient(message));
   const sinceShop = firstShopIndex === -1 ? messagesNewestFirst : messagesNewestFirst.slice(0, firstShopIndex);
-  const greeted = messagesNewestFirst.some((message) => !isClient(message) && (message.text ?? '').includes(GREETING_MARKER));
+  const greeted = messagesNewestFirst.some((message) => !isClient(message) && (message.text ?? '').includes(GREETING_MARKER) && now.getTime() - Date.parse(message.createdAt) < params.greetingFreshMs);
   return { due: true, clientMessages: [...sinceShop].reverse(), greeted };
 }

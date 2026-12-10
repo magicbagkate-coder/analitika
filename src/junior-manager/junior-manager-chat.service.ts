@@ -1,23 +1,26 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import type { JuniorReply } from '../claude/claude-junior-manager.service';
+import type { ClientImage, JuniorReply } from '../claude/claude-junior-manager.service';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
 import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages.types';
 import type { OutgoingPart } from './junior-manager-sender.service';
 
 import { ClaudeJuniorManagerService } from '../claude/claude-junior-manager.service';
 import { ClaudePhotoExpertService } from '../claude/claude-photo-expert.service';
-import { formatTranscript } from '../claude/transcript-formatter';
 import { AppConfigService } from '../config/app-config.service';
 import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-chat-messages.service';
+import { formatAgentTranscript } from './format-agent-transcript';
 import { formatProductCard } from './format-product-card';
-import { GREETING_TEXT, MAX_PHOTOS_PER_REPLY, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_ACK_TEXT, ORDER_FORM_TEXT, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_URL } from './junior-manager.constants';
+import { GREETING_FRESH_MINUTES, GREETING_TEXT, MAX_PHOTOS_PER_REPLY, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_ACK_TEXT, ORDER_FORM_TEXT, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_URL } from './junior-manager.constants';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { findPendingTurn } from './pending-client-turn';
 import { searchProducts } from './product-search';
 import { ShopKnowledgeService } from './shop-knowledge.service';
 
 const MAX_CLIENT_IMAGES = 2;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const IMAGE_TIMEOUT_MS = 15_000;
+const IMAGE_TYPES: ClientImage['mediaType'][] = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 /** One chat, one turn: if the client is waiting, Alina answers; an order or a hard question goes to a person. */
 @Injectable()
@@ -37,33 +40,40 @@ export class JuniorManagerChatService {
     private readonly sender: JuniorManagerSenderService,
   ) {}
 
-  async handleChat(chat: ChatListItem): Promise<void> {
-    if (chat.tags.includes(ORDER_TAG) || chat.tags.includes(NEEDS_MANAGER_TAG) || chat.userId === undefined || SKIPPED_CHAT_IDS.includes(chat.id)) return;
+  /** True when nothing more is due in this chat until a new message comes (so the clock may skip it till then). */
+  async handleChat(chat: ChatListItem): Promise<boolean> {
+    if (chat.tags.includes(ORDER_TAG) || chat.tags.includes(NEEDS_MANAGER_TAG) || chat.userId === undefined || SKIPPED_CHAT_IDS.includes(chat.id)) return true;
     const messages = await this.readMessages(chat.id);
-    const turn = findPendingTurn({ messagesNewestFirst: messages, clientId: String(chat.userId), now: new Date() });
-    if (!turn.due || this.answeredAt.get(chat.id) === messages[0].id) return;
+    const greetingFreshMs = this.appConfig.getJuniorGreetingFreshMinutes(GREETING_FRESH_MINUTES) * 60_000;
+    const turn = findPendingTurn({ messagesNewestFirst: messages, clientId: String(chat.userId), now: new Date(), greetingFreshMs });
+    if (!turn.due) return turn.reason !== 'client-typing';
+    if (this.answeredAt.get(chat.id) === messages[0].id) return true;
+    // A new conversation starts from a clean slate: last time's model must not stick to a new request.
+    if (!turn.greeted) this.modelByChat.delete(chat.id);
 
     const reply = await this.claude.replyToClient({
-      transcript: formatTranscript(messages),
+      transcript: formatAgentTranscript({ messagesNewestFirst: messages, clientId: String(chat.userId) }),
+      greetingSent: !turn.greeted,
       knownModel: this.describeKnownModel(chat.id),
       playbooks: this.knowledge.getData().playbooks,
-      imageUrls: this.collectImages(turn.clientMessages),
+      clientImages: await this.downloadImages(turn.clientMessages),
       lookup: (params) => this.lookup(params),
       expert: (params) => this.askPhotoExpert(params),
       previews: (article) => (this.knowledge.findProduct(article)?.photoIds ?? []).map((id) => this.knowledge.previewUrl(id)),
     });
     // She may have written again while Alina was thinking: then the next tick answers everything together (2026-12-09).
-    if ((await this.readMessages(chat.id))[0]?.id !== messages[0].id) return;
+    if ((await this.readMessages(chat.id))[0]?.id !== messages[0].id) return false;
 
     this.answeredAt.set(chat.id, messages[0].id);
     if (reply.modelKey && this.knowledge.findProduct(reply.modelKey)) this.modelByChat.set(chat.id, reply.modelKey);
     const parts = this.planParts({ reply, greeted: turn.greeted });
     if (this.appConfig.getJuniorManagerMode() === 'dry-run') {
       await this.sender.notifyOwner({ chat, title: 'черновик (не отправлено)', details: this.describeParts(parts) });
-      return;
+      return true;
     }
     await this.sender.sendParts({ chatId: chat.id, parts });
     await this.handOver({ chat, reply });
+    return true;
   }
 
   private async readMessages(chatId: string): Promise<ChatMessage[]> {
@@ -82,11 +92,24 @@ export class JuniorManagerChatService {
     return product ? formatProductCard(product) : '';
   }
 
-  private collectImages(clientMessages: ChatMessage[]): string[] {
-    return clientMessages
-      .filter((message) => message.messageType === 'image' && typeof message.attachmentUrl === 'string')
-      .map((message) => message.attachmentUrl as string)
-      .slice(-MAX_CLIENT_IMAGES);
+  /** The client's newest photos, fetched by the server itself; one that fails is skipped, not fatal. */
+  private async downloadImages(clientMessages: ChatMessage[]): Promise<ClientImage[]> {
+    const urls = clientMessages.filter((message) => message.messageType === 'image' && message.attachmentUrl).map((message) => message.attachmentUrl as string).slice(-MAX_CLIENT_IMAGES);
+    const images = await Promise.all(urls.map((url) => this.downloadImage(url)));
+    return images.filter((image): image is ClientImage => image !== null);
+  }
+
+  private async downloadImage(url: string): Promise<ClientImage | null> {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) });
+      const mediaType = IMAGE_TYPES.find((type) => (response.headers.get('content-type') ?? '').startsWith(type));
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (!response.ok || !mediaType || bytes.length > MAX_IMAGE_BYTES) return null;
+      return { mediaType, data: bytes.toString('base64') };
+    } catch (error) {
+      this.logger.warn(`Could not download a client photo: ${(error as Error).message}`);
+      return null;
+    }
   }
 
   private lookup(params: { query: string; maxPrice?: number }): string {

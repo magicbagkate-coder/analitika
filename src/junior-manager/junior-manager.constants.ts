@@ -1,7 +1,7 @@
-/** The agent's clock: one look at the statuses a minute (owner, 2026-12-10). */
-export const JUNIOR_TICK_MS = 60 * 1000;
+/** The agent's clock (owner, 2026-12-10: «надо быстро»): a cheap look every 15 s, only changed chats are read. */
+export const JUNIOR_TICK_MS = 15 * 1000;
 /** A client often writes two or three messages in a row: answer only after she has been quiet this long. */
-export const CLIENT_QUIET_MS = 40 * 1000;
+export const CLIENT_QUIET_MS = 25 * 1000;
 /** Meta lets the shop write only within 24 hours of the client's last message; older chats are left alone. */
 export const ANSWER_WINDOW_MS = 21 * 60 * 60 * 1000;
 export const MESSAGES_TO_READ = 40;
@@ -15,6 +15,8 @@ export const AGENT_NAME = 'Аліна';
 export const GREETING_TEXT = '❤️🌺Вітаю\nМене звати Аліна\nЯ менеджер компанії Magicbagukraine\nБуду рада допомогти Вам🥰';
 /** Marks a chat the agent has already greeted: the greeting goes out once per chat. */
 export const GREETING_MARKER = 'Мене звати Аліна';
+/** A greeting older than this belongs to an earlier conversation: a client who comes back is greeted again (JUNIOR_GREETING_FRESH_MINUTES overrides). */
+export const GREETING_FRESH_MINUTES = 12 * 60;
 /** The 6-second video card of a manager, sent right after the greeting (owner, 2026-12-08). */
 export const VIDEO_CARD_URL = 'https://drive.usercontent.google.com/download?id=1ZmgYETqvfRaN6YjbliCybeF4QDpwGAaW&export=download&name=video-vizytka.mp4';
 

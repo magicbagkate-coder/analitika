@@ -4,6 +4,7 @@ import { findPendingTurn } from './pending-client-turn';
 
 const NOW = new Date('2026-12-10T12:00:00.000Z');
 const CLIENT = '111';
+const FRESH = 12 * 60 * 60 * 1000;
 
 function message(params: { id: string; minutesAgo: number; fromClient: boolean; text?: string }): ChatMessage {
   return {
@@ -21,6 +22,7 @@ describe('findPendingTurn', () => {
     const turn = findPendingTurn({
       clientId: CLIENT,
       now: NOW,
+      greetingFreshMs: FRESH,
       messagesNewestFirst: [message({ id: 'c2', minutesAgo: 2, fromClient: true }), message({ id: 'c1', minutesAgo: 3, fromClient: true }), message({ id: 's1', minutesAgo: 10, fromClient: false, text: 'Мене звати Аліна' })],
     });
 
@@ -28,17 +30,22 @@ describe('findPendingTurn', () => {
   });
 
   it('waits while the client may still be typing', () => {
-    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 0.2, fromClient: true })] });
+    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 0.2, fromClient: true })] });
     expect(turn).toEqual({ due: false, reason: 'client-typing' });
   });
 
   it('does nothing when the shop spoke last or the Meta window is closed', () => {
-    expect(findPendingTurn({ clientId: CLIENT, now: NOW, messagesNewestFirst: [message({ id: 's1', minutesAgo: 5, fromClient: false })] })).toEqual({ due: false, reason: 'shop-spoke-last' });
-    expect(findPendingTurn({ clientId: CLIENT, now: NOW, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 22 * 60, fromClient: true })] })).toEqual({ due: false, reason: 'window-closed' });
+    expect(findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 's1', minutesAgo: 5, fromClient: false })] })).toEqual({ due: false, reason: 'shop-spoke-last' });
+    expect(findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 22 * 60, fromClient: true })] })).toEqual({ due: false, reason: 'window-closed' });
+  });
+
+  it('greets again when her greeting is from an earlier conversation (over 12 hours ago)', () => {
+    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 1, fromClient: true }), message({ id: 's1', minutesAgo: 13 * 60, fromClient: false, text: 'Мене звати Аліна' })] });
+    expect(turn).toMatchObject({ due: true, greeted: false });
   });
 
   it('marks a chat never greeted by Alina', () => {
-    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 1, fromClient: true })] });
+    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 1, fromClient: true })] });
     expect(turn).toMatchObject({ due: true, greeted: false });
   });
 });

@@ -7,7 +7,7 @@ const ARTICLE_HIT = 10;
 const WORD_HIT = 1;
 
 const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
-const words = (text: string): string[] => text.toLowerCase().split(/[^0-9a-zа-яіїєґ'’]+/i).filter((word) => word.length >= 3);
+const words = (text: string): string[] => text.toLowerCase().split(/[^0-9a-zа-яіїєґ'’,./]+/i).map((word) => word.replace(/^[,./]+|[,./]+$/g, '')).filter((word) => word.length >= 3);
 
 /** Ukrainian word endings vary ("чорна", "чорний", "чорну"): a shared stem of 4+ letters is a hit. */
 function stemOf(word: string): string {
@@ -15,7 +15,8 @@ function stemOf(word: string): string {
 }
 
 function scoreProduct(product: Product, query: string): number {
-  const haystack = [product.key, product.title, ...product.names, ...product.colours.map((colour) => colour.variant)].join(' ').toLowerCase();
+  // Sizes too: a reel screenshot often shows them ("16/9,5/23 см"), the surest way to the model when the name says little.
+  const haystack = [product.key, product.title, product.size ?? '', ...product.names, ...product.colours.map((colour) => colour.variant)].join(' ').toLowerCase();
   const articleHit = words(query).some((word) => /\d/.test(word) && compact(product.key).startsWith(compact(word))) ? ARTICLE_HIT : 0;
   const wordHits = words(query).filter((word) => haystack.includes(stemOf(word))).length * WORD_HIT;
   return articleHit + wordHits;
