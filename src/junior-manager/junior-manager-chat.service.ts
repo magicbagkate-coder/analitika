@@ -15,10 +15,12 @@ import { formatProductCard } from './format-product-card';
 import { GREETING_FRESH_MINUTES, GREETING_TEXT, LOOKING_TEXT, MAX_PHOTOS_PER_REPLY, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_ACK_TEXT, ORDER_FORM_TEXT, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_URL } from './junior-manager.constants';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { findPendingTurn } from './pending-client-turn';
+import { findSimilarReplies } from './similar-replies';
 import { searchProducts } from './product-search';
 import { ShopKnowledgeService } from './shop-knowledge.service';
 
 const MAX_CLIENT_IMAGES = 2;
+const SIMILAR_REPLIES = 6;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const IMAGE_TIMEOUT_MS = 15_000;
 const IMAGE_TYPES: ClientImage['mediaType'][] = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -47,28 +49,33 @@ export class JuniorManagerChatService {
     let chat = listed;
     if (chat.userId === undefined || SKIPPED_CHAT_IDS.includes(chat.id)) return true;
     const handedOver = chat.tags.includes(ORDER_TAG) || chat.tags.includes(NEEDS_MANAGER_TAG);
-    if (handedOver && !this.appConfig.getJuniorResetTagsOnNewConversation()) return true;
+    const testMode = this.appConfig.getJuniorResetTagsOnNewConversation();
+    if (handedOver && !testMode) return true;
     const messages = await this.readMessages(chat.id);
     const greetingFreshMs = this.appConfig.getJuniorGreetingFreshMinutes(GREETING_FRESH_MINUTES) * 60_000;
     const turn = findPendingTurn({ messagesNewestFirst: messages, clientId: String(chat.userId), now: new Date(), greetingFreshMs });
     if (!turn.due) return turn.reason !== 'client-typing';
-    if (handedOver && turn.greeted) return true;
+    const hasPhoto = turn.clientMessages.some((message) => message.messageType === 'image');
+    // Test status (owner, 2026-12-10): every screenshot with a question is a new client — greeting, video card, clean slate.
+    const greeted = turn.greeted && !(testMode && hasPhoto);
+    if (handedOver && greeted) return true;
     if (handedOver) chat = await this.sender.removeTags({ chat, tags: [ORDER_TAG, NEEDS_MANAGER_TAG] });
     if (this.answeredAt.get(chat.id) === messages[0].id) return true;
     // A new conversation starts from a clean slate: last time's model must not stick to a new request.
-    if (!turn.greeted) this.modelByChat.delete(chat.id);
+    if (!greeted) this.modelByChat.delete(chat.id);
     // The greeting and the video card go out at once (owner, 2026-12-10: «чего так долго?»): recognising a photo takes a minute.
     const live = this.appConfig.getJuniorManagerMode() === 'live';
-    if (live && !turn.greeted) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: GREETING_TEXT }, { attachment: VIDEO_CARD_URL }] });
+    if (live && !greeted) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: GREETING_TEXT }, { attachment: VIDEO_CARD_URL }] });
     const newestClientId = turn.clientMessages[turn.clientMessages.length - 1].id;
-    const hasPhoto = turn.clientMessages.some((message) => message.messageType === 'image');
     // While the photo is recognised she should not wait in silence (owner, 2026-12-10: «долго, что происходит?»).
     if (live && hasPhoto) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: LOOKING_TEXT }] });
 
     const transcript = formatAgentTranscript({ messagesNewestFirst: messages, clientId: String(chat.userId) });
-    // Her screenshots from the whole conversation, not only this turn: after «Ні, це не така» she said the photo was not showing (2026-12-10).
+    // A new photo is looked at alone (two screenshots once got mixed up, 2026-12-10); without one, her latest photo stays in view
+    // (after «Ні, це не така» she once said the photo was not showing).
     const clientId = String(chat.userId);
-    const clientImages = await this.downloadImages([...messages].reverse().filter((message) => !message.managerName && message.sentBy === clientId));
+    const earlier = [...messages].reverse().filter((message) => !message.managerName && message.sentBy === clientId && message.messageType === 'image');
+    const clientImages = await this.downloadImages(hasPhoto ? turn.clientMessages : earlier.slice(-1));
     const lookup = (params: { query: string; maxPrice?: number }): string => this.lookup(params);
     const previews = (article: string): string[] => (this.knowledge.findProduct(article)?.photoIds ?? []).map((id) => this.knowledge.previewUrl(id));
     // One identification per client turn: she asked the strongest model three times in a row once (2026-12-10).
@@ -78,8 +85,9 @@ export class JuniorManagerChatService {
     if (identification) this.logger.log(`Alina identification in chat ${chat.id}: ${identification.slice(0, 500)}`);
     const reply = await this.claude.replyToClient({
       identification,
+      similarReplies: this.describeSimilarReplies(turn.clientMessages),
       transcript,
-      greetingSent: !turn.greeted,
+      greetingSent: !greeted,
       knownModel: this.describeKnownModel(chat.id),
       playbooks: this.knowledge.getData().playbooks,
       clientImages,
@@ -96,7 +104,7 @@ export class JuniorManagerChatService {
 
     this.answeredAt.set(chat.id, messages[0].id);
     if (reply.modelKey && this.knowledge.findProduct(reply.modelKey)) this.modelByChat.set(chat.id, reply.modelKey);
-    const parts = this.planParts({ reply, greeted: turn.greeted || live });
+    const parts = this.planParts({ reply, greeted: greeted || live });
     if (!live) {
       await this.sender.notifyOwner({ chat, title: 'черновик (не отправлено)', details: this.describeParts(parts) });
       return true;
@@ -118,6 +126,15 @@ export class JuniorManagerChatService {
     const photoUrls = (this.knowledge.findProduct(params.article)?.photoIds ?? []).map((id) => this.knowledge.expertPhotoUrl(id));
     const result = await this.photoExpert.answerFromPhotos({ question: params.question, photoUrls });
     return result.sure ? `Експерт уважно подивився фото і впевнений: ${result.answer}` : `Експерт не впевнений (${result.answer}). Не відповідай на це сама: "уточню" і handoff=manager.`;
+  }
+
+  /** Owner, 2026-12-10: «обучи её лучше» — the real answers of our managers to the closest client messages, shown every turn. */
+  private describeSimilarReplies(clientMessages: ChatMessage[]): string {
+    const clientText = clientMessages.map((message) => message.text ?? '').join(' ');
+    const found = findSimilarReplies({ exchanges: this.knowledge.getData().exchanges, clientText, limit: SIMILAR_REPLIES });
+    if (found.length === 0) return '';
+    const lines = found.map((item) => `Клієнтка: ${item.client}\nМенеджерка: ${item.manager}`).join('\n\n');
+    return `ЯК НАШІ НАЙКРАЩІ МЕНЕДЖЕРИ ВІДПОВІДАЛИ НА СХОЖЕ (реальні продажі). Відповідай у такому ж стилі й довжині, трохи влучніше; факти — тільки з даних:\n${lines}\n\n`;
   }
 
   private describeKnownModel(chatId: string): string {

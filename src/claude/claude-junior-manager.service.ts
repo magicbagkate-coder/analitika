@@ -30,8 +30,10 @@ export type Escalations = {
  * greetingSent: the system sends the greeting and the video card right before this reply.
  */
 /** identification: what the strongest model made of the client's new photo, decided by code before Alina writes (empty without a photo). */
+/** similarReplies: what our managers answered to the closest real client messages (empty if none). */
 export type ReplyToClientParams = {
   identification: string;
+  similarReplies: string;
   transcript: string;
   greetingSent: boolean;
   knownModel: string;
@@ -82,7 +84,7 @@ export class ClaudeJuniorManagerService {
       : '';
     // Without this she wrote «Вітаю знову» right after the system's own greeting (2026-12-10).
     const greeting = params.greetingSent ? 'Привітання від Аліни і відеовізитку система надішле ПЕРЕД твоїм текстом — сама не вітайся.' : 'Ти вже віталась у цій розмові — не вітайся знову.';
-    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...images, { type: 'text', text: `${identified}${known}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${greeting}\nНапиши наступну відповідь клієнтці.` }] }];
+    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...images, { type: 'text', text: `${identified}${known}${params.similarReplies}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${greeting}\nНапиши наступну відповідь клієнтці.` }] }];
 
     for (let step = 0; step < MAX_STEPS; step += 1) {
       const response = await withHardTimeout(

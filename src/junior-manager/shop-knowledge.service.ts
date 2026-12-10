@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 
 import type { BuildProductsParams } from './build-products';
-import type { Playbook, Product, ShopData, StockItem } from './shop-data.types';
+import type { Playbook, Product, RealExchange, ShopData, StockItem } from './shop-data.types';
 
 import { AppConfigService } from '../config/app-config.service';
 import { buildProducts } from './build-products';
@@ -15,6 +15,10 @@ const SALE_FILE = /^sale_minus50_(\d{4}-\d{2}-\d{2})\.json$/;
 
 type SaleFile = { items?: { variant: string; salePrice: number }[] };
 type StockFile = { items?: StockItem[] };
+type LessonLine = { groups?: string[]; result?: { moments?: { situation?: string; client?: string; manager?: string; worked?: boolean }[] } };
+const MAX_EXCHANGE_LENGTH = 500;
+/** A bare "[фото]" or "Добре 😊" teaches nothing: only answers with some words in them are kept as examples. */
+const isTeaching = (text: string): boolean => text.replace(/\[(фото|відео)\]/g, '').replace(/[^a-zа-яіїєґ]/gi, '').length >= 15;
 
 /**
  * Everything the agent knows about the goods, read from the files the owner's stock exports are turned into
@@ -74,13 +78,29 @@ export class ShopKnowledgeService {
     };
     const products = buildProducts(params);
     const playbooks = this.readPlaybooks(join(root, 'dialogs', 'library'));
-    this.logger.log(`Shop data loaded: ${products.length} models from ${stockFile ?? 'no stock file'}, ${playbooks.length} playbooks`);
-    return { products, playbooks, loadedAt: Date.now(), stockFile: stockFile ?? '' };
+    const exchanges = this.readExchanges(join(root, 'dialogs', 'lessons.jsonl'));
+    this.logger.log(`Shop data loaded: ${products.length} models from ${stockFile ?? 'no stock file'}, ${playbooks.length} playbooks, ${exchanges.length} real exchanges`);
+    return { products, playbooks, exchanges, loadedAt: Date.now(), stockFile: stockFile ?? '' };
   }
 
   private readSale(stockDir: string): { variant: string; salePrice: number }[] {
     const file = this.newestFile(stockDir, SALE_FILE);
     return file ? (this.readJson<SaleFile>(join(stockDir, file))?.items ?? []) : [];
+  }
+
+  /** The verified moments of the 2000 dialogs that worked: what a client wrote and how our manager answered. */
+  private readExchanges(path: string): RealExchange[] {
+    if (!existsSync(path)) return [];
+    return readFileSync(path, 'utf8')
+      .split('\n')
+      .filter((line) => line.length > 0)
+      .flatMap((line) => {
+        const lesson = JSON.parse(line) as LessonLine;
+        const fromOrder = (lesson.groups ?? []).includes('order');
+        return (lesson.result?.moments ?? [])
+          .filter((moment) => moment.worked === true && typeof moment.client === 'string' && typeof moment.manager === 'string' && !moment.client.startsWith('(') && moment.manager.length <= MAX_EXCHANGE_LENGTH && isTeaching(moment.manager))
+          .map((moment) => ({ situation: moment.situation ?? '', client: moment.client as string, manager: moment.manager as string, fromOrder }));
+      });
   }
 
   private readPlaybooks(dir: string): Playbook[] {

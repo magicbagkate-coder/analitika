@@ -25,4 +25,7 @@ export type Playbook = {
   avoid: string[];
 };
 
-export type ShopData = { products: Product[]; playbooks: Playbook[]; loadedAt: number; stockFile: string };
+/** One real exchange from the 2000-dialog library: what a client wrote and what our manager answered. */
+export type RealExchange = { situation: string; client: string; manager: string; fromOrder: boolean };
+
+export type ShopData = { products: Product[]; playbooks: Playbook[]; exchanges: RealExchange[]; loadedAt: number; stockFile: string };
