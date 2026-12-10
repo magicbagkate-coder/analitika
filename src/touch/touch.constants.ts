@@ -15,10 +15,12 @@ export const MAX_TOUCH_AGE_HOURS = 24;
 
 /**
  * Statuses with their own rules (owner, 2026-11-27): the test status is never counted and never needs approval; a client
- * in the new-bot status is touched but never moved to the closed status in the morning.
+ * in the new-bot status gets no morning touch, and the morning pass closes only its chats from the previous days (2026-12-10).
  */
 export const TEST_STATUS = 'ТЕСТ КАТЯ';
 export const NEW_BOT_STATUS = 'Новий БОТ';
+/** Facebook leads (owner, 2026-12-10): no touches, only the morning pass closes the chats from the previous days. */
+export const FACEBOOK_STATUS = 'Фейсбук';
 /** The new-bot text touch runs every 20 minutes (owner, 2026-12-03; first two hours, then she asked for more often), apart from the 10-minute check. */
 export const NEW_BOT_INTERVAL_MS = 20 * 60 * 1000;
 export const NEW_BOT_MESSAGES_TO_READ = 30;
