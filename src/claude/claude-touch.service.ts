@@ -6,6 +6,7 @@ import { formatTranscript } from './transcript-formatter';
 import { plainMessage, TEXT_ONLY_RULE } from './touch-plain-messages';
 import { findBannedWord, findCopiedPhrase, findUnknownProduct } from './touch-copy-check';
 import { findUnprovenDetails, type UsedDetail } from './touch-message-check';
+import { TOUCH_PLAYBOOK_LINES } from './touch-playbook';
 import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages.types';
 
 const TOUCH_TOOL_NAME = 'submit_touch_decision';
@@ -166,6 +167,7 @@ export class ClaudeTouchService {
       'не шаблонно ("створена для вас", "створена щоб вражати", "допомогти з оформленням замовлення?").',
       'Не більше двох емодзі. Без підпису й без привітання. Усе повідомлення до 350 символів.',
       '',
+      ...TOUCH_PLAYBOOK_LINES,
       ...this.buildExamplesBlock(params.examples),
       ...this.buildRecentBlock(params.recentTexts),
       this.buildVideoCountLine(params.videoCount),
