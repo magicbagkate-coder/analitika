@@ -7,6 +7,8 @@ import { ReportRunStatusService } from '../report-run-status/report-run-status.s
 import { SitniksChatListService } from '../sitniks-chat-list/sitniks-chat-list.service';
 import { listChatsInStatus } from '../touch/list-chats-in-status';
 import { ANSWER_WINDOW_MS, JUNIOR_TICK_MS, MAX_CHATS_IN_FLIGHT } from './junior-manager.constants';
+
+const MAX_TRIES = 3;
 import { JuniorManagerChatService } from './junior-manager-chat.service';
 import { ReservedStockService } from './reserved-stock.service';
 import { ShopKnowledgeService } from './shop-knowledge.service';
@@ -22,6 +24,8 @@ export class JuniorManagerSchedulerService implements OnModuleInit {
   /** The last message time of each chat that needed nothing more: unchanged chats are not read again (owner: «надо быстро»). */
   private readonly settledAt = new Map<string, string>();
   private readonly inFlight = new Set<string>();
+  /** Failed tries per chat state: a few retries for a passing hiccup, then a person takes over (owner, 2026-12-10). */
+  private readonly failures = new Map<string, { state: string; count: number }>();
 
   constructor(
     private readonly appConfig: AppConfigService,
@@ -55,6 +59,18 @@ export class JuniorManagerSchedulerService implements OnModuleInit {
     }
   }
 
+  private async onFailure(params: { chat: ChatListItem; state: string; error: Error }): Promise<void> {
+    const { chat, state, error } = params;
+    const known = this.failures.get(chat.id);
+    const count = known?.state === state ? known.count + 1 : 1;
+    this.failures.set(chat.id, { state, count });
+    this.logger.warn(`Junior manager failed on chat ${chat.id} (try ${count}/${MAX_TRIES}): ${error.message}`);
+    if (count < MAX_TRIES) return;
+    // Each try costs money: after the last one the chat waits for a person instead of being retried every 15 s.
+    this.settledAt.set(chat.id, state);
+    await this.chatService.giveUp({ chat, reason: error.message }).catch((notifyError: Error) => this.logger.warn(`Could not hand chat ${chat.id} over: ${notifyError.message}`));
+  }
+
   private async runStatus(status: string): Promise<void> {
     const chats = await listChatsInStatus({ chatListService: this.chatListService, status, lastMessageAfter: new Date(Date.now() - ANSWER_WINDOW_MS) });
     // Each chat runs on its own: a slow photo recognition in one chat must not hold up the others (2026-12-10).
@@ -66,7 +82,7 @@ export class JuniorManagerSchedulerService implements OnModuleInit {
       this.chatService
         .handleChat(chat)
         .then((settled) => settled && this.settledAt.set(chat.id, stateOf(chat)))
-        .catch((error: Error) => this.logger.warn(`Junior manager failed on chat ${chat.id}: ${error.message}`))
+        .catch((error: Error) => this.onFailure({ chat, state: stateOf(chat), error }))
         .finally(() => this.inFlight.delete(chat.id));
     }
   }

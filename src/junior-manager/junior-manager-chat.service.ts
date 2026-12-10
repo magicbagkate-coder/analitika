@@ -16,6 +16,7 @@ import { GREETING_FRESH_MINUTES, GREETING_TEXT, LOOKING_TEXT, MAX_PHOTOS_PER_REP
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { findPendingTurn } from './pending-client-turn';
 import { findSimilarReplies } from './similar-replies';
+import { sniffImageType } from './sniff-image-type';
 import { searchProducts } from './product-search';
 import { ShopKnowledgeService } from './shop-knowledge.service';
 
@@ -23,7 +24,6 @@ const MAX_CLIENT_IMAGES = 2;
 const SIMILAR_REPLIES = 6;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const IMAGE_TIMEOUT_MS = 15_000;
-const IMAGE_TYPES: ClientImage['mediaType'][] = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 /** One chat, one turn: if the client is waiting, Alina answers; an order or a hard question goes to a person. */
 @Injectable()
@@ -114,6 +114,12 @@ export class JuniorManagerChatService {
     return true;
   }
 
+  /** After the last failed try: the chat goes to a person and the owner hears why. */
+  async giveUp(params: { chat: ChatListItem; reason: string }): Promise<void> {
+    await this.sender.addTag({ chat: params.chat, tag: NEEDS_MANAGER_TAG });
+    await this.sender.notifyOwner({ chat: params.chat, title: 'не смогла ответить после 3 попыток — нужен менеджер', details: params.reason.slice(0, 300) });
+  }
+
   private newestClientMessageId(messagesNewestFirst: ChatMessage[], clientId: string): string | undefined {
     return messagesNewestFirst.find((message) => !message.managerName && message.sentBy === clientId)?.id;
   }
@@ -153,8 +159,8 @@ export class JuniorManagerChatService {
   private async downloadImage(url: string): Promise<ClientImage | null> {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) });
-      const mediaType = IMAGE_TYPES.find((type) => (response.headers.get('content-type') ?? '').startsWith(type));
       const bytes = Buffer.from(await response.arrayBuffer());
+      const mediaType = sniffImageType(bytes);
       if (!response.ok || !mediaType || bytes.length > MAX_IMAGE_BYTES) return null;
       return { mediaType, data: bytes.toString('base64') };
     } catch (error) {
