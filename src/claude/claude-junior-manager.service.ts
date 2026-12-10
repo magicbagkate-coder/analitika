@@ -97,6 +97,9 @@ export class ClaudeJuniorManagerService {
         'ClaudeJuniorManagerService.replyToClient',
       );
       const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
+      const usage = response.usage;
+      // Token counts per step, to tell the owner what a dialog really costs (2026-12-10).
+      this.logger.log(`Alina step ${step + 1}: in ${usage.input_tokens} cached ${usage.cache_read_input_tokens ?? 0} written ${usage.cache_creation_input_tokens ?? 0} out ${usage.output_tokens}`);
       calls.forEach((call) => this.logger.log(`Alina tool ${call.name}: ${JSON.stringify(call.input).slice(0, 300)}`));
       const reply = calls.find((call) => call.name === REPLY_TOOL);
       if (reply) return this.parseReply(reply.input as ReplyInput);

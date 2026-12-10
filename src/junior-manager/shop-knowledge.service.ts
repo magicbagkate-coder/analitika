@@ -51,9 +51,9 @@ export class ShopKnowledgeService {
     return `https://lh3.googleusercontent.com/d/${fileId}?name=photo.jpg`;
   }
 
-  /** A 400-px copy for the agent to look at: a fraction of the tokens of the full photo. */
+  /** A 300-px copy for the agent to look at: a fraction of the tokens of the full photo. */
   previewUrl(fileId: string): string {
-    return `https://lh3.googleusercontent.com/d/${fileId}=w400`;
+    return `https://lh3.googleusercontent.com/d/${fileId}=w300`;
   }
 
   /** An 800-px copy for the photo expert: enough to see compartments and pockets. */

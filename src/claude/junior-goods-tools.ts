@@ -8,7 +8,8 @@ type ResultContent = string | Array<Anthropic.TextBlockParam | Anthropic.ImageBl
 
 export const SEARCH_TOOL = 'search_products';
 export const PHOTOS_TOOL = 'view_photos';
-const PHOTOS_PER_VIEW = 6;
+/** Four small photos per look: enough to compare, and every image costs time and tokens (owner, 2026-12-10: «долго», «не доллар на диалог»). */
+const PHOTOS_PER_VIEW = 4;
 
 /** The two tools that look the goods up, shared by Alina and the model identifier she escalates to. */
 export const GOODS_TOOLS: Anthropic.Tool[] = [
@@ -26,7 +27,7 @@ export const GOODS_TOOLS: Anthropic.Tool[] = [
   },
   {
     name: PHOTOS_TOOL,
-    description: 'Look at the photos of a model (6 at a time): to compare with the client photo, or to choose what to send.',
+    description: 'Look at the photos of a model (4 at a time): to compare with the client photo, or to choose what to send.',
     input_schema: {
       type: 'object',
       properties: {

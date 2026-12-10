@@ -17,6 +17,8 @@ export const AGENT_NAME = 'Аліна';
 export const GREETING_TEXT = '❤️🌺Вітаю\nМене звати Аліна\nЯ менеджер компанії Magicbagukraine\nБуду рада допомогти Вам🥰';
 /** Marks a chat the agent has already greeted: the greeting goes out once per chat. */
 export const GREETING_MARKER = 'Мене звати Аліна';
+/** Sent at once when the client shows a photo, before the minute it takes to recognise the bag. */
+export const LOOKING_TEXT = 'Хвилинку, дивлюсь для Вас 🌸';
 /** A greeting older than this belongs to an earlier conversation: a client who comes back is greeted again (JUNIOR_GREETING_FRESH_MINUTES overrides). */
 export const GREETING_FRESH_MINUTES = 12 * 60;
 /** The 6-second video card of a manager, sent right after the greeting (owner, 2026-12-08). */

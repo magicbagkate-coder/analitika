@@ -12,7 +12,7 @@ import { AppConfigService } from '../config/app-config.service';
 import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-chat-messages.service';
 import { formatAgentTranscript } from './format-agent-transcript';
 import { formatProductCard } from './format-product-card';
-import { GREETING_FRESH_MINUTES, GREETING_TEXT, MAX_PHOTOS_PER_REPLY, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_ACK_TEXT, ORDER_FORM_TEXT, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_URL } from './junior-manager.constants';
+import { GREETING_FRESH_MINUTES, GREETING_TEXT, LOOKING_TEXT, MAX_PHOTOS_PER_REPLY, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_ACK_TEXT, ORDER_FORM_TEXT, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_URL } from './junior-manager.constants';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { findPendingTurn } from './pending-client-turn';
 import { searchProducts } from './product-search';
@@ -56,6 +56,9 @@ export class JuniorManagerChatService {
     const live = this.appConfig.getJuniorManagerMode() === 'live';
     if (live && !turn.greeted) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: GREETING_TEXT }, { attachment: VIDEO_CARD_URL }] });
     const newestClientId = turn.clientMessages[turn.clientMessages.length - 1].id;
+    const hasPhoto = turn.clientMessages.some((message) => message.messageType === 'image');
+    // While the photo is recognised she should not wait in silence (owner, 2026-12-10: «долго, что происходит?»).
+    if (live && hasPhoto) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: LOOKING_TEXT }] });
 
     const transcript = formatAgentTranscript({ messagesNewestFirst: messages, clientId: String(chat.userId) });
     const clientImages = await this.downloadImages(turn.clientMessages);

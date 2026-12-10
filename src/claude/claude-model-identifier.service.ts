@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import type { ClientImage } from './claude-junior-manager.service';
 import type { PhotoPreviews, ProductLookup } from './junior-goods-tools';
@@ -10,7 +10,7 @@ import { GOODS_TOOLS, runGoodsTool } from './junior-goods-tools';
 
 const SUBMIT_TOOL = 'submit_identification';
 /** Recognition must not keep the client waiting (2026-12-10: it once searched for minutes): a few steps, then the best answer. */
-const MAX_STEPS = 5;
+const MAX_STEPS = 3;
 
 export type IdentifyParams = { question: string; transcript: string; clientImages: ClientImage[]; lookup: ProductLookup; previews: PhotoPreviews };
 
@@ -21,6 +21,7 @@ export type IdentifyParams = { question: string; transcript: string; clientImage
  */
 @Injectable()
 export class ClaudeModelIdentifierService {
+  private readonly logger = new Logger(ClaudeModelIdentifierService.name);
   private readonly client: Anthropic;
 
   constructor(private readonly appConfig: AppConfigService) {
@@ -39,6 +40,7 @@ export class ClaudeModelIdentifierService {
         this.client.messages.create({ model: this.appConfig.getAnthropicExpertModel(), max_tokens: 2000, tools: [...GOODS_TOOLS, this.buildSubmitTool()], tool_choice: { type: 'auto' }, messages }),
         'ClaudeModelIdentifierService.identify',
       );
+      this.logger.log(`Identifier step ${step + 1}: in ${response.usage.input_tokens} out ${response.usage.output_tokens}`);
       const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
       const submit = calls.find((call) => call.name === SUBMIT_TOOL);
       if (submit) return this.describe(submit.input as { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown });
@@ -80,7 +82,7 @@ export class ClaudeModelIdentifierService {
       'Якщо в наявності є кілька темних кольорів цієї моделі (чорний, шоколад, кава, бордо) — НЕ обирай сам: у colour перелічи їх усі і напиши, що колір треба уточнити.',
       '5) Розмір/версію (звичайна чи -L, велика) визначай лише за розмірами з тексту на скріншоті. Не роби висновків з того, що в сумку "влазить А5" чи щось інше.',
       'Якщо версій кілька і розміру не видно — назви обидві і напиши, що версію треба уточнити.',
-      'ШВИДКО: не більше 2-3 пошуків і 2-3 переглядів фото, потім одразу submit_identification.',
+      'ШВИДКО (клієнтка чекає): за один крок зроби 1-2 пошуки і подивись фото 1-2 кандидатів одночасно, на другому кроці — submit_identification.',
       '6) Перевір УСІ схожі кандидати (той самий вид, фактура, колір), а не перший. found=true лише якщо підходить РІВНО ОДНА модель і її відрізняють видимі деталі',
       '(застібка, клапан, ручки, кишені, текст рілсу). Підходять дві чи більше — found=false, у modelKey найсхожішу, у reason перелічи всіх кандидатів і чим вони різняться',
       '(було: на одному скріншоті тричі називали різні моделі).',
