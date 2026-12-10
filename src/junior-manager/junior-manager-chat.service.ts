@@ -68,7 +68,9 @@ export class JuniorManagerChatService {
     if (live && !greeted) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: GREETING_TEXT }, { attachment: VIDEO_CARD_URL }] });
     const newestClientId = turn.clientMessages[turn.clientMessages.length - 1].id;
     // While the photo is recognised she should not wait in silence (owner, 2026-12-10: «долго, что происходит?»).
-    if (live && hasPhoto) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: LOOKING_TEXT }] });
+    // A retry after a failure must not say «Хвилинку» twice.
+    const alreadyLooking = messages.some((message) => (message.text ?? '').trim() === LOOKING_TEXT && Date.parse(message.createdAt) > Date.parse(turn.clientMessages[turn.clientMessages.length - 1].createdAt));
+    if (live && hasPhoto && !alreadyLooking) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: LOOKING_TEXT }] });
 
     const transcript = formatAgentTranscript({ messagesNewestFirst: messages, clientId: String(chat.userId) });
     // A new photo is looked at alone (two screenshots once got mixed up, 2026-12-10); without one, her latest photo stays in view

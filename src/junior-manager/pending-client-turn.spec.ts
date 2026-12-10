@@ -44,6 +44,16 @@ describe('findPendingTurn', () => {
     expect(turn).toMatchObject({ due: true, greeted: false });
   });
 
+  it('does not take the greeting or «Хвилинку» for an answer: a failed answer is retried', () => {
+    const turn = findPendingTurn({
+      clientId: CLIENT,
+      now: NOW,
+      greetingFreshMs: FRESH,
+      messagesNewestFirst: [message({ id: 's2', minutesAgo: 1, fromClient: false, text: 'Хвилинку, дивлюсь для Вас 🌸' }), message({ id: 's1', minutesAgo: 1.5, fromClient: false, text: 'Мене звати Аліна' }), message({ id: 'c1', minutesAgo: 2, fromClient: true, text: 'яка вартість?' })],
+    });
+    expect(turn).toMatchObject({ due: true, greeted: true, clientMessages: [expect.objectContaining({ id: 'c1' })] });
+  });
+
   it('marks a chat never greeted by Alina', () => {
     const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 1, fromClient: true })] });
     expect(turn).toMatchObject({ due: true, greeted: false });
