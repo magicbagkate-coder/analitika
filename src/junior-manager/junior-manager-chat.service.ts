@@ -66,12 +66,14 @@ export class JuniorManagerChatService {
     if (live && hasPhoto) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: LOOKING_TEXT }] });
 
     const transcript = formatAgentTranscript({ messagesNewestFirst: messages, clientId: String(chat.userId) });
-    const clientImages = await this.downloadImages(turn.clientMessages);
+    // Her screenshots from the whole conversation, not only this turn: after «Ні, це не така» she said the photo was not showing (2026-12-10).
+    const clientId = String(chat.userId);
+    const clientImages = await this.downloadImages([...messages].reverse().filter((message) => !message.managerName && message.sentBy === clientId));
     const lookup = (params: { query: string; maxPrice?: number }): string => this.lookup(params);
     const previews = (article: string): string[] => (this.knowledge.findProduct(article)?.photoIds ?? []).map((id) => this.knowledge.previewUrl(id));
     // One identification per client turn: she asked the strongest model three times in a row once (2026-12-10).
     // A new photo is always recognised first, by code: left to her, she once described another bag (2026-12-10).
-    let identified: Promise<string> | null = clientImages.length > 0 ? this.identifier.identify({ question: 'Яку сумку з нашої наявності клієнтка показує на фото?', transcript, clientImages, lookup, previews }) : null;
+    let identified: Promise<string> | null = hasPhoto && clientImages.length > 0 ? this.identifier.identify({ question: 'Яку сумку з нашої наявності клієнтка показує на фото?', transcript, clientImages, lookup, previews }) : null;
     const identification = identified ? await identified : '';
     if (identification) this.logger.log(`Alina identification in chat ${chat.id}: ${identification.slice(0, 500)}`);
     const reply = await this.claude.replyToClient({
@@ -85,7 +87,8 @@ export class JuniorManagerChatService {
       previews,
       escalations: {
         expert: (params) => this.askPhotoExpert(params),
-        identify: (question) => (identified ??= this.identifier.identify({ question, transcript, clientImages, lookup, previews })),
+        // Without her photo the strongest model has nothing to look at: no call, no cost.
+        identify: (question) => (clientImages.length === 0 ? Promise.resolve('Фото клієнтки немає. ДІЯ: попроси її надіслати фото або назву/ціну з допису.') : (identified ??= this.identifier.identify({ question, transcript, clientImages, lookup, previews }))),
       },
     });
     // She may have written again while Alina was thinking: then the next tick answers everything together (2026-12-09).
