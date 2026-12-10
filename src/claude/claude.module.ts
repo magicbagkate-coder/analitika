@@ -13,6 +13,6 @@ import { ClaudeService } from './claude.service';
 
 @Module({
   providers: [ClaudeService, ClaudeMistakesVerifierService, ClaudeSynthesisService, ClaudeSuccessService, ClaudeTrendsService, ClaudeManagerSummaryService, ClaudeShiftProblemsService, ClaudeTrashStoriesService, ClaudeTouchService, ClaudeJuniorManagerService, ClaudePhotoExpertService],
-  exports: [ClaudeService, ClaudeSynthesisService, ClaudeSuccessService, ClaudeTrendsService, ClaudeManagerSummaryService, ClaudeShiftProblemsService, ClaudeTrashStoriesService, ClaudeTouchService, ClaudeJuniorManagerService],
+  exports: [ClaudeService, ClaudeSynthesisService, ClaudeSuccessService, ClaudeTrendsService, ClaudeManagerSummaryService, ClaudeShiftProblemsService, ClaudeTrashStoriesService, ClaudeTouchService, ClaudeJuniorManagerService, ClaudePhotoExpertService],
 })
 export class ClaudeModule {}
