@@ -1,0 +1,23 @@
+import { Module } from '@nestjs/common';
+
+import { ClaudeModule } from '../claude/claude.module';
+import { ReportRunStatusModule } from '../report-run-status/report-run-status.module';
+import { SitniksChatListModule } from '../sitniks-chat-list/sitniks-chat-list.module';
+import { SitniksChatMessagesModule } from '../sitniks-chat-messages/sitniks-chat-messages.module';
+import { SitniksChatSendModule } from '../sitniks-chat-send/sitniks-chat-send.module';
+import { SitniksChatUpdateModule } from '../sitniks-chat-update/sitniks-chat-update.module';
+import { SitniksOrdersModule } from '../sitniks-orders/sitniks-orders.module';
+import { TelegramModule } from '../telegram/telegram.module';
+import { JuniorManagerChatService } from './junior-manager-chat.service';
+import { JuniorManagerSchedulerService } from './junior-manager-scheduler.service';
+import { JuniorManagerSenderService } from './junior-manager-sender.service';
+import { ReservedStockService } from './reserved-stock.service';
+import { ShopKnowledgeService } from './shop-knowledge.service';
+import { StockUploadService } from './stock-upload.service';
+
+/** The junior-manager agent «Аліна» (owner, 2026-12-10): answers clients up to the order form, see JuniorManagerSchedulerService. */
+@Module({
+  imports: [ClaudeModule, ReportRunStatusModule, SitniksChatListModule, SitniksChatMessagesModule, SitniksChatSendModule, SitniksChatUpdateModule, SitniksOrdersModule, TelegramModule],
+  providers: [ReservedStockService, ShopKnowledgeService, JuniorManagerSenderService, JuniorManagerChatService, JuniorManagerSchedulerService, StockUploadService],
+})
+export class JuniorManagerModule {}

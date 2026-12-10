@@ -1,0 +1,44 @@
+import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages.types';
+
+import { findPendingTurn } from './pending-client-turn';
+
+const NOW = new Date('2026-12-10T12:00:00.000Z');
+const CLIENT = '111';
+
+function message(params: { id: string; minutesAgo: number; fromClient: boolean; text?: string }): ChatMessage {
+  return {
+    id: params.id,
+    sentBy: params.fromClient ? CLIENT : '999',
+    managerName: params.fromClient ? undefined : 'Аліна',
+    text: params.text ?? '',
+    createdAt: new Date(NOW.getTime() - params.minutesAgo * 60_000).toISOString(),
+    isViewedByUser: true,
+  };
+}
+
+describe('findPendingTurn', () => {
+  it('returns every client message since the shop spoke, oldest first', () => {
+    const turn = findPendingTurn({
+      clientId: CLIENT,
+      now: NOW,
+      messagesNewestFirst: [message({ id: 'c2', minutesAgo: 2, fromClient: true }), message({ id: 'c1', minutesAgo: 3, fromClient: true }), message({ id: 's1', minutesAgo: 10, fromClient: false, text: 'Мене звати Аліна' })],
+    });
+
+    expect(turn).toEqual({ due: true, greeted: true, clientMessages: [expect.objectContaining({ id: 'c1' }), expect.objectContaining({ id: 'c2' })] });
+  });
+
+  it('waits while the client may still be typing', () => {
+    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 0.2, fromClient: true })] });
+    expect(turn).toEqual({ due: false, reason: 'client-typing' });
+  });
+
+  it('does nothing when the shop spoke last or the Meta window is closed', () => {
+    expect(findPendingTurn({ clientId: CLIENT, now: NOW, messagesNewestFirst: [message({ id: 's1', minutesAgo: 5, fromClient: false })] })).toEqual({ due: false, reason: 'shop-spoke-last' });
+    expect(findPendingTurn({ clientId: CLIENT, now: NOW, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 22 * 60, fromClient: true })] })).toEqual({ due: false, reason: 'window-closed' });
+  });
+
+  it('marks a chat never greeted by Alina', () => {
+    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 1, fromClient: true })] });
+    expect(turn).toMatchObject({ due: true, greeted: false });
+  });
+});

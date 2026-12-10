@@ -102,6 +102,28 @@ export class AppConfigService {
     return this.configService.get<string>('TOUCH_VIDEO_FOLDER_ID') || null;
   }
 
+  /** The stronger model that re-checks photos when the agent is unsure (owner, 2026-12-10). */
+  getAnthropicExpertModel(): string {
+    return this.configService.get<string>('ANTHROPIC_EXPERT_MODEL') || 'claude-opus-5-5';
+  }
+
+  /** The junior-manager agent (owner, 2026-12-10): "off" unless JUNIOR_MANAGER_MODE is "dry-run" (owner sees drafts) or "live". */
+  getJuniorManagerMode(): 'off' | 'dry-run' | 'live' {
+    const mode = this.configService.get<string>('JUNIOR_MANAGER_MODE');
+    return mode === 'live' || mode === 'dry-run' ? mode : 'off';
+  }
+
+  /** Statuses the agent answers in, comma-separated; the test status until the owner moves it to real clients. */
+  getJuniorManagerStatuses(): string[] {
+    const value = this.configService.get<string>('JUNIOR_MANAGER_STATUSES') || 'ТЕСТ КАТЯ';
+    return value.split(',').map((status) => status.trim()).filter((status) => status.length > 0);
+  }
+
+  /** Stock, photo index, sizes, prices and the dialog library, mounted read-only from /home/cloud/bot-data. */
+  getBotDataDir(): string {
+    return this.configService.get<string>('BOT_DATA_DIR') || '/app/bot-data';
+  }
+
   /** Optional: without both Google settings the spreadsheet export is simply switched off. */
   getGoogleSheetsId(): string | null {
     return this.configService.get<string>('GOOGLE_SHEETS_ID') || null;

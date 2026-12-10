@@ -1,0 +1,39 @@
+import type { Product } from './shop-data.types';
+
+export type SearchProductsParams = { products: Product[]; query: string; maxPrice?: number; inStockOnly?: boolean; limit?: number };
+
+const DEFAULT_LIMIT = 8;
+const ARTICLE_HIT = 10;
+const WORD_HIT = 1;
+
+const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
+const words = (text: string): string[] => text.toLowerCase().split(/[^0-9a-zа-яіїєґ'’]+/i).filter((word) => word.length >= 3);
+
+/** Ukrainian word endings vary ("чорна", "чорний", "чорну"): a shared stem of 4+ letters is a hit. */
+function stemOf(word: string): string {
+  return word.length > 5 ? word.slice(0, word.length - 2) : word.slice(0, 4);
+}
+
+function scoreProduct(product: Product, query: string): number {
+  const haystack = [product.key, product.title, ...product.names, ...product.colours.map((colour) => colour.variant)].join(' ').toLowerCase();
+  const articleHit = words(query).some((word) => /\d/.test(word) && compact(product.key).startsWith(compact(word))) ? ARTICLE_HIT : 0;
+  const wordHits = words(query).filter((word) => haystack.includes(stemOf(word))).length * WORD_HIT;
+  return articleHit + wordHits;
+}
+
+/**
+ * Finds models for the agent by article or by words (kind, colour, material, brand). Out-of-stock models are left
+ * out unless asked: the agent must never offer what is gone (owner, 2026-12-08).
+ */
+export function searchProducts(params: SearchProductsParams): Product[] {
+  const inStockOnly = params.inStockOnly ?? true;
+  return params.products
+    .filter((product) => !inStockOnly || product.colours.length > 0)
+    // Without a 1С price the budget cannot be checked: such a model stays, and the agent asks about the price.
+    .filter((product) => params.maxPrice === undefined || product.price === null || product.price <= params.maxPrice)
+    .map((product) => ({ product, score: scoreProduct(product, params.query) }))
+    .filter((item) => item.score > 0)
+    .sort((first, second) => second.score - first.score)
+    .slice(0, params.limit ?? DEFAULT_LIMIT)
+    .map((item) => item.product);
+}

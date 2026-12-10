@@ -12,6 +12,8 @@ services:
       - ${GOOGLE_SECRETS_DIR:-/home/cloud/secrets}:/run/secrets/google:ro
       # The compressed touch videos, kept across rebuilds so they are not made again.
       - touch_videos:/app/touch-videos
+      # Stock, photo index, sizes and the dialog library for the junior-manager agent; the owner's stock uploads are written here.
+      - ${BOT_DATA_HOST_DIR:-/home/cloud/bot-data}:/app/bot-data
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,0 +1,63 @@
+import { buildProducts, findProductKey } from './build-products';
+
+describe('findProductKey', () => {
+  it('picks the longest key the variant starts with', () => {
+    expect(findProductKey({ label: '124S-01 BLACK', keys: ['124', '124S'] })).toBe('124S');
+  });
+
+  it('puts a colour code after a separator under the model ("1881-15 CAPPUCCINO" → "1881")', () => {
+    expect(findProductKey({ label: '1881-15 CAPPUCCINO', model: '1881-15', keys: ['1881'] })).toBe('1881');
+  });
+
+  it('does not put "1245-05" under "124"', () => {
+    expect(findProductKey({ label: '1245-05 GREY', keys: ['124'] })).toBeNull();
+  });
+
+  it('matches across spaces and dashes (stock "C1035 F BLACK" to photo key "C1035F")', () => {
+    expect(findProductKey({ label: 'C1035 F BLACK', model: 'C1035', keys: ['C1035F', 'C1035'] })).toBe('C1035F');
+  });
+});
+
+describe('buildProducts', () => {
+  const photos = { M1103: [{ n: 1, id: 'a' }, { n: 2, id: 'b' }], K1366: [{ n: 1, id: 'c' }] };
+  const stock = [
+    { name: 'BALINA сумка чорний шкіра M1103 BLACK', variant: 'M1103 BLACK', model: 'M1103', available: 1 },
+    { name: 'BALINA сумка кавовий шкіра M1103 COFFEE', variant: 'M1103 COFFEE', model: 'M1103', available: 0 },
+    { name: 'AKA пояс', variant: 'AKA 428 BROWN', model: 'AKA428', available: 2 },
+  ];
+
+  it('joins stock, size and the -50% list; sold-out colours are left out; no price until 1С', () => {
+    const products = buildProducts({
+      stock,
+      reserved: [],
+      photos,
+      sizes: [{ article: 'M1103', size: '33/17/14 см', handle: 'ручка 62 см', strap: null }],
+      sale: [{ variant: 'M1103 BLACK', salePrice: 1800 }],
+    });
+    const bag = products.find((product) => product.key === 'M1103');
+
+    expect(bag).toMatchObject({ price: null, size: '33/17/14 см, ручка 62 см', photoIds: ['a', 'b'] });
+    expect(bag?.colours).toEqual([{ variant: 'M1103 BLACK', available: 1, salePrice: 1800 }]);
+  });
+
+  it('takes open orders off the stock: a colour fully reserved is not offered', () => {
+    const products = buildProducts({ stock, reserved: [{ variant: 'M1103 BLACK', quantity: 1 }, { variant: 'AKA 428 BROWN', quantity: 1 }], photos, sizes: [], sale: [] });
+
+    expect(products.find((product) => product.key === 'M1103')?.colours).toEqual([]);
+    expect(products.find((product) => product.key === 'AKA428')?.colours).toEqual([{ variant: 'AKA 428 BROWN', available: 1, salePrice: undefined }]);
+  });
+
+  it('takes an order without the 1С suffix off the suffixed variant ("9001-01 BLACK" → "9001-01 BLACK АКЦІЯ")', () => {
+    const promo = [{ name: 'HIMAWARI рюкзак', variant: '9001-01 BLACK АКЦІЯ', model: '9001-01', available: 2 }];
+    const products = buildProducts({ stock: promo, reserved: [{ variant: '9001-01 BLACK', quantity: 2 }], photos: {}, sizes: [], sale: [] });
+
+    expect(products.flatMap((product) => product.colours)).toEqual([]);
+  });
+
+  it('keeps photo-only models (out of stock) and stock-only models (no photos)', () => {
+    const products = buildProducts({ stock, reserved: [], photos, sizes: [], sale: [] });
+
+    expect(products.find((product) => product.key === 'K1366')?.colours).toEqual([]);
+    expect(products.find((product) => product.key === 'AKA428')?.photoIds).toEqual([]);
+  });
+});

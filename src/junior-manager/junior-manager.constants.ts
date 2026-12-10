@@ -1,0 +1,43 @@
+/** The agent's clock: one look at the statuses a minute (owner, 2026-12-10). */
+export const JUNIOR_TICK_MS = 60 * 1000;
+/** A client often writes two or three messages in a row: answer only after she has been quiet this long. */
+export const CLIENT_QUIET_MS = 40 * 1000;
+/** Meta lets the shop write only within 24 hours of the client's last message; older chats are left alone. */
+export const ANSWER_WINDOW_MS = 21 * 60 * 60 * 1000;
+export const MESSAGES_TO_READ = 40;
+export const CHAT_PAGE_SIZE = 50;
+/** Between two messages to one client: they must arrive in order, and Sitniks needs a breath per attachment. */
+export const SEND_GAP_MS = 3000;
+export const MAX_PHOTOS_PER_REPLY = 4;
+
+/** The agent is always Alina (owner, 2026-12-10); the greeting text is the shop's own (owner, 2026-12-08). */
+export const AGENT_NAME = 'Аліна';
+export const GREETING_TEXT = '❤️🌺Вітаю\nМене звати Аліна\nЯ менеджер компанії Magicbagukraine\nБуду рада допомогти Вам🥰';
+/** Marks a chat the agent has already greeted: the greeting goes out once per chat. */
+export const GREETING_MARKER = 'Мене звати Аліна';
+/** The 6-second video card of a manager, sent right after the greeting (owner, 2026-12-08). */
+export const VIDEO_CARD_URL = 'https://drive.usercontent.google.com/download?id=1ZmgYETqvfRaN6YjbliCybeF4QDpwGAaW&export=download&name=video-vizytka.mp4';
+
+/** The shop's order form, verbatim (owner, 2026-12-09). */
+export const ORDER_FORM_TEXT = [
+  '💙💛 Для оформлення замовлення, будь ласка, вкажіть наступні дані: ',
+  '',
+  '📌 ПІБ отримувача ',
+  '📌номер телефону',
+  '📌місто',
+  '📌номер відділення нової пошти',
+  '📌дата вашого народження (щоб ми мали змогу Вас привітати🥰)',
+  '',
+  'А також оберіть спосіб оплати:',
+  '1. Переказ на рахунок 💳',
+  '2. При отриманні на пошті (накладний платіж). Передоплата 200 грн.',
+].join('\n');
+/** Said once the client has filled in the form; the senior manager then sends the requisites (owner, 2026-12-09). */
+export const ORDER_ACK_TEXT = 'Дякую, все отримала🥰 Зараз я оформлю Ваше замовлення і надішлю реквізити для передплати💗';
+
+/** Tags that stop the agent in a chat: an order for the senior manager, or a question it must not answer itself. */
+export const ORDER_TAG = 'заказ';
+export const NEEDS_MANAGER_TAG = 'Аліна: потрібен менеджер';
+
+/** The owner's own notes chat with the shop account sits in the test status (2026-12-09): never answered. */
+export const SKIPPED_CHAT_IDS = ['6937f28f0e8fc341166405e8'];

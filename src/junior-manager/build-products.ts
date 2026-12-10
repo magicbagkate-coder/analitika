@@ -1,0 +1,78 @@
+import type { Product, ProductColour, StockItem } from './shop-data.types';
+
+type PhotoRef = { n: number; id: string };
+type PhotoIndex = { [key: string]: PhotoRef[] };
+type SizeRecord = { article: string; size: string | null; handle: string | null; strap: string | null };
+type SaleItem = { variant: string; salePrice: number };
+type ReservedLine = { variant: string; quantity: number };
+
+export type BuildProductsParams = { stock: StockItem[]; reserved: ReservedLine[]; photos: PhotoIndex; sizes: SizeRecord[]; sale: SaleItem[] };
+
+const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
+const spaced = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]+/g, ' ').trim();
+
+/**
+ * The longest key a stock variant (or a size article) starts with. "1245-05" must not fall under "124": a key ending in
+ * a digit may not be followed by another digit, unless the whole model equals the key.
+ */
+export function findProductKey(params: { label: string; model?: string; keys: string[] }): string | null {
+  const label = compact(params.label);
+  const model = params.model ? compact(params.model) : '';
+  const fits = (key: string): boolean => {
+    const short = compact(key);
+    if (short.length === 0) return false;
+    if (short === model || short === label) return true;
+    // "1881-15" belongs to "1881": the key ends right where the label has a separator.
+    if (spaced(params.label).startsWith(`${spaced(key)} `)) return true;
+    const splitsNumber = /[0-9]/.test(short.charAt(short.length - 1)) && /[0-9]/.test(label.charAt(short.length));
+    return label.startsWith(short) && !splitsNumber;
+  };
+  const found = params.keys.filter(fits);
+  if (found.length === 0) return null;
+  return found.reduce((best, key) => (compact(key).length > compact(best).length ? key : best));
+}
+
+function describeSize(record: SizeRecord): string {
+  return [record.size, record.handle, record.strap].filter((part): part is string => Boolean(part)).join(', ');
+}
+
+/**
+ * Joins stock (minus the open orders), photos, sizes and the -50% list into one product per model. Models out of stock
+ * keep their photos. Prices come only from 1С (owner, 2026-12-10): until it is connected the price stays unknown here.
+ */
+export function buildProducts(params: BuildProductsParams): Product[] {
+  const photoKeys = Object.keys(params.photos);
+  const salePrices = new Map(params.sale.map((item) => [compact(item.variant), item.salePrice]));
+  const reserved = new Map<string, number>();
+  const stockVariants = params.stock.map((item) => compact(item.variant));
+  params.reserved.forEach((line) => {
+    // An order may name the variant without the 1С suffix ("9001-01 BLACK" for "9001-01 BLACK АКЦІЯ").
+    const exact = compact(line.variant);
+    const target = stockVariants.includes(exact) ? exact : (stockVariants.find((variant) => variant.startsWith(exact)) ?? exact);
+    reserved.set(target, (reserved.get(target) ?? 0) + line.quantity);
+  });
+  const products = new Map<string, Product>();
+  const ensure = (key: string): Product => {
+    const existing = products.get(key);
+    if (existing) return existing;
+    const created: Product = { key, title: '', names: [], price: null, size: null, colours: [], photoIds: (params.photos[key] ?? []).map((photo) => photo.id) };
+    products.set(key, created);
+    return created;
+  };
+
+  photoKeys.forEach(ensure);
+  for (const item of params.stock) {
+    const available = item.available - (reserved.get(compact(item.variant)) ?? 0);
+    if (available <= 0) continue;
+    const product = ensure(findProductKey({ label: item.variant, model: item.model, keys: photoKeys }) ?? item.model);
+    const colour: ProductColour = { variant: item.variant, available, salePrice: salePrices.get(compact(item.variant)) };
+    product.colours.push(colour);
+    if (!product.names.includes(item.name)) product.names.push(item.name);
+  }
+  for (const record of params.sizes) {
+    const key = findProductKey({ label: record.article, keys: [...products.keys()] });
+    const product = key ? products.get(key) : undefined;
+    if (product && product.size === null) product.size = describeSize(record) || null;
+  }
+  return [...products.values()];
+}

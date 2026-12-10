@@ -1,0 +1,63 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+
+import { AppConfigService } from '../config/app-config.service';
+import { ReportRunStatusService } from '../report-run-status/report-run-status.service';
+import { SitniksChatListService } from '../sitniks-chat-list/sitniks-chat-list.service';
+import { listChatsInStatus } from '../touch/list-chats-in-status';
+import { ANSWER_WINDOW_MS, JUNIOR_TICK_MS } from './junior-manager.constants';
+import { JuniorManagerChatService } from './junior-manager-chat.service';
+import { ReservedStockService } from './reserved-stock.service';
+import { ShopKnowledgeService } from './shop-knowledge.service';
+
+/**
+ * The agent's clock (owner, 2026-12-10): once a minute it looks at the chats of its statuses (the test status first)
+ * that were active within the Meta window. Off unless JUNIOR_MANAGER_MODE is set; it yields while the report runs.
+ */
+@Injectable()
+export class JuniorManagerSchedulerService implements OnModuleInit {
+  private readonly logger = new Logger(JuniorManagerSchedulerService.name);
+  private running = false;
+
+  constructor(
+    private readonly appConfig: AppConfigService,
+    private readonly reportRunStatusService: ReportRunStatusService,
+    private readonly chatListService: SitniksChatListService,
+    private readonly chatService: JuniorManagerChatService,
+    private readonly reservedStock: ReservedStockService,
+    private readonly knowledge: ShopKnowledgeService,
+  ) {}
+
+  onModuleInit(): void {
+    const mode = this.appConfig.getJuniorManagerMode();
+    if (mode === 'off') {
+      this.logger.log('Junior manager is off (JUNIOR_MANAGER_MODE is not dry-run or live)');
+      return;
+    }
+    this.logger.log(`Junior manager starts in "${mode}" mode for "${this.appConfig.getJuniorManagerStatuses().join(', ')}"`);
+    setInterval(() => {
+      this.tick().catch((error) => this.logger.error(`Junior manager tick failed: ${(error as Error).message}`));
+    }, JUNIOR_TICK_MS);
+  }
+
+  private async tick(): Promise<void> {
+    if (this.running || this.reportRunStatusService.isBusy()) return;
+    this.running = true;
+    try {
+      if (await this.reservedStock.refreshIfStale()) this.knowledge.reload();
+      for (const status of this.appConfig.getJuniorManagerStatuses()) await this.runStatus(status);
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async runStatus(status: string): Promise<void> {
+    const chats = await listChatsInStatus({ chatListService: this.chatListService, status, lastMessageAfter: new Date(Date.now() - ANSWER_WINDOW_MS) });
+    for (const chat of chats) {
+      try {
+        await this.chatService.handleChat(chat);
+      } catch (error) {
+        this.logger.warn(`Junior manager failed on chat ${chat.id}: ${(error as Error).message}`);
+      }
+    }
+  }
+}

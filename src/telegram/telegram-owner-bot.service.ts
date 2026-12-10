@@ -19,11 +19,15 @@ export type OwnerBotHandlers = {
   onText: (text: string) => Promise<string | null>;
 };
 
+/** A file the owner sent the bot (her 1С stock export, 2026-12-10). Returns a reply, or null when the file is not for this handler. */
+export type OwnerDocument = { fileId: string; fileName: string };
+export type DocumentHandler = (document: OwnerDocument) => Promise<string | null>;
+
 type InlineButton = { text: string; callback_data?: string };
 
 type TelegramUpdate = {
   update_id: number;
-  message?: { chat: { id: number }; text?: string; date: number };
+  message?: { chat: { id: number }; text?: string; date: number; document?: { file_id: string; file_name?: string } };
   callback_query?: { id: string; data?: string; message?: { message_id: number; chat: { id: number }; reply_markup?: { inline_keyboard?: InlineButton[][] } } };
 };
 
@@ -40,6 +44,7 @@ export class TelegramOwnerBotService {
   private readonly startedAtSeconds = Math.floor(Date.now() / 1000);
   private nextOffset: number | undefined;
   private polling = false;
+  private readonly documentHandlers: DocumentHandler[] = [];
 
   constructor(
     private readonly httpService: HttpService,
@@ -53,6 +58,19 @@ export class TelegramOwnerBotService {
     const body = { chat_id: this.appConfig.getTelegramOwnerChatId(), text: params.text, parse_mode: 'HTML', reply_markup: replyMarkup };
     const reply = await this.call<{ message_id: number }>('sendMessage', body);
     return reply.message_id;
+  }
+
+  /** Other modules take the owner's files this way; the one poll loop of startPolling serves them all. */
+  onDocument(handler: DocumentHandler): void {
+    this.documentHandlers.push(handler);
+  }
+
+  /** The bytes of a file the owner sent (Bot API getFile, then the file URL; bot files are up to 20 MB). */
+  async downloadFile(fileId: string): Promise<Buffer> {
+    const file = await this.call<{ file_path: string }>('getFile', { file_id: fileId });
+    const url = `https://api.telegram.org/file/bot${this.appConfig.getTelegramBotToken()}/${file.file_path}`;
+    const response = await firstValueFrom(this.httpService.get<ArrayBuffer>(url, { responseType: 'arraybuffer', timeout: REQUEST_TIMEOUT_MS }));
+    return Buffer.from(response.data);
   }
 
   startPolling(handlers: OwnerBotHandlers): void {
@@ -97,9 +115,23 @@ export class TelegramOwnerBotService {
     }
 
     const isFresh = message !== undefined && message.date >= this.startedAtSeconds - STALE_TEXT_SECONDS;
+    if (message?.document && isFresh && String(message.chat.id) === ownerChatId) {
+      await this.handleDocument({ fileId: message.document.file_id, fileName: message.document.file_name ?? '' });
+      return;
+    }
     if (message?.text && isFresh && String(message.chat.id) === ownerChatId) {
       const reply = await params.handlers.onText(message.text);
       if (reply) await this.telegramService.sendOwnerMessage(reply);
+    }
+  }
+
+  private async handleDocument(document: OwnerDocument): Promise<void> {
+    for (const handler of this.documentHandlers) {
+      const reply = await handler(document);
+      if (reply) {
+        await this.telegramService.sendOwnerMessage(reply);
+        return;
+      }
     }
   }
 
