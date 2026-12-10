@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import { AppConfigService } from '../config/app-config.service';
+import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
+
 import { ReportRunStatusService } from '../report-run-status/report-run-status.service';
 import { SitniksChatListService } from '../sitniks-chat-list/sitniks-chat-list.service';
 import { listChatsInStatus } from '../touch/list-chats-in-status';
@@ -56,12 +58,14 @@ export class JuniorManagerSchedulerService implements OnModuleInit {
   private async runStatus(status: string): Promise<void> {
     const chats = await listChatsInStatus({ chatListService: this.chatListService, status, lastMessageAfter: new Date(Date.now() - ANSWER_WINDOW_MS) });
     // Each chat runs on its own: a slow photo recognition in one chat must not hold up the others (2026-12-10).
-    const due = chats.filter((item) => this.settledAt.get(item.id) !== item.lastMessageCreatedAt && !this.inFlight.has(item.id));
+    // Tags are part of the key: taking a handoff tag off must wake the chat without a new message (2026-12-10).
+    const stateOf = (item: ChatListItem): string => `${item.lastMessageCreatedAt}|${item.tags.join(',')}`;
+    const due = chats.filter((item) => this.settledAt.get(item.id) !== stateOf(item) && !this.inFlight.has(item.id));
     for (const chat of due.slice(0, Math.max(0, MAX_CHATS_IN_FLIGHT - this.inFlight.size))) {
       this.inFlight.add(chat.id);
       this.chatService
         .handleChat(chat)
-        .then((settled) => settled && this.settledAt.set(chat.id, chat.lastMessageCreatedAt))
+        .then((settled) => settled && this.settledAt.set(chat.id, stateOf(chat)))
         .catch((error: Error) => this.logger.warn(`Junior manager failed on chat ${chat.id}: ${error.message}`))
         .finally(() => this.inFlight.delete(chat.id));
     }

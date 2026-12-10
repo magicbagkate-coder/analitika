@@ -46,6 +46,13 @@ export class JuniorManagerSenderService {
     await this.updateService.updateChat({ chatId: params.chat.id, tags: [...params.chat.tags, params.tag] });
   }
 
+  /** Returns the chat with its new tag list, so later tagging does not bring the removed ones back. */
+  async removeTags(params: { chat: ChatListItem; tags: string[] }): Promise<ChatListItem> {
+    const tags = params.chat.tags.filter((tag) => !params.tags.includes(tag));
+    await this.updateService.updateChat({ chatId: params.chat.id, tags });
+    return { ...params.chat, tags };
+  }
+
   async notifyOwner(params: { chat: ChatListItem; title: string; details: string }): Promise<void> {
     const link = `<a href="${buildChatUrl(params.chat.id)}">${escapeHtml(params.chat.userName)}</a>`;
     await this.telegramService.sendOwnerMessage(`🤖<b>Аліна: ${escapeHtml(params.title)}</b>\n${link}\n${escapeHtml(params.details)}`);

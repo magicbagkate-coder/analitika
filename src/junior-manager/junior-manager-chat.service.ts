@@ -43,12 +43,17 @@ export class JuniorManagerChatService {
   ) {}
 
   /** True when nothing more is due in this chat until a new message comes (so the clock may skip it till then). */
-  async handleChat(chat: ChatListItem): Promise<boolean> {
-    if (chat.tags.includes(ORDER_TAG) || chat.tags.includes(NEEDS_MANAGER_TAG) || chat.userId === undefined || SKIPPED_CHAT_IDS.includes(chat.id)) return true;
+  async handleChat(listed: ChatListItem): Promise<boolean> {
+    let chat = listed;
+    if (chat.userId === undefined || SKIPPED_CHAT_IDS.includes(chat.id)) return true;
+    const handedOver = chat.tags.includes(ORDER_TAG) || chat.tags.includes(NEEDS_MANAGER_TAG);
+    if (handedOver && !this.appConfig.getJuniorResetTagsOnNewConversation()) return true;
     const messages = await this.readMessages(chat.id);
     const greetingFreshMs = this.appConfig.getJuniorGreetingFreshMinutes(GREETING_FRESH_MINUTES) * 60_000;
     const turn = findPendingTurn({ messagesNewestFirst: messages, clientId: String(chat.userId), now: new Date(), greetingFreshMs });
     if (!turn.due) return turn.reason !== 'client-typing';
+    if (handedOver && turn.greeted) return true;
+    if (handedOver) chat = await this.sender.removeTags({ chat, tags: [ORDER_TAG, NEEDS_MANAGER_TAG] });
     if (this.answeredAt.get(chat.id) === messages[0].id) return true;
     // A new conversation starts from a clean slate: last time's model must not stick to a new request.
     if (!turn.greeted) this.modelByChat.delete(chat.id);

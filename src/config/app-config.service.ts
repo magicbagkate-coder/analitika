@@ -130,6 +130,11 @@ export class AppConfigService {
     return Number.isFinite(value) && value > 0 ? value : fallback;
   }
 
+  /** Test status only (owner, 2026-12-10): a new test request clears Alina's own handoff tags, so the same chat can be tested again. */
+  getJuniorResetTagsOnNewConversation(): boolean {
+    return this.configService.get<string>('JUNIOR_RESET_TAGS_ON_NEW_CONVERSATION') === 'true';
+  }
+
   /** Stock, photo index, sizes, prices and the dialog library, mounted read-only from /home/cloud/bot-data. */
   getBotDataDir(): string {
     return this.configService.get<string>('BOT_DATA_DIR') || '/app/bot-data';
