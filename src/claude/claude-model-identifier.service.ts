@@ -51,7 +51,10 @@ export class ClaudeModelIdentifierService {
 
   private describe(input: { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown }): string {
     const reason = typeof input.reason === 'string' ? input.reason : '';
-    if (input.found !== true || typeof input.modelKey !== 'string' || input.modelKey.length === 0) return `Claude не впевнений: ${reason}`;
+    const best = typeof input.modelKey === 'string' ? input.modelKey : '';
+    // Several look-alikes: a good manager shows the likeliest one and asks — the client confirms, nobody guesses (2026-12-10).
+    if (input.found !== true && best) return `Claude не впевнений, кандидати: ${reason} ДІЯ: модель НЕ називай і НЕ описуй. Подивись view_photos у ${best}, надішли 1 найкраще фото спереди і спитай коротко: "Ця модель? 🌸".`;
+    if (input.found !== true || !best) return `Claude не впевнений: ${reason}`;
     const colour = typeof input.colour === 'string' ? input.colour : '';
     const unsure = /[;,]|уточн/i.test(colour) || /уточн/i.test(reason);
     // Alina once named the colour anyway after the identifier said it was unclear (2026-12-10): the action is spelled out.
@@ -71,7 +74,9 @@ export class ClaudeModelIdentifierService {
       'Якщо в наявності є кілька темних кольорів цієї моделі (чорний, шоколад, кава, бордо) — НЕ обирай сам: у colour перелічи їх усі і напиши, що колір треба уточнити.',
       '5) Розмір/версію (звичайна чи -L, велика) визначай лише за розмірами з тексту на скріншоті. Не роби висновків з того, що в сумку "влазить А5" чи щось інше.',
       'Якщо версій кілька і розміру не видно — назви обидві і напиши, що версію треба уточнити.',
-      '6) found=true лише при явному збігу моделі. Інакше found=false і поясни, чого бракує.',
+      '6) Перевір УСІ схожі кандидати (той самий вид, фактура, колір), а не перший. found=true лише якщо підходить РІВНО ОДНА модель і її відрізняють видимі деталі',
+      '(застібка, клапан, ручки, кишені, текст рілсу). Підходять дві чи більше — found=false, у modelKey найсхожішу, у reason перелічи всіх кандидатів і чим вони різняться',
+      '(було: на одному скріншоті тричі називали різні моделі).',
       '',
       `ПЕРЕПИСКА:\n${params.transcript}`,
     ].join('\n');

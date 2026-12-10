@@ -29,7 +29,9 @@ export type Escalations = {
  * knownModel: the card of the model this chat is about, as Alina identified it earlier (empty if none yet).
  * greetingSent: the system sends the greeting and the video card right before this reply.
  */
+/** identification: what the strongest model made of the client's new photo, decided by code before Alina writes (empty without a photo). */
 export type ReplyToClientParams = {
+  identification: string;
   transcript: string;
   greetingSent: boolean;
   knownModel: string;
@@ -74,9 +76,13 @@ export class ClaudeJuniorManagerService {
       { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
     ]);
     const known = params.knownModel ? `МОДЕЛЬ ЦІЄЇ РОЗМОВИ (ти визначила її раніше):\n${params.knownModel}\n\n` : '';
+    // She once described a different bag from a screenshot on her own (2026-12-10): a photo is recognised by the strongest model first.
+    const identified = params.identification
+      ? `РОЗПІЗНАВАННЯ ФОТО КЛІЄНТКИ (Claude Opus — головне джерело про сумку на фото):\n${params.identification}\nВиконуй ДІЮ з розпізнавання дослівно. Якщо Claude не впевнений і кандидатів немає — НЕ називай модель і НЕ надсилай фото: спитай клієнтку (назва чи ціна з допису) або handoff=manager.\n\n`
+      : '';
     // Without this she wrote «Вітаю знову» right after the system's own greeting (2026-12-10).
     const greeting = params.greetingSent ? 'Привітання від Аліни і відеовізитку система надішле ПЕРЕД твоїм текстом — сама не вітайся.' : 'Ти вже віталась у цій розмові — не вітайся знову.';
-    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...images, { type: 'text', text: `${known}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${greeting}\nНапиши наступну відповідь клієнтці.` }] }];
+    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...images, { type: 'text', text: `${identified}${known}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${greeting}\nНапиши наступну відповідь клієнтці.` }] }];
 
     for (let step = 0; step < MAX_STEPS; step += 1) {
       const response = await withHardTimeout(
@@ -91,6 +97,7 @@ export class ClaudeJuniorManagerService {
         'ClaudeJuniorManagerService.replyToClient',
       );
       const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
+      calls.forEach((call) => this.logger.log(`Alina tool ${call.name}: ${JSON.stringify(call.input).slice(0, 300)}`));
       const reply = calls.find((call) => call.name === REPLY_TOOL);
       if (reply) return this.parseReply(reply.input as ReplyInput);
       if (calls.length === 0) throw new Error(`Junior manager gave no tool call (stop_reason: ${response.stop_reason})`);

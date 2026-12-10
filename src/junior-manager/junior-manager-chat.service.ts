@@ -58,8 +58,12 @@ export class JuniorManagerChatService {
     const lookup = (params: { query: string; maxPrice?: number }): string => this.lookup(params);
     const previews = (article: string): string[] => (this.knowledge.findProduct(article)?.photoIds ?? []).map((id) => this.knowledge.previewUrl(id));
     // One identification per client turn: she asked the strongest model three times in a row once (2026-12-10).
-    let identified: Promise<string> | null = null;
+    // A new photo is always recognised first, by code: left to her, she once described another bag (2026-12-10).
+    let identified: Promise<string> | null = clientImages.length > 0 ? this.identifier.identify({ question: 'Яку сумку з нашої наявності клієнтка показує на фото?', transcript, clientImages, lookup, previews }) : null;
+    const identification = identified ? await identified : '';
+    if (identification) this.logger.log(`Alina identification in chat ${chat.id}: ${identification.slice(0, 500)}`);
     const reply = await this.claude.replyToClient({
+      identification,
       transcript,
       greetingSent: !turn.greeted,
       knownModel: this.describeKnownModel(chat.id),
