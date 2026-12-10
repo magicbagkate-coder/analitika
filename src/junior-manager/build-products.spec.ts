@@ -26,22 +26,24 @@ describe('buildProducts', () => {
     { name: 'AKA пояс', variant: 'AKA 428 BROWN', model: 'AKA428', available: 2 },
   ];
 
-  it('joins stock, size and the -50% list; sold-out colours are left out; no price until 1С', () => {
+  it('joins stock, size and the -50% list; sold-out colours are left out; CRM price until 1С', () => {
     const products = buildProducts({
       stock,
       reserved: [],
       photos,
       sizes: [{ article: 'M1103', size: '33/17/14 см', handle: 'ручка 62 см', strap: null }],
       sale: [{ variant: 'M1103 BLACK', salePrice: 1800 }],
+      catalogPrices: { M1103: { price: 3600 } },
+      invoicePrices: { M1103: 3600 },
     });
     const bag = products.find((product) => product.key === 'M1103');
 
-    expect(bag).toMatchObject({ price: null, size: '33/17/14 см, ручка 62 см', photoIds: ['a', 'b'] });
+    expect(bag).toMatchObject({ price: 3600, size: '33/17/14 см, ручка 62 см', photoIds: ['a', 'b'] });
     expect(bag?.colours).toEqual([{ variant: 'M1103 BLACK', available: 1, salePrice: 1800 }]);
   });
 
   it('takes open orders off the stock: a colour fully reserved is not offered', () => {
-    const products = buildProducts({ stock, reserved: [{ variant: 'M1103 BLACK', quantity: 1 }, { variant: 'AKA 428 BROWN', quantity: 1 }], photos, sizes: [], sale: [] });
+    const products = buildProducts({ stock, reserved: [{ variant: 'M1103 BLACK', quantity: 1 }, { variant: 'AKA 428 BROWN', quantity: 1 }], photos, sizes: [], sale: [], catalogPrices: {}, invoicePrices: {} });
 
     expect(products.find((product) => product.key === 'M1103')?.colours).toEqual([]);
     expect(products.find((product) => product.key === 'AKA428')?.colours).toEqual([{ variant: 'AKA 428 BROWN', available: 1, salePrice: undefined }]);
@@ -49,13 +51,18 @@ describe('buildProducts', () => {
 
   it('takes an order without the 1С suffix off the suffixed variant ("9001-01 BLACK" → "9001-01 BLACK АКЦІЯ")', () => {
     const promo = [{ name: 'HIMAWARI рюкзак', variant: '9001-01 BLACK АКЦІЯ', model: '9001-01', available: 2 }];
-    const products = buildProducts({ stock: promo, reserved: [{ variant: '9001-01 BLACK', quantity: 2 }], photos: {}, sizes: [], sale: [] });
+    const products = buildProducts({ stock: promo, reserved: [{ variant: '9001-01 BLACK', quantity: 2 }], photos: {}, sizes: [], sale: [], catalogPrices: {}, invoicePrices: {} });
 
     expect(products.flatMap((product) => product.colours)).toEqual([]);
   });
 
+  it('names no price when the CRM catalogue and the invoice disagree', () => {
+    const products = buildProducts({ stock, reserved: [], photos, sizes: [], sale: [], catalogPrices: { M1103: { price: 3600 } }, invoicePrices: { M1103: 3950 } });
+    expect(products.find((product) => product.key === 'M1103')?.price).toBeNull();
+  });
+
   it('keeps photo-only models (out of stock) and stock-only models (no photos)', () => {
-    const products = buildProducts({ stock, reserved: [], photos, sizes: [], sale: [] });
+    const products = buildProducts({ stock, reserved: [], photos, sizes: [], sale: [], catalogPrices: {}, invoicePrices: {} });
 
     expect(products.find((product) => product.key === 'K1366')?.colours).toEqual([]);
     expect(products.find((product) => product.key === 'AKA428')?.photoIds).toEqual([]);

@@ -73,6 +73,8 @@ export class ShopKnowledgeService {
       stock: stockFile ? (this.readJson<StockFile>(join(stockDir, stockFile))?.items ?? []) : [],
       reserved: this.reservedStock.getLines(),
       photos: this.readJson(join(stockDir, 'bot_photo_index.json')) ?? {},
+      catalogPrices: this.readJson(join(stockDir, 'catalog.json')) ?? {},
+      invoicePrices: this.readInvoicePrices(join(stockDir, 'price_list.json')),
       sizes: this.readJson(join(root, 'bag-sizes', 'bag_sizes.json')) ?? [],
       sale: this.readSale(stockDir),
     };
@@ -81,6 +83,17 @@ export class ShopKnowledgeService {
     const exchanges = this.readExchanges(join(root, 'dialogs', 'lessons.jsonl'));
     this.logger.log(`Shop data loaded: ${products.length} models from ${stockFile ?? 'no stock file'}, ${playbooks.length} playbooks, ${exchanges.length} real exchanges`);
     return { products, playbooks, exchanges, loadedAt: Date.now(), stockFile: stockFile ?? '' };
+  }
+
+  /** The latest arrival invoice price of each model (price_list.json built from the arrivals group). */
+  private readInvoicePrices(path: string): { [model: string]: number } {
+    const rows = this.readJson<{ model: string; price: number; priceDate: string }[]>(path) ?? [];
+    const latest = new Map<string, { price: number; priceDate: string }>();
+    rows.forEach((row) => {
+      const known = latest.get(row.model);
+      if (!known || row.priceDate > known.priceDate) latest.set(row.model, row);
+    });
+    return Object.fromEntries([...latest.entries()].map(([model, row]) => [model, row.price]));
   }
 
   private readSale(stockDir: string): { variant: string; salePrice: number }[] {

@@ -5,8 +5,14 @@ type PhotoIndex = { [key: string]: PhotoRef[] };
 type SizeRecord = { article: string; size: string | null; handle: string | null; strap: string | null };
 type SaleItem = { variant: string; salePrice: number };
 type ReservedLine = { variant: string; quantity: number };
+type CatalogPrices = { [key: string]: { price?: number } };
+type InvoicePrices = { [model: string]: number };
 
-export type BuildProductsParams = { stock: StockItem[]; reserved: ReservedLine[]; photos: PhotoIndex; sizes: SizeRecord[]; sale: SaleItem[] };
+/**
+ * catalogPrices / invoicePrices: the CRM catalogue and the latest arrival invoice — a stand-in until 1С gives prices. A price is
+ * used only when both agree (owner, 2026-12-10): a disagreement means one of them is stale, so Alina asks instead.
+ */
+export type BuildProductsParams = { stock: StockItem[]; reserved: ReservedLine[]; photos: PhotoIndex; sizes: SizeRecord[]; sale: SaleItem[]; catalogPrices: CatalogPrices; invoicePrices: InvoicePrices };
 
 const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
 const spaced = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]+/g, ' ').trim();
@@ -38,7 +44,7 @@ function describeSize(record: SizeRecord): string {
 
 /**
  * Joins stock (minus the open orders), photos, sizes and the -50% list into one product per model. Models out of stock
- * keep their photos. Prices come only from 1С (owner, 2026-12-10): until it is connected the price stays unknown here.
+ * keep their photos. Prices are to come from 1С; until it is connected the CRM catalogue price stands in.
  */
 export function buildProducts(params: BuildProductsParams): Product[] {
   const photoKeys = Object.keys(params.photos);
@@ -55,7 +61,9 @@ export function buildProducts(params: BuildProductsParams): Product[] {
   const ensure = (key: string): Product => {
     const existing = products.get(key);
     if (existing) return existing;
-    const created: Product = { key, title: '', names: [], price: null, size: null, colours: [], photoIds: (params.photos[key] ?? []).map((photo) => photo.id) };
+    const catalogPrice = params.catalogPrices[key]?.price;
+    const agreed = catalogPrice !== undefined && params.invoicePrices[key] === catalogPrice ? catalogPrice : null;
+    const created: Product = { key, title: '', names: [], price: agreed, size: null, colours: [], photoIds: (params.photos[key] ?? []).map((photo) => photo.id) };
     products.set(key, created);
     return created;
   };
