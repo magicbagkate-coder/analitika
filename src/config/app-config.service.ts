@@ -135,6 +135,19 @@ export class AppConfigService {
     return this.configService.get<string>('JUNIOR_RESET_TAGS_ON_NEW_CONVERSATION') === 'true';
   }
 
+  /** The read-only 1С stock service (2026-12-11): null until all three ONEC_STOCK_* values are in .env, then the agent falls back to the xlsx files. */
+  getOneCStockConfig(): { url: string; user: string; password: string } | null {
+    const url = this.configService.get<string>('ONEC_STOCK_URL');
+    const user = this.configService.get<string>('ONEC_STOCK_USER');
+    const password = this.configService.get<string>('ONEC_STOCK_PASSWORD');
+    return url && user && password ? { url, user, password } : null;
+  }
+
+  /** CSV export link of the owner's «продажи по скидкам» sheet (shared by link); unset = the sheet is not used. */
+  getDiscountSheetCsvUrl(): string | null {
+    return this.configService.get<string>('DISCOUNT_SHEET_CSV_URL') || null;
+  }
+
   /** Stock, photo index, sizes, prices and the dialog library, mounted read-only from /home/cloud/bot-data. */
   getBotDataDir(): string {
     return this.configService.get<string>('BOT_DATA_DIR') || '/app/bot-data';

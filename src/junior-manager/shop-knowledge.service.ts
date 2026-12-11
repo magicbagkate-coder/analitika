@@ -3,10 +3,14 @@ import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 
 import type { BuildProductsParams } from './build-products';
+import type { OneCSnapshot } from './onec-stock.types';
 import type { Playbook, Product, RealExchange, ShopData, StockItem } from './shop-data.types';
 
 import { AppConfigService } from '../config/app-config.service';
 import { buildProducts } from './build-products';
+import { DiscountSheetService } from './discount-sheet.service';
+import { matchDiscountSheet } from './match-discount-sheet';
+import { OneCStockService } from './onec-stock.service';
 import { ReservedStockService } from './reserved-stock.service';
 
 const RELOAD_AFTER_MS = 5 * 60 * 1000;
@@ -32,6 +36,8 @@ export class ShopKnowledgeService {
   constructor(
     private readonly appConfig: AppConfigService,
     private readonly reservedStock: ReservedStockService,
+    private readonly oneCStock: OneCStockService,
+    private readonly discountSheet: DiscountSheetService,
   ) {}
 
   getData(): ShopData {
@@ -68,9 +74,11 @@ export class ShopKnowledgeService {
   private load(): ShopData {
     const root = this.appConfig.getBotDataDir();
     const stockDir = join(root, 'stock');
-    const stockFile = this.newestFile(stockDir, STOCK_FILE);
+    const onec = this.oneCStock.getSnapshot();
+    const stockFile = onec ? '1С (live)' : this.newestFile(stockDir, STOCK_FILE);
     const params: BuildProductsParams = {
-      stock: stockFile ? (this.readJson<StockFile>(join(stockDir, stockFile))?.items ?? []) : [],
+      stock: onec ? onec.items : this.readStockFile(stockDir, stockFile),
+      onecPrices: onec ? { ...onec.prices, ...this.readSheetPrices(onec) } : undefined,
       reserved: this.reservedStock.getLines(),
       photos: this.readJson(join(stockDir, 'bot_photo_index.json')) ?? {},
       catalogPrices: this.readJson(join(stockDir, 'catalog.json')) ?? {},
@@ -94,6 +102,16 @@ export class ShopKnowledgeService {
       if (!known || row.priceDate > known.priceDate) latest.set(row.model, row);
     });
     return Object.fromEntries([...latest.entries()].map(([model, row]) => [model, row.price]));
+  }
+
+  /** The owner's discount sheet beats 1С: its prices, and its "-1000 грн" rows worked out from the full 1С price. */
+  private readSheetPrices(onec: OneCSnapshot): { [variant: string]: number } {
+    const variants = onec.items.map((item) => ({ variant: item.variant, model: item.model, regularPrice: onec.regularPrices[item.variant] }));
+    return matchDiscountSheet({ rows: this.discountSheet.getRows(), variants });
+  }
+
+  private readStockFile(stockDir: string, file: string | null): StockItem[] {
+    return file ? (this.readJson<StockFile>(join(stockDir, file))?.items ?? []) : [];
   }
 
   private readSale(stockDir: string): { variant: string; salePrice: number }[] {

@@ -2,7 +2,7 @@
 export type StockItem = { name: string; variant: string; model: string; available: number };
 
 /** One colour of a product that can be sold now. */
-export type ProductColour = { variant: string; available: number; salePrice?: number };
+export type ProductColour = { variant: string; available: number; salePrice?: number; price?: number };
 
 /** A model as the agent sees it: the photo-base key, its price, sizes and the colours in stock. */
 export type Product = {

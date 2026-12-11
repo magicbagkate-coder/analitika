@@ -1,0 +1,9 @@
+/** The only warehouses the shop sells from (owner, 2026-12-11: «остальными складами мы не пользуемся»). */
+export const SALE_WAREHOUSES = ['Склад Galantyle_Сумки', 'Склад Раса', 'Склад _Одесса', 'INSTAGRAM'];
+
+/** The full list is ~10 MB and takes ~25 s: asked every 10 minutes, with a generous timeout. */
+export const ONEC_REFRESH_AFTER_MS = 10 * 60 * 1000;
+export const ONEC_REQUEST_TIMEOUT_MS = 90 * 1000;
+
+/** 1С data older than this is not trusted any more: the agent falls back to the latest stock file. */
+export const ONEC_MAX_AGE_MS = 60 * 60 * 1000;

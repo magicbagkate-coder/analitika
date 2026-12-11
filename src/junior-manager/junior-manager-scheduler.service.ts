@@ -10,6 +10,8 @@ import { ANSWER_WINDOW_MS, JUNIOR_TICK_MS, MAX_CHATS_IN_FLIGHT } from './junior-
 
 const MAX_TRIES = 3;
 import { JuniorManagerChatService } from './junior-manager-chat.service';
+import { DiscountSheetService } from './discount-sheet.service';
+import { OneCStockService } from './onec-stock.service';
 import { ReservedStockService } from './reserved-stock.service';
 import { ShopKnowledgeService } from './shop-knowledge.service';
 
@@ -34,6 +36,8 @@ export class JuniorManagerSchedulerService implements OnModuleInit {
     private readonly chatService: JuniorManagerChatService,
     private readonly reservedStock: ReservedStockService,
     private readonly knowledge: ShopKnowledgeService,
+    private readonly oneCStock: OneCStockService,
+    private readonly discountSheet: DiscountSheetService,
   ) {}
 
   onModuleInit(): void {
@@ -53,10 +57,18 @@ export class JuniorManagerSchedulerService implements OnModuleInit {
     this.running = true;
     try {
       if (await this.reservedStock.refreshIfStale()) this.knowledge.reload();
+      this.refreshOneCInBackground();
       for (const status of this.appConfig.getJuniorManagerStatuses()) await this.runStatus(status);
     } finally {
       this.running = false;
     }
+  }
+
+  /** The 1С list takes ~25 s: it must not hold the chats back, so it loads on the side and the products are rebuilt when it lands. */
+  private refreshOneCInBackground(): void {
+    Promise.all([this.oneCStock.refreshIfStale(), this.discountSheet.refreshIfStale()])
+      .then((changed) => (changed.includes(true) ? this.knowledge.reload() : undefined))
+      .catch((error: Error) => this.logger.warn(`1С refresh failed: ${error.message}`));
   }
 
   private async onFailure(params: { chat: ChatListItem; state: string; error: Error }): Promise<void> {

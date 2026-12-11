@@ -11,6 +11,8 @@ import { TelegramModule } from '../telegram/telegram.module';
 import { JuniorManagerChatService } from './junior-manager-chat.service';
 import { JuniorManagerSchedulerService } from './junior-manager-scheduler.service';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
+import { DiscountSheetService } from './discount-sheet.service';
+import { OneCStockService } from './onec-stock.service';
 import { ReservedStockService } from './reserved-stock.service';
 import { ShopKnowledgeService } from './shop-knowledge.service';
 import { StockUploadService } from './stock-upload.service';
@@ -18,6 +20,6 @@ import { StockUploadService } from './stock-upload.service';
 /** The junior-manager agent «Аліна» (owner, 2026-12-10): answers clients up to the order form, see JuniorManagerSchedulerService. */
 @Module({
   imports: [ClaudeModule, ReportRunStatusModule, SitniksChatListModule, SitniksChatMessagesModule, SitniksChatSendModule, SitniksChatUpdateModule, SitniksOrdersModule, TelegramModule],
-  providers: [ReservedStockService, ShopKnowledgeService, JuniorManagerSenderService, JuniorManagerChatService, JuniorManagerSchedulerService, StockUploadService],
+  providers: [DiscountSheetService, OneCStockService, ReservedStockService, ShopKnowledgeService, JuniorManagerSenderService, JuniorManagerChatService, JuniorManagerSchedulerService, StockUploadService],
 })
 export class JuniorManagerModule {}

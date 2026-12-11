@@ -12,7 +12,17 @@ type InvoicePrices = { [model: string]: number };
  * catalogPrices / invoicePrices: the CRM catalogue and the latest arrival invoice — a stand-in until 1С gives prices. A price is
  * used only when both agree (owner, 2026-12-10): a disagreement means one of them is stale, so Alina asks instead.
  */
-export type BuildProductsParams = { stock: StockItem[]; reserved: ReservedLine[]; photos: PhotoIndex; sizes: SizeRecord[]; sale: SaleItem[]; catalogPrices: CatalogPrices; invoicePrices: InvoicePrices };
+export type BuildProductsParams = {
+  stock: StockItem[];
+  reserved: ReservedLine[];
+  photos: PhotoIndex;
+  sizes: SizeRecord[];
+  sale: SaleItem[];
+  catalogPrices: CatalogPrices;
+  invoicePrices: InvoicePrices;
+  /** Retail price per variant from 1С. When given, it is the only price source (owner, 2026-12-11) and the two stand-ins are ignored. */
+  onecPrices?: { [variant: string]: number };
+};
 
 const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
 const spaced = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]+/g, ' ').trim();
@@ -62,7 +72,7 @@ export function buildProducts(params: BuildProductsParams): Product[] {
     const existing = products.get(key);
     if (existing) return existing;
     const catalogPrice = params.catalogPrices[key]?.price;
-    const agreed = catalogPrice !== undefined && params.invoicePrices[key] === catalogPrice ? catalogPrice : null;
+    const agreed = !params.onecPrices && catalogPrice !== undefined && params.invoicePrices[key] === catalogPrice ? catalogPrice : null;
     const created: Product = { key, title: '', names: [], price: agreed, size: null, colours: [], photoIds: (params.photos[key] ?? []).map((photo) => photo.id) };
     products.set(key, created);
     return created;
@@ -73,8 +83,9 @@ export function buildProducts(params: BuildProductsParams): Product[] {
     const available = item.available - (reserved.get(compact(item.variant)) ?? 0);
     if (available <= 0) continue;
     const product = ensure(findProductKey({ label: item.variant, model: item.model, keys: photoKeys }) ?? item.model);
-    const colour: ProductColour = { variant: item.variant, available, salePrice: salePrices.get(compact(item.variant)) };
+    const colour: ProductColour = { variant: item.variant, available, salePrice: salePrices.get(compact(item.variant)), price: params.onecPrices?.[item.variant] };
     product.colours.push(colour);
+    product.price ??= colour.price ?? null;
     if (!product.names.includes(item.name)) product.names.push(item.name);
   }
   for (const record of params.sizes) {
