@@ -2,7 +2,9 @@ import type Anthropic from '@anthropic-ai/sdk';
 
 export type ProductLookup = (params: { query: string; maxPrice?: number }) => string;
 /** A small preview of one catalogue photo with what it shows (colour and view) once it is tagged. */
-export type PhotoPreview = { url: string; colour?: string; view?: string; sameModel?: string };
+/** Where the picture comes from: a small public copy, or the bytes of an arrival photo (those are only for recognition, never sent). */
+export type PhotoSource = { type: 'url'; url: string } | { type: 'base64'; media_type: 'image/jpeg' | 'image/png'; data: string };
+export type PhotoPreview = { source: PhotoSource; colour?: string; view?: string; sameModel?: string; reference?: boolean };
 /** Previews of a model's photos, in photo-base order (number = index + 1); empty if the model is unknown. */
 export type PhotoPreviews = (article: string) => PhotoPreview[];
 export type GoodsAccess = { lookup: ProductLookup; previews: PhotoPreviews };
@@ -68,8 +70,8 @@ function showPhotos(params: { article: string; previews: PhotoPreview[]; from: n
   const filtered = numbered.filter((item) => (colour === '' || compact(item.colour ?? '') === compact(colour)) && (view === '' || item.view === view) && !(item.view === 'open' && item.sameModel !== 'yes'));
   if (filtered.length === 0) return `Фото моделі "${article}" з такими ознаками (колір "${colour}", вид "${view}") немає: такого фото в базі немає. Більше цей колір не шукай і інші фільтри не пробуй: відповідай без фото цього кольору (опиши словами), а менеджер надішле фото.`;
   const shown = filtered.slice(from - 1, from - 1 + PHOTOS_PER_VIEW);
-  const label = (item: (typeof numbered)[number]): string => `Фото ${item.number}${item.colour ? ` (колір ${item.colour}, вид ${item.view})` : ''}:`;
-  const blocks = shown.flatMap((item): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [{ type: 'text', text: label(item) }, { type: 'image', source: { type: 'url', url: item.url } }]);
+  const label = (item: (typeof numbered)[number]): string => (item.reference ? `Фото з приходу ${item.number} (ТІЛЬКИ для розпізнавання моделі, клієнтці НЕ надсилати; на ньому можуть бути кілька кольорів):` : `Фото ${item.number}${item.colour ? ` (колір ${item.colour}, вид ${item.view})` : ''}:`);
+  const blocks = shown.flatMap((item): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [{ type: 'text', text: label(item) }, { type: 'image', source: item.source }]);
   const range = `${from}-${from + shown.length - 1}`;
   const filter = colour || view ? ` з потрібними ознаками (${filtered.length} шт)` : '';
   return [{ type: 'text', text: `Модель ${article}: всього ${previews.length} фото${filter}, показано ${range}.` }, ...blocks];

@@ -8,6 +8,7 @@ import type { Playbook, Product, RealExchange, ShopData, StockItem } from './sho
 
 import { AppConfigService } from '../config/app-config.service';
 import { buildProducts } from './build-products';
+import { matchArrivalPhotos } from './match-arrival-photos';
 import { DiscountSheetService } from './discount-sheet.service';
 import { matchDiscountSheet } from './match-discount-sheet';
 import { OneCStockService } from './onec-stock.service';
@@ -89,7 +90,7 @@ export class ShopKnowledgeService {
       sizes: this.readJson(join(root, 'bag-sizes', 'bag_sizes.json')) ?? [],
       sale: this.readSale(stockDir),
     };
-    const products = buildProducts(params);
+    const products = this.attachRecognitionPhotos(buildProducts(params), root);
     const playbooks = this.readPlaybooks(join(root, 'dialogs', 'library'));
     const exchanges = this.readExchanges(join(root, 'dialogs', 'lessons.jsonl'));
     this.logger.log(`Shop data loaded: ${products.length} models from ${stockFile ?? 'no stock file'}, ${playbooks.length} playbooks, ${exchanges.length} real exchanges`);
@@ -111,6 +112,24 @@ export class ShopKnowledgeService {
   private readSheetPrices(onec: OneCSnapshot): { [variant: string]: number } {
     const variants = onec.items.map((item) => ({ variant: item.variant, model: item.model, regularPrice: onec.regularPrices[item.variant] }));
     return matchDiscountSheet({ rows: this.discountSheet.getRows(), variants });
+  }
+
+  /** A model in stock without a catalogue photo keeps the arrival photos that carry its article, so a screenshot of it can still be recognised. */
+  private attachRecognitionPhotos(products: Product[], root: string): Product[] {
+    const dir = join(root, 'arrival-photos');
+    if (!existsSync(dir)) return products;
+    const bare = products.filter((product) => product.colours.length > 0 && product.photoIds.length === 0);
+    const matched = matchArrivalPhotos({ files: readdirSync(dir), modelKeys: bare.map((product) => product.key) });
+    bare.forEach((product) => {
+      product.recognitionFiles = matched[product.key];
+    });
+    return products;
+  }
+
+  /** The bytes of an arrival photo for the recognition tool; null when the file is gone. */
+  readArrivalPhoto(file: string): Buffer | null {
+    const path = join(this.appConfig.getBotDataDir(), 'arrival-photos', file);
+    return existsSync(path) ? readFileSync(path) : null;
   }
 
   private readStockFile(stockDir: string, file: string | null): StockItem[] {

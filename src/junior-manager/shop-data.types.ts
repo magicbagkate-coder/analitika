@@ -19,6 +19,8 @@ export type Product = {
   photoIds: string[];
   /** Aligned with photoIds; null where the photo is not tagged yet. */
   photoTags?: (PhotoTag | null)[];
+  /** Arrival-group photos of a model that has no catalogue photo: used only to recognise it, never sent to a client. */
+  recognitionFiles?: string[];
 };
 
 /** One situation of the dialog library (library/<situation>.json on the server). */

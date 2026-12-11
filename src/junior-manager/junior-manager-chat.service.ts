@@ -250,7 +250,16 @@ export class JuniorManagerChatService implements OnModuleInit {
   /** Catalogue photos with their tags, so Alina can ask for a colour or an open bag. */
   private previewsOf(article: string): PhotoPreview[] {
     const product = this.knowledge.findProduct(article);
-    return (product?.photoIds ?? []).map((id, index) => ({ url: this.knowledge.previewUrl(id), colour: product?.photoTags?.[index]?.colour, view: product?.photoTags?.[index]?.view, sameModel: product?.photoTags?.[index]?.sameModel }));
+    if (product && product.photoIds.length === 0) return this.arrivalPreviews(product);
+    return (product?.photoIds ?? []).map((id, index) => ({ source: { type: 'url' as const, url: this.knowledge.previewUrl(id) }, colour: product?.photoTags?.[index]?.colour, view: product?.photoTags?.[index]?.view, sameModel: product?.photoTags?.[index]?.sameModel }));
+  }
+
+  /** For a model with no catalogue photo: its arrival photos, shown to the recognising model only. */
+  private arrivalPreviews(product: Product): PhotoPreview[] {
+    return (product.recognitionFiles ?? []).flatMap((file): PhotoPreview[] => {
+      const bytes = this.knowledge.readArrivalPhoto(file);
+      return bytes ? [{ source: { type: 'base64', media_type: 'image/jpeg', data: bytes.toString('base64') }, reference: true }] : [];
+    });
   }
 
   /**
