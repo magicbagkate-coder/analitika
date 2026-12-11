@@ -78,6 +78,7 @@ export class ShopKnowledgeService {
     const stockFile = onec ? '1С (live)' : this.newestFile(stockDir, STOCK_FILE);
     const params: BuildProductsParams = {
       stock: onec ? onec.items : this.readStockFile(stockDir, stockFile),
+      photoTags: this.readJson(join(stockDir, 'photo_tags.json')) ?? undefined,
       onecPrices: onec ? { ...onec.prices, ...this.readSheetPrices(onec) } : undefined,
       reserved: this.reservedStock.getLines(),
       photos: this.readJson(join(stockDir, 'bot_photo_index.json')) ?? {},

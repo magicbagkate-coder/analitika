@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import type { ClientImage, JuniorReply } from '../claude/claude-junior-manager.service';
+import type { PhotoPreview } from '../claude/junior-goods-tools';
+import type { Product } from './shop-data.types';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
 import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages.types';
 import type { OutgoingPart } from './junior-manager-sender.service';
@@ -95,7 +97,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     const earlier = [...messages].reverse().filter((message) => !message.managerName && message.sentBy === clientId && message.messageType === 'image');
     const clientImages = await this.downloadImages(hasPhoto ? turn.clientMessages : earlier.slice(-1));
     const lookup = (params: { query: string; maxPrice?: number }): string => this.lookup(params);
-    const previews = (article: string): string[] => (this.knowledge.findProduct(article)?.photoIds ?? []).map((id) => this.knowledge.previewUrl(id));
+    const previews = (article: string): PhotoPreview[] => this.previewsOf(article);
     // One identification per client turn: she asked the strongest model three times in a row once (2026-12-10).
     // A new photo is always recognised first, by code: left to her, she once described another bag (2026-12-10).
     let identified: Promise<string> | null = hasPhoto && clientImages.length > 0 ? this.identifier.identify({ question: 'Яку сумку з нашої наявності клієнтка показує на фото?', transcript, clientImages, lookup, previews }) : null;
@@ -234,8 +236,25 @@ export class JuniorManagerChatService implements OnModuleInit {
       this.logger.warn(`Junior manager asked for photos of an unknown model "${reply.photosArticle}"`);
       return [];
     }
-    const ids = reply.photoNumbers.map((n) => product.photoIds[n - 1]).filter((id): id is string => typeof id === 'string');
+    const ids = reply.photoNumbers.filter((n) => this.isSendable(product, n)).map((n) => product.photoIds[n - 1]).filter((id): id is string => typeof id === 'string');
     return ids.slice(0, MAX_PHOTOS_PER_REPLY).map((id) => ({ attachment: this.knowledge.photoUrl(id) }));
+  }
+
+  /** Catalogue photos with their tags, so Alina can ask for a colour or an open bag. */
+  private previewsOf(article: string): PhotoPreview[] {
+    const product = this.knowledge.findProduct(article);
+    return (product?.photoIds ?? []).map((id, index) => ({ url: this.knowledge.previewUrl(id), colour: product?.photoTags?.[index]?.colour, view: product?.photoTags?.[index]?.view }));
+  }
+
+  /**
+   * The code-level guard behind the colour rule (owner, 2026-12-11: a blue bag went out in a list of black/brown): a tagged photo of a
+   * colour we do not sell, or with no bag, is never sent. The inside of the bag (open, detail) may be of another colour.
+   */
+  private isSendable(product: Product, number: number): boolean {
+    const tag = product.photoTags?.[number - 1];
+    if (!tag) return true;
+    if (tag.view === 'open' || tag.view === 'detail') return tag.colour !== 'NONE';
+    return tag.colour !== 'OTHER' && tag.colour !== 'NONE';
   }
 
   private async handOver(params: { chat: ChatListItem; reply: JuniorReply }): Promise<void> {

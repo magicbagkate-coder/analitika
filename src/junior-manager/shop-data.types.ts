@@ -4,6 +4,9 @@ export type StockItem = { name: string; variant: string; model: string; availabl
 /** One colour of a product that can be sold now. */
 export type ProductColour = { variant: string; available: number; salePrice?: number; price?: number };
 
+/** What a catalogue photo shows: one of the model's 1С colours (OTHER = a colour not in stock, NONE = no bag) and the kind of shot (front, side, back, open, detail, on_model, other). */
+export type PhotoTag = { colour: string; view: string };
+
 /** A model as the agent sees it: the photo-base key, its price, sizes and the colours in stock. */
 export type Product = {
   key: string;
@@ -14,6 +17,8 @@ export type Product = {
   size: string | null;
   colours: ProductColour[];
   photoIds: string[];
+  /** Aligned with photoIds; null where the photo is not tagged yet. */
+  photoTags?: (PhotoTag | null)[];
 };
 
 /** One situation of the dialog library (library/<situation>.json on the server). */

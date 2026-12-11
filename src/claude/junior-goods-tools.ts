@@ -1,8 +1,10 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
 export type ProductLookup = (params: { query: string; maxPrice?: number }) => string;
-/** Small preview URLs of a model's photos, in photo-base order (number = index + 1); empty if the model is unknown. */
-export type PhotoPreviews = (article: string) => string[];
+/** A small preview of one catalogue photo with what it shows (colour and view) once it is tagged. */
+export type PhotoPreview = { url: string; colour?: string; view?: string };
+/** Previews of a model's photos, in photo-base order (number = index + 1); empty if the model is unknown. */
+export type PhotoPreviews = (article: string) => PhotoPreview[];
 export type GoodsAccess = { lookup: ProductLookup; previews: PhotoPreviews };
 type ResultContent = string | Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam>;
 
@@ -32,7 +34,9 @@ export const GOODS_TOOLS: Anthropic.Tool[] = [
       type: 'object',
       properties: {
         article: { type: 'string', description: 'Model key from search_products.' },
-        fromNumber: { type: 'integer', description: 'First photo number to show, 1 by default.' },
+        fromNumber: { type: 'integer', description: 'First photo to show, 1 by default (counted inside the filtered list when colour or view is given).' },
+        colour: { type: 'string', description: 'Only photos of this colour: the colour word of an in-stock variant, e.g. "COFFEE", "D.APRICOT", "BLACK".' },
+        view: { type: 'string', description: 'Only this kind of shot: front, side, back, open (bag opened, the inside is visible), detail, on_model.' },
       },
       required: ['article'],
     },
@@ -41,7 +45,7 @@ export const GOODS_TOOLS: Anthropic.Tool[] = [
 
 /** The result of a goods tool call, or null when the call is for another tool. */
 export function runGoodsTool(call: Anthropic.ToolUseBlock, access: GoodsAccess): ResultContent | null {
-  const input = call.input as { query?: unknown; maxPrice?: unknown; article?: unknown; fromNumber?: unknown };
+  const input = call.input as { query?: unknown; maxPrice?: unknown; article?: unknown; fromNumber?: unknown; colour?: unknown; view?: unknown };
   if (call.name === SEARCH_TOOL) {
     const query = typeof input.query === 'string' ? input.query : '';
     const maxPrice = typeof input.maxPrice === 'number' && input.maxPrice > 0 ? input.maxPrice : undefined;
@@ -50,9 +54,23 @@ export function runGoodsTool(call: Anthropic.ToolUseBlock, access: GoodsAccess):
   if (call.name !== PHOTOS_TOOL) return null;
   const article = typeof input.article === 'string' ? input.article : '';
   const from = typeof input.fromNumber === 'number' && input.fromNumber >= 1 ? Math.round(input.fromNumber) : 1;
-  const urls = access.previews(article);
-  if (urls.length === 0) return `Фото моделі "${article}" немає.`;
-  const shown = urls.slice(from - 1, from - 1 + PHOTOS_PER_VIEW);
-  const blocks = shown.flatMap((url, index): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [{ type: 'text', text: `Фото ${from + index}:` }, { type: 'image', source: { type: 'url', url } }]);
-  return [{ type: 'text', text: `Модель ${article}: всього ${urls.length} фото, показано ${from}-${from + shown.length - 1}.` }, ...blocks];
+  const previews = access.previews(article);
+  if (previews.length === 0) return `Фото моделі "${article}" немає.`;
+  return showPhotos({ article, previews, from, colour: typeof input.colour === 'string' ? input.colour : '', view: typeof input.view === 'string' ? input.view : '' });
+}
+
+const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
+
+/** Four photos of the model, optionally only one colour and/or one kind of shot (owner, 2026-12-11: «почему она не нашла сумку раскрытую?»). */
+function showPhotos(params: { article: string; previews: PhotoPreview[]; from: number; colour: string; view: string }): ResultContent {
+  const { article, previews, from, colour, view } = params;
+  const numbered = previews.map((preview, index) => ({ ...preview, number: index + 1 }));
+  const filtered = numbered.filter((item) => (colour === '' || compact(item.colour ?? '') === compact(colour)) && (view === '' || item.view === view));
+  if (filtered.length === 0) return `Фото моделі "${article}" з такими ознаками (колір "${colour}", вид "${view}") немає: або їх не знято, або ще не розмічені. Подивись без фільтра.`;
+  const shown = filtered.slice(from - 1, from - 1 + PHOTOS_PER_VIEW);
+  const label = (item: (typeof numbered)[number]): string => `Фото ${item.number}${item.colour ? ` (колір ${item.colour}, вид ${item.view})` : ''}:`;
+  const blocks = shown.flatMap((item): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [{ type: 'text', text: label(item) }, { type: 'image', source: { type: 'url', url: item.url } }]);
+  const range = `${from}-${from + shown.length - 1}`;
+  const filter = colour || view ? ` з потрібними ознаками (${filtered.length} шт)` : '';
+  return [{ type: 'text', text: `Модель ${article}: всього ${previews.length} фото${filter}, показано ${range}.` }, ...blocks];
 }

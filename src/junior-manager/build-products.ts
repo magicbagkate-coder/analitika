@@ -1,4 +1,4 @@
-import type { Product, ProductColour, StockItem } from './shop-data.types';
+import type { PhotoTag, Product, ProductColour, StockItem } from './shop-data.types';
 
 type PhotoRef = { n: number; id: string };
 type PhotoIndex = { [key: string]: PhotoRef[] };
@@ -22,6 +22,8 @@ export type BuildProductsParams = {
   invoicePrices: InvoicePrices;
   /** Retail price per variant from 1С. When given, it is the only price source (owner, 2026-12-11) and the two stand-ins are ignored. */
   onecPrices?: { [variant: string]: number };
+  /** photo_tags.json: per model and photo number, the colour and the view of each catalogue photo. */
+  photoTags?: { [article: string]: { [number: string]: { c: string; v: string } } };
 };
 
 /**
@@ -55,6 +57,12 @@ export function findProductKey(params: { label: string; model?: string; keys: st
   return found.reduce((best, key) => (compact(key).length > compact(best).length ? key : best));
 }
 
+/** The tag of one catalogue photo, or null while it is not tagged. */
+function tagOf(params: { tags: BuildProductsParams['photoTags']; article: string; number: number }): PhotoTag | null {
+  const tag = params.tags?.[params.article]?.[String(params.number)];
+  return tag ? { colour: tag.c, view: tag.v } : null;
+}
+
 function describeSize(record: SizeRecord): string {
   return [record.size, record.handle, record.strap].filter((part): part is string => Boolean(part)).join(', ');
 }
@@ -80,7 +88,7 @@ export function buildProducts(params: BuildProductsParams): Product[] {
     if (existing) return existing;
     const catalogPrice = params.catalogPrices[key]?.price;
     const agreed = !params.onecPrices && catalogPrice !== undefined && params.invoicePrices[key] === catalogPrice ? catalogPrice : null;
-    const created: Product = { key, title: '', names: [], price: agreed, size: null, colours: [], photoIds: (params.photos[key] ?? []).map((photo) => photo.id) };
+    const created: Product = { key, title: '', names: [], price: agreed, size: null, colours: [], photoIds: (params.photos[key] ?? []).map((photo) => photo.id), photoTags: (params.photos[key] ?? []).map((photo) => tagOf({ tags: params.photoTags, article: key, number: photo.n })) };
     products.set(key, created);
     return created;
   };
