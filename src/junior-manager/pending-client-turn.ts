@@ -2,7 +2,11 @@ import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages
 
 import { ANSWER_WINDOW_MS, CLIENT_QUIET_MS, GREETING_MARKER, LOOKING_TEXT } from './junior-manager.constants';
 
-export type PendingTurn = { due: true; clientMessages: ChatMessage[]; greeted: boolean } | { due: false; reason: 'shop-spoke-last' | 'client-typing' | 'window-closed' | 'empty' };
+/** `greeted`: the shop greeted her recently; `greetedAfterNewest`: that greeting came after her newest message. */
+export type PendingTurn =
+  | { due: true; clientMessages: ChatMessage[]; greeted: boolean; greetedAfterNewest: boolean }
+  | { due: false; reason: 'client-typing'; clientMessages: ChatMessage[]; greeted: boolean; greetedAfterNewest: boolean }
+  | { due: false; reason: 'shop-spoke-last' | 'window-closed' | 'empty' };
 
 /**
  * The greeting, the video card and «Хвилинку, дивлюсь» go out before the real answer. They are not an answer: if the answer
@@ -16,7 +20,8 @@ function isInterim(message: ChatMessage): boolean {
 /**
  * Whether the client is waiting for an answer: her message is the newest real one, she has been quiet for a moment (she
  * often writes in two or three bits), and the Meta window is still open. Returns every message she wrote since the
- * shop's last answer, so no question of hers is skipped (owner, 2026-12-09: «ты проигнорировал вопрос»).
+ * shop's last answer, so no question of hers is skipped (owner, 2026-12-09: «ты проигнорировал вопрос»). While she is still
+ * "typing" the turn is returned too, not due: the greeting must not wait for her to finish (owner, 2026-12-11).
  */
 export function findPendingTurn(params: { messagesNewestFirst: ChatMessage[]; clientId: string; now: Date; greetingFreshMs: number }): PendingTurn {
   const { messagesNewestFirst, clientId, now } = params;
@@ -28,11 +33,13 @@ export function findPendingTurn(params: { messagesNewestFirst: ChatMessage[]; cl
   if (!isClient(newest)) return { due: false, reason: 'shop-spoke-last' };
 
   const age = now.getTime() - Date.parse(newest.createdAt);
-  if (age < CLIENT_QUIET_MS) return { due: false, reason: 'client-typing' };
   if (age > ANSWER_WINDOW_MS) return { due: false, reason: 'window-closed' };
 
   const firstAnswerIndex = conversation.findIndex(isAnswer);
   const sinceAnswer = firstAnswerIndex === -1 ? conversation : conversation.slice(0, firstAnswerIndex);
-  const greeted = messagesNewestFirst.some((message) => !isClient(message) && (message.text ?? '').includes(GREETING_MARKER) && now.getTime() - Date.parse(message.createdAt) < params.greetingFreshMs);
-  return { due: true, clientMessages: [...sinceAnswer].reverse(), greeted };
+  const greetings = messagesNewestFirst.filter((message) => !isClient(message) && (message.text ?? '').includes(GREETING_MARKER));
+  const greeted = greetings.some((message) => now.getTime() - Date.parse(message.createdAt) < params.greetingFreshMs);
+  const greetedAfterNewest = greetings.some((message) => Date.parse(message.createdAt) > Date.parse(newest.createdAt));
+  const turn = { clientMessages: [...sinceAnswer].reverse(), greeted, greetedAfterNewest };
+  return age < CLIENT_QUIET_MS ? { due: false, reason: 'client-typing', ...turn } : { due: true, ...turn };
 }

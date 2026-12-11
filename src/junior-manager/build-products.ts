@@ -24,8 +24,15 @@ export type BuildProductsParams = {
   onecPrices?: { [variant: string]: number };
 };
 
-const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
-const spaced = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]+/g, ' ').trim();
+/**
+ * The sizes group wrote articles with Cyrillic letters that look Latin ("М1113-1Р" with a Cyrillic М and Р, 2026-12-11: 235 of 808
+ * records), so the size of M1113-1P was never found. Both sides are read with the lookalikes turned into Latin letters.
+ */
+const LOOKALIKES: { [cyrillic: string]: string } = { А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', С: 'C', Т: 'T', У: 'Y', Х: 'X', І: 'I' };
+const toLatin = (text: string): string => text.toUpperCase().replace(/[АВЕКМНОРСТУХІ]/g, (letter) => LOOKALIKES[letter]);
+
+const compact = (text: string): string => toLatin(text).replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
+const spaced = (text: string): string => toLatin(text).replace(/[^0-9A-ZА-ЯІЇЄҐ]+/g, ' ').trim();
 
 /**
  * The longest key a stock variant (or a size article) starts with. "1245-05" must not fall under "124": a key ending in

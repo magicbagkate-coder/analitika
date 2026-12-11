@@ -56,6 +56,12 @@ describe('buildProducts', () => {
     expect(products.flatMap((product) => product.colours)).toEqual([]);
   });
 
+  it('finds the size of a model whose article was typed with Cyrillic lookalike letters in the sizes group', () => {
+    // "М1103" below has a Cyrillic М: the owner's sizes group is full of these.
+    const products = buildProducts({ stock, reserved: [], photos, sizes: [{ article: 'М1103', size: '33/17/14 см', handle: null, strap: null }], sale: [], catalogPrices: {}, invoicePrices: {} });
+    expect(products.find((product) => product.key === 'M1103')?.size).toBe('33/17/14 см');
+  });
+
   it('names no price when the CRM catalogue and the invoice disagree', () => {
     const products = buildProducts({ stock, reserved: [], photos, sizes: [], sale: [], catalogPrices: { M1103: { price: 3600 } }, invoicePrices: { M1103: 3950 } });
     expect(products.find((product) => product.key === 'M1103')?.price).toBeNull();

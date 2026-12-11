@@ -33,6 +33,8 @@ export class JuniorManagerChatService {
   private readonly answeredAt = new Map<string, string>();
   /** The model each chat is about, once Alina is sure of it: a screenshot is not re-read every turn. Lost on restart. */
   private readonly modelByChat = new Map<string, string>();
+  /** The video card being uploaded for each chat: the answer waits for it, the recognition does not. */
+  private readonly videoSending = new Map<string, Promise<number>>();
 
   constructor(
     private readonly appConfig: AppConfigService,
@@ -54,18 +56,23 @@ export class JuniorManagerChatService {
     const messages = await this.readMessages(chat.id);
     const greetingFreshMs = this.appConfig.getJuniorGreetingFreshMinutes(GREETING_FRESH_MINUTES) * 60_000;
     const turn = findPendingTurn({ messagesNewestFirst: messages, clientId: String(chat.userId), now: new Date(), greetingFreshMs });
-    if (!turn.due) return turn.reason !== 'client-typing';
+    // The greeting does not wait for her to finish typing (owner, 2026-12-11: «они должны её не ждать»).
+    if (!turn.due && turn.reason === 'client-typing') {
+      await this.greetEarly({ chatId: chat.id, turn, testMode });
+      return false;
+    }
+    if (!turn.due) return true;
     const hasPhoto = turn.clientMessages.some((message) => message.messageType === 'image');
     // Test status (owner, 2026-12-10): every screenshot with a question is a new client — greeting, video card, clean slate.
-    const greeted = turn.greeted && !(testMode && hasPhoto);
-    if (handedOver && greeted) return true;
+    const greeted = this.isGreeted({ turn, testMode });
+    if (handedOver && turn.greeted && !turn.greetedAfterNewest && !(testMode && hasPhoto)) return true;
     if (handedOver) chat = await this.sender.removeTags({ chat, tags: [ORDER_TAG, NEEDS_MANAGER_TAG] });
     if (this.answeredAt.get(chat.id) === messages[0].id) return true;
     // A new conversation starts from a clean slate: last time's model must not stick to a new request.
     if (!greeted) this.modelByChat.delete(chat.id);
     // The greeting and the video card go out at once (owner, 2026-12-10: «чего так долго?»): recognising a photo takes a minute.
     const live = this.appConfig.getJuniorManagerMode() === 'live';
-    if (live && !greeted) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: GREETING_TEXT }, { attachment: VIDEO_CARD_URL }] });
+    if (live && !greeted) await this.sendGreeting(chat.id);
     const newestClientId = turn.clientMessages[turn.clientMessages.length - 1].id;
     // While the photo is recognised she should not wait in silence (owner, 2026-12-10: «долго, что происходит?»).
     // A retry after a failure must not say «Хвилинку» twice.
@@ -111,9 +118,34 @@ export class JuniorManagerChatService {
       await this.sender.notifyOwner({ chat, title: 'черновик (не отправлено)', details: this.describeParts(parts) });
       return true;
     }
+    // The video card uploads while she thinks; the answer follows it, so the video is not left behind the text.
+    await this.videoSending.get(chat.id);
+    this.videoSending.delete(chat.id);
     await this.sender.sendParts({ chatId: chat.id, parts });
     await this.handOver({ chat, reply });
     return true;
+  }
+
+  /** A greeting is "done" when it is fresh; in the test status a new screenshot needs its own greeting unless one already followed it. */
+  private isGreeted(params: { turn: { greeted: boolean; greetedAfterNewest: boolean; clientMessages: ChatMessage[] }; testMode: boolean }): boolean {
+    const { turn, testMode } = params;
+    const newScreenshot = testMode && turn.clientMessages.some((message) => message.messageType === 'image') && !turn.greetedAfterNewest;
+    return turn.greeted && !newScreenshot;
+  }
+
+  private async greetEarly(params: { chatId: string; turn: { greeted: boolean; greetedAfterNewest: boolean; clientMessages: ChatMessage[] }; testMode: boolean }): Promise<void> {
+    if (this.appConfig.getJuniorManagerMode() !== 'live' || this.isGreeted(params)) return;
+    await this.sendGreeting(params.chatId);
+  }
+
+  /** The text greeting goes out at once; the video card (15-20 s to upload in Sitniks) is left to finish on its own. */
+  private async sendGreeting(chatId: string): Promise<void> {
+    await this.sender.sendParts({ chatId, parts: [{ text: GREETING_TEXT }] });
+    const video = this.sender.sendParts({ chatId, parts: [{ attachment: VIDEO_CARD_URL }] }).catch((error: Error) => {
+      this.logger.warn(`Could not send the video card to chat ${chatId}: ${error.message}`);
+      return 0;
+    });
+    this.videoSending.set(chatId, video);
   }
 
   /** After the last failed try: the chat goes to a person and the owner hears why. */
