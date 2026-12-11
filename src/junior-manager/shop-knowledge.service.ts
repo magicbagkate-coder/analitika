@@ -90,7 +90,7 @@ export class ShopKnowledgeService {
       sizes: this.readJson(join(root, 'bag-sizes', 'bag_sizes.json')) ?? [],
       sale: this.readSale(stockDir),
     };
-    const products = this.attachRecognitionPhotos(buildProducts(params), root);
+    const products = this.attachRecognitionPhotos(this.attachLooks(buildProducts(params), stockDir), root);
     const playbooks = this.readPlaybooks(join(root, 'dialogs', 'library'));
     const exchanges = this.readExchanges(join(root, 'dialogs', 'lessons.jsonl'));
     this.logger.log(`Shop data loaded: ${products.length} models from ${stockFile ?? 'no stock file'}, ${playbooks.length} playbooks, ${exchanges.length} real exchanges`);
@@ -112,6 +112,15 @@ export class ShopKnowledgeService {
   private readSheetPrices(onec: OneCSnapshot): { [variant: string]: number } {
     const variants = onec.items.map((item) => ({ variant: item.variant, model: item.model, regularPrice: onec.regularPrices[item.variant] }));
     return matchDiscountSheet({ rows: this.discountSheet.getRows(), variants });
+  }
+
+  /** The «Вигляд» text of each model (model_descriptions.json): what makes search by looks work. */
+  private attachLooks(products: Product[], stockDir: string): Product[] {
+    const looks = this.readJson<{ [model: string]: string }>(join(stockDir, 'model_descriptions.json')) ?? {};
+    products.forEach((product) => {
+      product.look = looks[product.key];
+    });
+    return products;
   }
 
   /** A model in stock without a catalogue photo keeps the arrival photos that carry its article, so a screenshot of it can still be recognised. */

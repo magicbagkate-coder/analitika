@@ -26,4 +26,9 @@ describe('searchProducts', () => {
     expect(searchProducts({ products, query: 'замш' })).toEqual([]);
     expect(searchProducts({ products, query: 'чорний', maxPrice: 2000 }).map((item) => item.key)).toEqual(['C1202B']);
   });
+
+  it('finds a model by how it looks when its 1С name says something else (a drawstring bag called «планшет»)', () => {
+    const bag = { ...product({ key: 'Y2695', names: ['BALINA планшет ручка плетена бордо шкіра'], price: 3500 }), look: 'М\u0027яка сумка-кісет зі шнурком, жата шкіра. Слова: кісет, мішок, ручка-коса' };
+    expect(searchProducts({ products: [product({ key: 'M1103', names: ['сумка кросбоді'], price: 3600 }), bag], query: 'кісет мішок шнурок' }).map((found) => found.key)).toEqual(['Y2695']);
+  });
 });

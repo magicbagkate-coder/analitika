@@ -12,6 +12,7 @@ export function formatProductCard(product: Product): string {
     product.title ? `Назва: ${product.title}` : '',
     product.names.length > 0 ? `З 1С: ${product.names.slice(0, 3).join(' | ')}` : '',
     priceLine,
+    product.look ? `Вигляд (з фото): ${product.look}` : '',
     `Розмір: ${product.size ?? 'невідомий — не вигадуй'}`,
     `Кольори в наявності: ${colours}`,
     product.photoIds.length === 0 && product.recognitionFiles?.length ? `Фото для клієнтки: 0; є ${product.recognitionFiles.length} фото з приходу ТІЛЬКИ для розпізнавання (view_photos їх покаже, клієнтці не надсилати)` : `Фото: ${product.photoIds.length}`,

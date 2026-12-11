@@ -16,7 +16,7 @@ function stemOf(word: string): string {
 
 function scoreProduct(product: Product, query: string): number {
   // Sizes too: a reel screenshot often shows them ("16/9,5/23 см"), the surest way to the model when the name says little.
-  const haystack = [product.key, product.title, product.size ?? '', ...product.names, ...product.colours.map((colour) => colour.variant)].join(' ').toLowerCase();
+  const haystack = [product.key, product.title, product.size ?? '', ...product.names, product.look ?? '', ...product.colours.map((colour) => colour.variant)].join(' ').toLowerCase();
   const articleHit = words(query).some((word) => /\d/.test(word) && compact(product.key).startsWith(compact(word))) ? ARTICLE_HIT : 0;
   const wordHits = words(query).filter((word) => haystack.includes(stemOf(word))).length * WORD_HIT;
   return articleHit + wordHits;

@@ -21,6 +21,8 @@ export type Product = {
   photoTags?: (PhotoTag | null)[];
   /** Arrival-group photos of a model that has no catalogue photo: used only to recognise it, never sent to a client. */
   recognitionFiles?: string[];
+  /** How the model looks (silhouette, handles, texture, synonyms), made once from its photos: the 1С name often says nothing of it (a drawstring bag is «планшет»). */
+  look?: string;
 };
 
 /** One situation of the dialog library (library/<situation>.json on the server). */
