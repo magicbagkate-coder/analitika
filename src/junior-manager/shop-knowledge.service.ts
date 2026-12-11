@@ -17,7 +17,8 @@ const RELOAD_AFTER_MS = 5 * 60 * 1000;
 const STOCK_FILE = /^available_(\d{4}-\d{2}-\d{2})\.json$/;
 const SALE_FILE = /^sale_minus50_(\d{4}-\d{2}-\d{2})\.json$/;
 
-type SaleFile = { items?: { variant: string; salePrice: number }[] };
+type PhotoIndexFile = { [article: string]: { n: number; id: string }[] };
+type SaleFile ={ items?: { variant: string; salePrice: number }[] };
 type StockFile = { items?: StockItem[] };
 type LessonLine = { groups?: string[]; result?: { moments?: { situation?: string; client?: string; manager?: string; worked?: boolean }[] } };
 const MAX_EXCHANGE_LENGTH = 500;
@@ -81,7 +82,8 @@ export class ShopKnowledgeService {
       photoTags: this.readJson(join(stockDir, 'photo_tags.json')) ?? undefined,
       onecPrices: onec ? { ...onec.prices, ...this.readSheetPrices(onec) } : undefined,
       reserved: this.reservedStock.getLines(),
-      photos: this.readJson(join(stockDir, 'bot_photo_index.json')) ?? {},
+      // Photoshoot first; the office «рабочая группа» photos only for models the photoshoot has none of (owner, 2026-12-11).
+      photos: { ...(this.readJson<PhotoIndexFile>(join(stockDir, 'work_photo_index.json')) ?? {}), ...(this.readJson<PhotoIndexFile>(join(stockDir, 'bot_photo_index.json')) ?? {}) },
       catalogPrices: this.readJson(join(stockDir, 'catalog.json')) ?? {},
       invoicePrices: this.readInvoicePrices(join(stockDir, 'price_list.json')),
       sizes: this.readJson(join(root, 'bag-sizes', 'bag_sizes.json')) ?? [],
