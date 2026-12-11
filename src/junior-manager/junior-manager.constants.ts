@@ -22,6 +22,8 @@ export const LOOKING_TEXT = 'Хвилинку, дивлюсь для Вас 🌸
 /** A greeting older than this belongs to an earlier conversation: a client who comes back is greeted again (JUNIOR_GREETING_FRESH_MINUTES overrides). */
 export const GREETING_FRESH_MINUTES = 12 * 60;
 /** The 6-second video card of a manager, sent right after the greeting (owner, 2026-12-08). */
+/** The Drive file of the video card: sent as a compressed copy from our server, because the original takes Sitniks 15-20 s to fetch and a 504 made it arrive twice (2026-12-11). */
+export const VIDEO_CARD_FILE_ID = '1ZmgYETqvfRaN6YjbliCybeF4QDpwGAaW';
 export const VIDEO_CARD_URL = 'https://drive.usercontent.google.com/download?id=1ZmgYETqvfRaN6YjbliCybeF4QDpwGAaW&export=download&name=video-vizytka.mp4';
 
 /** The shop's order form, verbatim (owner, 2026-12-09). */

@@ -8,6 +8,7 @@ import { SitniksChatSendModule } from '../sitniks-chat-send/sitniks-chat-send.mo
 import { SitniksChatUpdateModule } from '../sitniks-chat-update/sitniks-chat-update.module';
 import { SitniksOrdersModule } from '../sitniks-orders/sitniks-orders.module';
 import { TelegramModule } from '../telegram/telegram.module';
+import { TouchVideoLibraryModule } from '../touch-video-library/touch-video-library.module';
 import { JuniorManagerChatService } from './junior-manager-chat.service';
 import { JuniorManagerSchedulerService } from './junior-manager-scheduler.service';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
@@ -19,7 +20,7 @@ import { StockUploadService } from './stock-upload.service';
 
 /** The junior-manager agent «Аліна» (owner, 2026-12-10): answers clients up to the order form, see JuniorManagerSchedulerService. */
 @Module({
-  imports: [ClaudeModule, ReportRunStatusModule, SitniksChatListModule, SitniksChatMessagesModule, SitniksChatSendModule, SitniksChatUpdateModule, SitniksOrdersModule, TelegramModule],
+  imports: [ClaudeModule, ReportRunStatusModule, SitniksChatListModule, SitniksChatMessagesModule, SitniksChatSendModule, SitniksChatUpdateModule, SitniksOrdersModule, TelegramModule, TouchVideoLibraryModule],
   providers: [DiscountSheetService, OneCStockService, ReservedStockService, ShopKnowledgeService, JuniorManagerSenderService, JuniorManagerChatService, JuniorManagerSchedulerService, StockUploadService],
 })
 export class JuniorManagerModule {}

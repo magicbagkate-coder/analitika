@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import type { ClientImage, JuniorReply } from '../claude/claude-junior-manager.service';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
@@ -9,10 +9,12 @@ import { ClaudeJuniorManagerService } from '../claude/claude-junior-manager.serv
 import { ClaudeModelIdentifierService } from '../claude/claude-model-identifier.service';
 import { ClaudePhotoExpertService } from '../claude/claude-photo-expert.service';
 import { AppConfigService } from '../config/app-config.service';
+import { TouchVideoCompressorService } from '../touch-video-library/touch-video-compressor.service';
+import { TouchVideoStoreService } from '../touch-video-library/touch-video-store.service';
 import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-chat-messages.service';
 import { formatAgentTranscript } from './format-agent-transcript';
 import { formatProductCard } from './format-product-card';
-import { GREETING_FRESH_MINUTES, GREETING_TEXT, LOOKING_TEXT, MAX_PHOTOS_PER_REPLY, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_ACK_TEXT, ORDER_FORM_TEXT, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_URL } from './junior-manager.constants';
+import { GREETING_FRESH_MINUTES, GREETING_TEXT, LOOKING_TEXT, MAX_PHOTOS_PER_REPLY, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_ACK_TEXT, ORDER_FORM_TEXT, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_FILE_ID, VIDEO_CARD_URL } from './junior-manager.constants';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { findPendingTurn } from './pending-client-turn';
 import { findSimilarReplies } from './similar-replies';
@@ -27,7 +29,7 @@ const IMAGE_TIMEOUT_MS = 15_000;
 
 /** One chat, one turn: if the client is waiting, Alina answers; an order or a hard question goes to a person. */
 @Injectable()
-export class JuniorManagerChatService {
+export class JuniorManagerChatService implements OnModuleInit {
   private readonly logger = new Logger(JuniorManagerChatService.name);
   /** The client message each chat was last answered at: a failed send must not make the agent answer twice. */
   private readonly answeredAt = new Map<string, string>();
@@ -44,7 +46,14 @@ export class JuniorManagerChatService {
     private readonly photoExpert: ClaudePhotoExpertService,
     private readonly identifier: ClaudeModelIdentifierService,
     private readonly sender: JuniorManagerSenderService,
+    private readonly videoStore: TouchVideoStoreService,
+    private readonly videoCompressor: TouchVideoCompressorService,
   ) {}
+
+  /** The compressed video card is made once, in the background; until it exists the original is sent. */
+  onModuleInit(): void {
+    void this.videoCompressor.ensureCompressed(VIDEO_CARD_FILE_ID);
+  }
 
   /** True when nothing more is due in this chat until a new message comes (so the clock may skip it till then). */
   async handleChat(listed: ChatListItem): Promise<boolean> {
@@ -141,7 +150,7 @@ export class JuniorManagerChatService {
   /** The text greeting goes out at once; the video card (15-20 s to upload in Sitniks) is left to finish on its own. */
   private async sendGreeting(chatId: string): Promise<void> {
     await this.sender.sendParts({ chatId, parts: [{ text: GREETING_TEXT }] });
-    const video = this.sender.sendParts({ chatId, parts: [{ attachment: VIDEO_CARD_URL }] }).catch((error: Error) => {
+    const video = this.videoStore.buildSendUrl(VIDEO_CARD_FILE_ID).then((attachment) => this.sender.sendParts({ chatId, parts: [{ attachment }] })).catch((error: Error) => {
       this.logger.warn(`Could not send the video card to chat ${chatId}: ${error.message}`);
       return 0;
     });
