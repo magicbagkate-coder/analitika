@@ -2,10 +2,10 @@ import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages
 
 import { ANSWER_WINDOW_MS, CLIENT_QUIET_MS, GREETING_MARKER, LOOKING_TEXT } from './junior-manager.constants';
 
-/** `greeted`: the shop greeted her recently; `greetedAfterNewest`: that greeting came after her newest message. */
+/** `greeted`: the shop greeted her recently; `greetedAfterPhoto`: that greeting came after her newest photo of this turn (after her newest message when there is no photo), so more messages from her do not call for a new greeting. */
 export type PendingTurn =
-  | { due: true; clientMessages: ChatMessage[]; greeted: boolean; greetedAfterNewest: boolean }
-  | { due: false; reason: 'client-typing'; clientMessages: ChatMessage[]; greeted: boolean; greetedAfterNewest: boolean }
+  | { due: true; clientMessages: ChatMessage[]; greeted: boolean; greetedAfterPhoto: boolean }
+  | { due: false; reason: 'client-typing'; clientMessages: ChatMessage[]; greeted: boolean; greetedAfterPhoto: boolean }
   | { due: false; reason: 'shop-spoke-last' | 'window-closed' | 'empty' };
 
 /**
@@ -39,7 +39,8 @@ export function findPendingTurn(params: { messagesNewestFirst: ChatMessage[]; cl
   const sinceAnswer = firstAnswerIndex === -1 ? conversation : conversation.slice(0, firstAnswerIndex);
   const greetings = messagesNewestFirst.filter((message) => !isClient(message) && (message.text ?? '').includes(GREETING_MARKER));
   const greeted = greetings.some((message) => now.getTime() - Date.parse(message.createdAt) < params.greetingFreshMs);
-  const greetedAfterNewest = greetings.some((message) => Date.parse(message.createdAt) > Date.parse(newest.createdAt));
-  const turn = { clientMessages: [...sinceAnswer].reverse(), greeted, greetedAfterNewest };
+  const anchor = sinceAnswer.find((message) => message.messageType === 'image') ?? newest;
+  const greetedAfterPhoto = greetings.some((message) => Date.parse(message.createdAt) > Date.parse(anchor.createdAt));
+  const turn = { clientMessages: [...sinceAnswer].reverse(), greeted, greetedAfterPhoto };
   return age < CLIENT_QUIET_MS ? { due: false, reason: 'client-typing', ...turn } : { due: true, ...turn };
 }

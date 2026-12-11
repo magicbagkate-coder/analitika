@@ -76,7 +76,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     const hasPhoto = turn.clientMessages.some((message) => message.messageType === 'image');
     // Test status (owner, 2026-12-10): every screenshot with a question is a new client — greeting, video card, clean slate.
     const greeted = this.isGreeted({ turn, testMode });
-    if (handedOver && turn.greeted && !turn.greetedAfterNewest && !(testMode && hasPhoto)) return true;
+    if (handedOver && turn.greeted && !turn.greetedAfterPhoto && !(testMode && hasPhoto)) return true;
     if (handedOver) chat = await this.sender.removeTags({ chat, tags: [ORDER_TAG, NEEDS_MANAGER_TAG] });
     if (this.answeredAt.get(chat.id) === messages[0].id) return true;
     // A new conversation starts from a clean slate: last time's model must not stick to a new request.
@@ -138,13 +138,13 @@ export class JuniorManagerChatService implements OnModuleInit {
   }
 
   /** A greeting is "done" when it is fresh; in the test status a new screenshot needs its own greeting unless one already followed it. */
-  private isGreeted(params: { turn: { greeted: boolean; greetedAfterNewest: boolean; clientMessages: ChatMessage[] }; testMode: boolean }): boolean {
+  private isGreeted(params: { turn: { greeted: boolean; greetedAfterPhoto: boolean; clientMessages: ChatMessage[] }; testMode: boolean }): boolean {
     const { turn, testMode } = params;
-    const newScreenshot = testMode && turn.clientMessages.some((message) => message.messageType === 'image') && !turn.greetedAfterNewest;
+    const newScreenshot = testMode && turn.clientMessages.some((message) => message.messageType === 'image') && !turn.greetedAfterPhoto;
     return turn.greeted && !newScreenshot;
   }
 
-  private async greetEarly(params: { chatId: string; turn: { greeted: boolean; greetedAfterNewest: boolean; clientMessages: ChatMessage[] }; testMode: boolean }): Promise<void> {
+  private async greetEarly(params: { chatId: string; turn: { greeted: boolean; greetedAfterPhoto: boolean; clientMessages: ChatMessage[] }; testMode: boolean }): Promise<void> {
     if (this.appConfig.getJuniorManagerMode() !== 'live' || this.isGreeted(params)) return;
     await this.sendGreeting(params.chatId);
   }
