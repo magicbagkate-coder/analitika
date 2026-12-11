@@ -62,6 +62,12 @@ describe('buildProducts', () => {
     expect(products.find((product) => product.key === 'M1103')?.size).toBe('33/17/14 см');
   });
 
+  it('gives a size written for the family article (G07) to its models (G07.355) that have no size of their own', () => {
+    const family = [{ name: 'TONY BELLUCCI трапец', variant: 'G07.355 BROWN', model: 'G07.355', available: 1 }];
+    const products = buildProducts({ stock: family, reserved: [], photos: {}, sizes: [{ article: 'G07', size: '19/12/27 см', handle: null, strap: null }], sale: [], catalogPrices: {}, invoicePrices: {} });
+    expect(products.find((product) => product.key === 'G07.355')?.size).toBe('19/12/27 см');
+  });
+
   it('names no price when the CRM catalogue and the invoice disagree', () => {
     const products = buildProducts({ stock, reserved: [], photos, sizes: [], sale: [], catalogPrices: { M1103: { price: 3600 } }, invoicePrices: { M1103: 3950 } });
     expect(products.find((product) => product.key === 'M1103')?.price).toBeNull();

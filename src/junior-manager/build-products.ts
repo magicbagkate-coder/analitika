@@ -63,6 +63,13 @@ function tagOf(params: { tags: BuildProductsParams['photoTags']; article: string
   return tag ? { colour: tag.c, view: tag.v, sameModel: tag.m } : null;
 }
 
+/** A size written for "G07" belongs to the models G07.355, G07.285 ...: the record's article followed by a dot, a dash or a space. */
+function familyOf(params: { article: string; products: Map<string, Product> }): Product[] {
+  const start = spaced(params.article);
+  if (start.length < 3) return [];
+  return [...params.products.values()].filter((product) => spaced(product.key).startsWith(`${start} `));
+}
+
 function describeSize(record: SizeRecord): string {
   return [record.size, record.handle, record.strap].filter((part): part is string => Boolean(part)).join(', ');
 }
@@ -105,8 +112,10 @@ export function buildProducts(params: BuildProductsParams): Product[] {
   }
   for (const record of params.sizes) {
     const key = findProductKey({ label: record.article, keys: [...products.keys()] });
-    const product = key ? products.get(key) : undefined;
-    if (product && product.size === null) product.size = describeSize(record) || null;
+    const matching = key ? [products.get(key)] : familyOf({ article: record.article, products });
+    matching.forEach((product) => {
+      if (product && product.size === null) product.size = describeSize(record) || null;
+    });
   }
   return [...products.values()];
 }
