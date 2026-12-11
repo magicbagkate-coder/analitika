@@ -243,17 +243,19 @@ export class JuniorManagerChatService implements OnModuleInit {
   /** Catalogue photos with their tags, so Alina can ask for a colour or an open bag. */
   private previewsOf(article: string): PhotoPreview[] {
     const product = this.knowledge.findProduct(article);
-    return (product?.photoIds ?? []).map((id, index) => ({ url: this.knowledge.previewUrl(id), colour: product?.photoTags?.[index]?.colour, view: product?.photoTags?.[index]?.view }));
+    return (product?.photoIds ?? []).map((id, index) => ({ url: this.knowledge.previewUrl(id), colour: product?.photoTags?.[index]?.colour, view: product?.photoTags?.[index]?.view, sameModel: product?.photoTags?.[index]?.sameModel }));
   }
 
   /**
    * The code-level guard behind the colour rule (owner, 2026-12-11: a blue bag went out in a list of black/brown): a tagged photo of a
-   * colour we do not sell, or with no bag, is never sent. The inside of the bag (open, detail) may be of another colour.
+   * colour we do not sell, or with no bag, is never sent. The inside of the bag (open, detail) may be of another colour, but an open-bag
+   * shot only if the strong model confirmed it is this model (owner, 2026-12-11: «это другая модель»).
    */
   private isSendable(product: Product, number: number): boolean {
     const tag = product.photoTags?.[number - 1];
     if (!tag) return true;
-    if (tag.view === 'open' || tag.view === 'detail') return tag.colour !== 'NONE';
+    if (tag.view === 'open') return tag.sameModel === 'yes';
+    if (tag.view === 'detail') return tag.colour !== 'NONE';
     return tag.colour !== 'OTHER' && tag.colour !== 'NONE';
   }
 

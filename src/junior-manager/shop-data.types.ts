@@ -4,8 +4,8 @@ export type StockItem = { name: string; variant: string; model: string; availabl
 /** One colour of a product that can be sold now. */
 export type ProductColour = { variant: string; available: number; salePrice?: number; price?: number };
 
-/** What a catalogue photo shows: one of the model's 1С colours (OTHER = a colour not in stock, NONE = no bag) and the kind of shot (front, side, back, open, detail, on_model, other). */
-export type PhotoTag = { colour: string; view: string };
+/** What a catalogue photo shows: one of the model's 1С colours (OTHER = a colour not in stock, NONE = no bag) and the kind of shot (front, side, back, open, detail, on_model, other); sameModel is the strong model's verdict (yes | no | unsure) on an open-bag shot: an album once held another model's inside photo. */
+export type PhotoTag = { colour: string; view: string; sameModel?: string };
 
 /** A model as the agent sees it: the photo-base key, its price, sizes and the colours in stock. */
 export type Product = {

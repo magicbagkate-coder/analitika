@@ -2,7 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 
 export type ProductLookup = (params: { query: string; maxPrice?: number }) => string;
 /** A small preview of one catalogue photo with what it shows (colour and view) once it is tagged. */
-export type PhotoPreview = { url: string; colour?: string; view?: string };
+export type PhotoPreview = { url: string; colour?: string; view?: string; sameModel?: string };
 /** Previews of a model's photos, in photo-base order (number = index + 1); empty if the model is unknown. */
 export type PhotoPreviews = (article: string) => PhotoPreview[];
 export type GoodsAccess = { lookup: ProductLookup; previews: PhotoPreviews };
@@ -65,7 +65,7 @@ const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА
 function showPhotos(params: { article: string; previews: PhotoPreview[]; from: number; colour: string; view: string }): ResultContent {
   const { article, previews, from, colour, view } = params;
   const numbered = previews.map((preview, index) => ({ ...preview, number: index + 1 }));
-  const filtered = numbered.filter((item) => (colour === '' || compact(item.colour ?? '') === compact(colour)) && (view === '' || item.view === view));
+  const filtered = numbered.filter((item) => (colour === '' || compact(item.colour ?? '') === compact(colour)) && (view === '' || item.view === view) && !(item.view === 'open' && item.sameModel !== 'yes'));
   if (filtered.length === 0) return `Фото моделі "${article}" з такими ознаками (колір "${colour}", вид "${view}") немає: або їх не знято, або ще не розмічені. Подивись без фільтра.`;
   const shown = filtered.slice(from - 1, from - 1 + PHOTOS_PER_VIEW);
   const label = (item: (typeof numbered)[number]): string => `Фото ${item.number}${item.colour ? ` (колір ${item.colour}, вид ${item.view})` : ''}:`;

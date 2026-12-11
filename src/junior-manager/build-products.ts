@@ -23,7 +23,7 @@ export type BuildProductsParams = {
   /** Retail price per variant from 1С. When given, it is the only price source (owner, 2026-12-11) and the two stand-ins are ignored. */
   onecPrices?: { [variant: string]: number };
   /** photo_tags.json: per model and photo number, the colour and the view of each catalogue photo. */
-  photoTags?: { [article: string]: { [number: string]: { c: string; v: string } } };
+  photoTags?: { [article: string]: { [number: string]: { c: string; v: string; m?: string } } };
 };
 
 /**
@@ -60,7 +60,7 @@ export function findProductKey(params: { label: string; model?: string; keys: st
 /** The tag of one catalogue photo, or null while it is not tagged. */
 function tagOf(params: { tags: BuildProductsParams['photoTags']; article: string; number: number }): PhotoTag | null {
   const tag = params.tags?.[params.article]?.[String(params.number)];
-  return tag ? { colour: tag.c, view: tag.v } : null;
+  return tag ? { colour: tag.c, view: tag.v, sameModel: tag.m } : null;
 }
 
 function describeSize(record: SizeRecord): string {

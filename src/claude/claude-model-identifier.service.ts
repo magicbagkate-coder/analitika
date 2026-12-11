@@ -37,10 +37,10 @@ export class ClaudeModelIdentifierService {
 
     for (let step = 0; step < MAX_STEPS; step += 1) {
       const response = await withHardTimeout(
-        this.client.messages.create({ model: this.appConfig.getAnthropicExpertModel(), max_tokens: 2000, tools: [...GOODS_TOOLS, this.buildSubmitTool()], tool_choice: { type: 'auto' }, messages }),
+        this.client.messages.create({ model: this.appConfig.getAnthropicExpertModel(), max_tokens: 2000, tools: [...GOODS_TOOLS, this.buildSubmitTool()], tool_choice: { type: 'auto' }, messages: this.markCacheable(messages) }),
         'ClaudeModelIdentifierService.identify',
       );
-      this.logger.log(`Identifier step ${step + 1}: in ${response.usage.input_tokens} out ${response.usage.output_tokens}`);
+      this.logger.log(`Identifier step ${step + 1}: in ${response.usage.input_tokens} cached ${response.usage.cache_read_input_tokens ?? 0} written ${response.usage.cache_creation_input_tokens ?? 0} out ${response.usage.output_tokens}`);
       const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
       const submit = calls.find((call) => call.name === SUBMIT_TOOL);
       if (submit) return this.describe(submit.input as { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown; photoNumbers?: unknown });
@@ -50,6 +50,14 @@ export class ClaudeModelIdentifierService {
         : { role: 'user', content: [...calls.map((call) => ({ type: 'tool_result' as const, tool_use_id: call.id, content: runGoodsTool(call, params) ?? 'Невідомий інструмент.' })), ...this.hurry(step)] });
     }
     return 'Claude не встиг визначити модель. ДІЯ: модель не називай — спитай клієнтку назву чи ціну з допису.';
+  }
+
+  /** Every step re-sends all the earlier ones (3k → 15k tokens): a cache mark on the last block lets the next step read them at a fraction of the price. */
+  private markCacheable(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+    const last = messages[messages.length - 1];
+    const blocks: Anthropic.ContentBlockParam[] = typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : last.content;
+    const marked = blocks.map((block, index) => (index === blocks.length - 1 ? { ...block, cache_control: { type: 'ephemeral' as const } } : block));
+    return [...messages.slice(0, -1), { ...last, content: marked }];
   }
 
   /** Near the step limit the model is told to answer now, so recognition never runs out empty. */

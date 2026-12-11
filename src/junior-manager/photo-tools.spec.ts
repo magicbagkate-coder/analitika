@@ -5,9 +5,10 @@ import { PHOTOS_TOOL, runGoodsTool } from '../claude/junior-goods-tools';
 const previews = [
   { url: 'u1', colour: 'BLACK', view: 'front' },
   { url: 'u2', colour: 'OTHER', view: 'front' },
-  { url: 'u3', colour: 'BLACK', view: 'open' },
-  { url: 'u4', colour: 'COFFEE', view: 'open' },
+  { url: 'u3', colour: 'BLACK', view: 'open', sameModel: 'yes' },
+  { url: 'u4', colour: 'COFFEE', view: 'open', sameModel: 'yes' },
   { url: 'u5' },
+  { url: 'u6', colour: 'COFFEE', view: 'open', sameModel: 'no' },
 ];
 const call = (input: object): Anthropic.ToolUseBlock => ({ type: 'tool_use', id: 't', name: PHOTOS_TOOL, input, caller: { type: 'direct' } });
 const access = { lookup: () => '', previews: () => previews };
@@ -20,6 +21,10 @@ describe('view_photos', () => {
 
   it('shows the inside shots of every colour when only the view is given', () => {
     expect(labels(runGoodsTool(call({ article: 'X', view: 'open' }), access))).toEqual(['Фото 3 (колір BLACK, вид open):', 'Фото 4 (колір COFFEE, вид open):']);
+  });
+
+  it('never shows an open-bag shot the strong model did not confirm (another model\x27s photo in the album)', () => {
+    expect(labels(runGoodsTool(call({ article: 'X', colour: 'COFFEE', view: 'open' }), access))).toEqual(['Фото 4 (колір COFFEE, вид open):']);
   });
 
   it('keeps the original numbers and shows untagged photos plainly without a filter', () => {
