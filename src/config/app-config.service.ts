@@ -143,6 +143,16 @@ export class AppConfigService {
     return url && user && password ? { url, user, password } : null;
   }
 
+  /**
+   * How the greeting's video card goes out (owner, 2026-12-11: Sitniks answers 504 and delivers an uploaded video twice, about every other time):
+   * JUNIOR_VIDEO_CARD=off sends none, JUNIOR_VIDEO_CARD_LINK=<reel url> sends that link as a text (no upload), otherwise the video file.
+   */
+  getJuniorVideoCard(): { mode: 'video' | 'link' | 'off'; link: string } {
+    const link = this.configService.get<string>('JUNIOR_VIDEO_CARD_LINK') || '';
+    if (this.configService.get<string>('JUNIOR_VIDEO_CARD') === 'off') return { mode: 'off', link };
+    return { mode: link ? 'link' : 'video', link };
+  }
+
   /** CSV export link of the owner's «продажи по скидкам» sheet (shared by link); unset = the sheet is not used. */
   getDiscountSheetCsvUrl(): string | null {
     return this.configService.get<string>('DISCOUNT_SHEET_CSV_URL') || null;

@@ -6,6 +6,13 @@ type SendBody = { text?: string; attachments?: string[] };
 type HttpFailure = { response?: { status?: number }; message?: string };
 
 const CLIENT_ERROR_FROM = 400;
+const VIDEO_FILE = /\.(mp4|mov|m4v)(\?|$)/i;
+/**
+ * Instagram needs 7-10+ s to take a video; at ~10 s Sitniks' gateway answers 504 and then delivers the video a second time (2026-12-11:
+ * a duplicate in about every other send, our request was sent once). Hanging up after 4 s lets Sitniks finish once: 3 of 3 test sends
+ * arrived exactly once. The video is then not confirmed here: the touch sender waits for it in the chat, the greeting does not need to.
+ */
+const VIDEO_SEND_TIMEOUT_MS = 4000;
 const SERVER_ERROR_FROM = 500;
 
 /**
@@ -21,11 +28,16 @@ export class SitniksChatSendService {
 
   async sendMessage(params: SendChatMessageParams): Promise<SendChatMessageResult> {
     const body: SendBody = { text: params.text, attachments: params.attachments };
+    const isVideo = (params.attachments ?? []).some((url) => VIDEO_FILE.test(url));
     try {
-      await this.sitniksClient.post<unknown, SendBody>(`/open-api/chats/${params.chatId}/messages`, body);
+      const path = `/open-api/chats/${params.chatId}/messages`;
+      if (isVideo) await this.sitniksClient.post<unknown, SendBody>(path, body, { timeoutMs: VIDEO_SEND_TIMEOUT_MS });
+      else await this.sitniksClient.post<unknown, SendBody>(path, body);
       return { outcome: 'sent', detail: 'accepted' };
     } catch (error) {
-      return this.describeFailure(params.chatId, error as HttpFailure);
+      const failure = error as HttpFailure;
+      if (isVideo && failure.response?.status === undefined) return { outcome: 'uncertain', detail: 'video handed over, still being delivered' };
+      return this.describeFailure(params.chatId, failure);
     }
   }
 

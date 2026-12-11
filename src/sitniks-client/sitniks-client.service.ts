@@ -29,9 +29,10 @@ export class SitniksClientService {
     return response.data;
   }
 
-  async post<Response, Body>(path: string, body: Body): Promise<Response> {
+  /** `timeoutMs` shortens the wait for one call (a video send: see SitniksChatSendService). */
+  async post<Response, Body>(path: string, body: Body, options?: { timeoutMs?: number }): Promise<Response> {
     const response = await retryOnRateLimit(() =>
-      firstValueFrom(this.httpService.post<Response>(this.buildUrl(path), body, { headers: this.buildHeaders(), timeout: REQUEST_TIMEOUT_MS })),
+      firstValueFrom(this.httpService.post<Response>(this.buildUrl(path), body, { headers: this.buildHeaders(), timeout: options?.timeoutMs ?? REQUEST_TIMEOUT_MS })),
     );
     return response.data;
   }

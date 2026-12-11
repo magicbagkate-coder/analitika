@@ -150,7 +150,13 @@ export class JuniorManagerChatService implements OnModuleInit {
 
   /** The text greeting goes out at once; the video card (15-20 s to upload in Sitniks) is left to finish on its own. */
   private async sendGreeting(chatId: string): Promise<void> {
+    const card = this.appConfig.getJuniorVideoCard();
     await this.sender.sendParts({ chatId, parts: [{ text: GREETING_TEXT }] });
+    if (card.mode === 'off') return;
+    if (card.mode === 'link') {
+      await this.sender.sendParts({ chatId, parts: [{ text: card.link }] });
+      return;
+    }
     const video = this.videoStore.buildSendUrl(VIDEO_CARD_FILE_ID).then((attachment) => this.sender.sendParts({ chatId, parts: [{ attachment }] })).catch((error: Error) => {
       this.logger.warn(`Could not send the video card to chat ${chatId}: ${error.message}`);
       return 0;
