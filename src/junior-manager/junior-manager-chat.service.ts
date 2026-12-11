@@ -2,14 +2,13 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import type { ClientImage, JuniorReply } from '../claude/claude-junior-manager.service';
 import type { PhotoPreview } from '../claude/junior-goods-tools';
-import type { Product } from './shop-data.types';
+import type { Playbook, Product, RealExchange } from './shop-data.types';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
 import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages.types';
 import type { OutgoingPart } from './junior-manager-sender.service';
 
 import { ClaudeJuniorManagerService } from '../claude/claude-junior-manager.service';
 import { ClaudeModelIdentifierService } from '../claude/claude-model-identifier.service';
-import { ClaudePhotoExpertService } from '../claude/claude-photo-expert.service';
 import { AppConfigService } from '../config/app-config.service';
 import { TouchVideoCompressorService } from '../touch-video-library/touch-video-compressor.service';
 import { TouchVideoStoreService } from '../touch-video-library/touch-video-store.service';
@@ -26,6 +25,7 @@ import { ShopKnowledgeService } from './shop-knowledge.service';
 
 const MAX_CLIENT_IMAGES = 2;
 const SIMILAR_REPLIES = 6;
+const PLAYBOOKS_PER_TURN = 3;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const IMAGE_TIMEOUT_MS = 15_000;
 
@@ -45,7 +45,6 @@ export class JuniorManagerChatService implements OnModuleInit {
     private readonly messagesService: SitniksChatMessagesService,
     private readonly knowledge: ShopKnowledgeService,
     private readonly claude: ClaudeJuniorManagerService,
-    private readonly photoExpert: ClaudePhotoExpertService,
     private readonly identifier: ClaudeModelIdentifierService,
     private readonly sender: JuniorManagerSenderService,
     private readonly videoStore: TouchVideoStoreService,
@@ -103,18 +102,18 @@ export class JuniorManagerChatService implements OnModuleInit {
     let identified: Promise<string> | null = hasPhoto && clientImages.length > 0 ? this.identifier.identify({ question: 'Яку сумку з нашої наявності клієнтка показує на фото?', transcript, clientImages, lookup, previews }) : null;
     const identification = identified ? await identified : '';
     if (identification) this.logger.log(`Alina identification in chat ${chat.id}: ${identification.slice(0, 500)}`);
+    const similar = this.findSimilar(turn.clientMessages);
     const reply = await this.claude.replyToClient({
       identification,
-      similarReplies: this.describeSimilarReplies(turn.clientMessages),
+      similarReplies: this.describeSimilarReplies(similar),
       transcript,
       greetingSent: !greeted,
       knownModel: this.describeKnownModel(chat.id),
-      playbooks: this.knowledge.getData().playbooks,
+      playbooks: this.selectPlaybooks(similar),
       clientImages,
       lookup,
       previews,
       escalations: {
-        expert: (params) => this.askPhotoExpert(params),
         // Without her photo the strongest model has nothing to look at: no call, no cost.
         identify: (question) => (clientImages.length === 0 ? Promise.resolve('Фото клієнтки немає. ДІЯ: попроси її надіслати фото або назву/ціну з допису.') : (identified ??= this.identifier.identify({ question, transcript, clientImages, lookup, previews }))),
       },
@@ -173,16 +172,24 @@ export class JuniorManagerChatService implements OnModuleInit {
     return (await this.messagesService.listMessages({ chatId, limit: MESSAGES_TO_READ })).data;
   }
 
-  private async askPhotoExpert(params: { article: string; question: string }): Promise<string> {
-    const photoUrls = (this.knowledge.findProduct(params.article)?.photoIds ?? []).map((id) => this.knowledge.expertPhotoUrl(id));
-    const result = await this.photoExpert.answerFromPhotos({ question: params.question, photoUrls });
-    return result.sure ? `Експерт уважно подивився фото і впевнений: ${result.answer}` : `Експерт не впевнений (${result.answer}). Не відповідай на це сама: "уточню" і handoff=manager.`;
+  /** The real answers of our managers closest to what she wrote now. */
+  private findSimilar(clientMessages: ChatMessage[]): RealExchange[] {
+    const clientText = clientMessages.map((message) => message.text ?? '').join(' ');
+    return findSimilarReplies({ exchanges: this.knowledge.getData().exchanges, clientText, limit: SIMILAR_REPLIES });
+  }
+
+  /** Not all 22 situations every turn (80% of the prompt): the few the closest real exchanges belong to, first_reply when nothing is close. */
+  private selectPlaybooks(similar: RealExchange[]): Playbook[] {
+    const counts = new Map<string, number>();
+    similar.forEach((exchange) => counts.set(exchange.situation, (counts.get(exchange.situation) ?? 0) + 1));
+    const wanted = [...counts.entries()].sort((first, second) => second[1] - first[1]).slice(0, PLAYBOOKS_PER_TURN).map(([situation]) => situation);
+    const all = this.knowledge.getData().playbooks;
+    const chosen = all.filter((playbook) => wanted.includes(playbook.situation));
+    return chosen.length > 0 ? chosen : all.filter((playbook) => playbook.situation === 'first_reply');
   }
 
   /** Owner, 2026-12-10: «обучи её лучше» — the real answers of our managers to the closest client messages, shown every turn. */
-  private describeSimilarReplies(clientMessages: ChatMessage[]): string {
-    const clientText = clientMessages.map((message) => message.text ?? '').join(' ');
-    const found = findSimilarReplies({ exchanges: this.knowledge.getData().exchanges, clientText, limit: SIMILAR_REPLIES });
+  private describeSimilarReplies(found: RealExchange[]): string {
     if (found.length === 0) return '';
     const lines = found.map((item) => `Клієнтка: ${item.client}\nМенеджерка: ${item.manager}`).join('\n\n');
     return `ЯК НАШІ НАЙКРАЩІ МЕНЕДЖЕРИ ВІДПОВІДАЛИ НА СХОЖЕ (реальні продажі). Відповідай у такому ж стилі й довжині, трохи влучніше; факти — тільки з даних:\n${lines}\n\n`;

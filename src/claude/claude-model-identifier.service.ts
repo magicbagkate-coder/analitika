@@ -7,6 +7,7 @@ import type { PhotoPreviews, ProductLookup } from './junior-goods-tools';
 import { AppConfigService } from '../config/app-config.service';
 import { createAnthropicClient, withHardTimeout } from './anthropic-client';
 import { GOODS_TOOLS, runGoodsTool } from './junior-goods-tools';
+import { estimateCostUsd } from './usage-cost';
 
 const SUBMIT_TOOL = 'submit_identification';
 /** Recognition must not keep the client waiting (2026-12-10: it once searched for minutes): a few steps, then the best answer. */
@@ -35,6 +36,7 @@ export class ClaudeModelIdentifierService {
     ]);
     const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...images, { type: 'text', text: this.buildTask(params) }] }];
 
+    let costUsd = 0;
     for (let step = 0; step < MAX_STEPS; step += 1) {
       const response = await withHardTimeout(
         this.client.messages.create({ model: this.appConfig.getAnthropicExpertModel(), max_tokens: 2000, tools: [...GOODS_TOOLS, this.buildSubmitTool()], tool_choice: { type: 'auto' }, messages: this.markCacheable(messages) }),
@@ -42,7 +44,9 @@ export class ClaudeModelIdentifierService {
       );
       this.logger.log(`Identifier step ${step + 1}: in ${response.usage.input_tokens} cached ${response.usage.cache_read_input_tokens ?? 0} written ${response.usage.cache_creation_input_tokens ?? 0} out ${response.usage.output_tokens}`);
       const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
+      costUsd += estimateCostUsd({ tier: 'opus', usage: response.usage });
       const submit = calls.find((call) => call.name === SUBMIT_TOOL);
+      if (submit) this.logger.log(`Identifier cost ≈ $${costUsd.toFixed(3)} (${step + 1} steps)`);
       if (submit) return this.describe(submit.input as { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown; photoNumbers?: unknown });
       messages.push({ role: 'assistant', content: response.content });
       messages.push(calls.length === 0

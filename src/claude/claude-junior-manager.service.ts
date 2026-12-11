@@ -7,10 +7,10 @@ import type { PhotoPreviews, ProductLookup } from './junior-goods-tools';
 import { AppConfigService } from '../config/app-config.service';
 import { createAnthropicClient, withHardTimeout } from './anthropic-client';
 import { GOODS_TOOLS, runGoodsTool } from './junior-goods-tools';
-import { buildJuniorInstructions } from './junior-manager-prompt';
+import { buildJuniorInstructions, buildPlaybookBlock } from './junior-manager-prompt';
+import { estimateCostUsd } from './usage-cost';
 
 const REPLY_TOOL = 'send_reply';
-const EXPERT_TOOL = 'ask_photo_expert';
 const IDENTIFY_TOOL = 'ask_claude_identify';
 const MAX_STEPS = 8;
 const MAX_TEXT_LENGTH = 1200;
@@ -20,9 +20,8 @@ const HANDOFFS: JuniorHandoff[] = ['none', 'order', 'manager'];
 export type JuniorReply = { text: string; modelKey: string; photosArticle: string; photoNumbers: number[]; sendOrderForm: boolean; handoff: JuniorHandoff; handoffReason: string };
 /** A photo the client sent, downloaded by the server: Instagram's CDN refuses Anthropic's fetcher (robots.txt, 2026-12-10). */
 export type ClientImage = { mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'; data: string };
-/** Escalations to the strongest model: a photo question about a known model, or "which bag is this at all". */
+/** Escalation to the strongest model: "which bag is this at all". Questions only photos can answer go to a person (owner, 2026-12-11). */
 export type Escalations = {
-  expert: (params: { article: string; question: string }) => Promise<string>;
   identify: (question: string) => Promise<string>;
 };
 /**
@@ -45,7 +44,7 @@ export type ReplyToClientParams = {
 };
 
 type ReplyInput = { text?: unknown; modelKey?: unknown; photosArticle?: unknown; photoNumbers?: unknown; sendOrderForm?: unknown; handoff?: unknown; handoffReason?: unknown };
-type EscalationInput = { article?: unknown; question?: unknown };
+type EscalationInput = { question?: unknown };
 type ResultContent = string | Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam>;
 
 /**
@@ -84,14 +83,18 @@ export class ClaudeJuniorManagerService {
       : '';
     // Without this she wrote «Вітаю знову» right after the system's own greeting (2026-12-10).
     const greeting = params.greetingSent ? 'Привітання від Аліни і відеовізитку система надішле ПЕРЕД твоїм текстом — сама не вітайся.' : 'Ти вже віталась у цій розмові — не вітайся знову.';
-    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...images, { type: 'text', text: `${identified}${known}${params.similarReplies}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${greeting}\nНапиши наступну відповідь клієнтці.` }] }];
+    // The situations of this turn: cached after the first step, so the next steps of the turn read them cheaply.
+    const experience = buildPlaybookBlock(params.playbooks);
+    const experienceBlock: Anthropic.TextBlockParam[] = experience ? [{ type: 'text', text: experience, cache_control: { type: 'ephemeral' } }] : [];
+    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...experienceBlock, ...images, { type: 'text', text: `${identified}${known}${params.similarReplies}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${greeting}\nНапиши наступну відповідь клієнтці.` }] }];
 
+    let turnCostUsd = 0;
     for (let step = 0; step < MAX_STEPS; step += 1) {
       const response = await withHardTimeout(
         this.client.messages.create({
           model: this.appConfig.getJuniorManagerModel(),
           max_tokens: 2000,
-          system: [{ type: 'text', text: buildJuniorInstructions(params.playbooks), cache_control: { type: 'ephemeral' } }],
+          system: [{ type: 'text', text: buildJuniorInstructions(), cache_control: { type: 'ephemeral' } }],
           tools: [...GOODS_TOOLS, ...this.buildTools()],
           tool_choice: { type: 'any' },
           messages,
@@ -102,9 +105,13 @@ export class ClaudeJuniorManagerService {
       const usage = response.usage;
       // Token counts per step, to tell the owner what a dialog really costs (2026-12-10).
       this.logger.log(`Alina step ${step + 1}: in ${usage.input_tokens} cached ${usage.cache_read_input_tokens ?? 0} written ${usage.cache_creation_input_tokens ?? 0} out ${usage.output_tokens}`);
+      turnCostUsd += estimateCostUsd({ tier: 'sonnet', usage });
       calls.forEach((call) => this.logger.log(`Alina tool ${call.name}: ${JSON.stringify(call.input).slice(0, 300)}`));
       const reply = calls.find((call) => call.name === REPLY_TOOL);
-      if (reply) return this.parseReply(reply.input as ReplyInput);
+      if (reply) {
+        this.logger.log(`Alina turn cost ≈ $${turnCostUsd.toFixed(3)} (${step + 1} steps, without the recognition)`);
+        return this.parseReply(reply.input as ReplyInput);
+      }
       if (calls.length === 0) throw new Error(`Junior manager gave no tool call (stop_reason: ${response.stop_reason})`);
 
       messages.push({ role: 'assistant', content: response.content });
@@ -118,9 +125,7 @@ export class ClaudeJuniorManagerService {
     if (goods !== null) return goods;
     const input = call.input as EscalationInput;
     const question = typeof input.question === 'string' ? input.question : '';
-    if (call.name === IDENTIFY_TOOL) return question ? params.escalations.identify(question) : 'Потрібне question.';
-    const article = typeof input.article === 'string' ? input.article : '';
-    return article && question ? params.escalations.expert({ article, question }) : 'Потрібні article і question.';
+    return call.name === IDENTIFY_TOOL && question ? params.escalations.identify(question) : 'Невідомий інструмент.';
   }
 
   /** A forced tool call is not a type guarantee (2026-09-15 incident): every field is checked before anything is sent. */
@@ -146,15 +151,6 @@ export class ClaudeJuniorManagerService {
         name: IDENTIFY_TOOL,
         description: 'You cannot tell which bag the client means (screenshot, photo, reel): the strongest model sees her photos, searches and compares, and names the model or says it is not sure. Use BEFORE handing over to a manager.',
         input_schema: { type: 'object', properties: { question: { type: 'string', description: 'What is unclear, in Ukrainian.' } }, required: ['question'] },
-      },
-      {
-        name: EXPERT_TOOL,
-        description: 'The model is known, but the client asks what only the photos can show (compartments, pockets inside, how it closes): the strongest model studies the photos and answers only if sure.',
-        input_schema: {
-          type: 'object',
-          properties: { article: { type: 'string', description: 'Model key from search_products.' }, question: { type: 'string', description: 'The client question, in Ukrainian.' } },
-          required: ['article', 'question'],
-        },
       },
       {
         name: REPLY_TOOL,
