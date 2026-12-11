@@ -66,7 +66,7 @@ function showPhotos(params: { article: string; previews: PhotoPreview[]; from: n
   const { article, previews, from, colour, view } = params;
   const numbered = previews.map((preview, index) => ({ ...preview, number: index + 1 }));
   const filtered = numbered.filter((item) => (colour === '' || compact(item.colour ?? '') === compact(colour)) && (view === '' || item.view === view) && !(item.view === 'open' && item.sameModel !== 'yes'));
-  if (filtered.length === 0) return `Фото моделі "${article}" з такими ознаками (колір "${colour}", вид "${view}") немає: або їх не знято, або ще не розмічені. Подивись без фільтра.`;
+  if (filtered.length === 0) return `Фото моделі "${article}" з такими ознаками (колір "${colour}", вид "${view}") немає: такого фото в базі немає. Більше цей колір не шукай і інші фільтри не пробуй: відповідай без фото цього кольору (опиши словами), а менеджер надішле фото.`;
   const shown = filtered.slice(from - 1, from - 1 + PHOTOS_PER_VIEW);
   const label = (item: (typeof numbered)[number]): string => `Фото ${item.number}${item.colour ? ` (колір ${item.colour}, вид ${item.view})` : ''}:`;
   const blocks = shown.flatMap((item): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [{ type: 'text', text: label(item) }, { type: 'image', source: { type: 'url', url: item.url } }]);

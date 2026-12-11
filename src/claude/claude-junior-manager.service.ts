@@ -8,6 +8,7 @@ import { AppConfigService } from '../config/app-config.service';
 import { createAnthropicClient, withHardTimeout } from './anthropic-client';
 import { GOODS_TOOLS, runGoodsTool } from './junior-goods-tools';
 import { buildJuniorInstructions, buildPlaybookBlock } from './junior-manager-prompt';
+import { softenMissingPhrases } from './soften-missing-phrases';
 import { estimateCostUsd } from './usage-cost';
 
 const REPLY_TOOL = 'send_reply';
@@ -72,7 +73,9 @@ export class ClaudeJuniorManagerService {
   }
 
   private async runAgent(params: ReplyToClientParams, clientImages: ClientImage[]): Promise<JuniorReply> {
-    const images = clientImages.flatMap((image, index): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [
+    // Once the strongest model has read the screenshot, its answer is in the prompt: re-sending the picture on every step cost a quarter of a turn (2026-12-11).
+    const visibleImages = params.identification ? [] : clientImages;
+    const images = visibleImages.flatMap((image, index): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [
       { type: 'text', text: `Фото від клієнтки №${index + 1} (з її останніх повідомлень):` },
       { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
     ]);
@@ -86,7 +89,9 @@ export class ClaudeJuniorManagerService {
     // The situations of this turn: cached after the first step, so the next steps of the turn read them cheaply.
     const experience = buildPlaybookBlock(params.playbooks);
     const experienceBlock: Anthropic.TextBlockParam[] = experience ? [{ type: 'text', text: experience, cache_control: { type: 'ephemeral' } }] : [];
-    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...experienceBlock, ...images, { type: 'text', text: `${identified}${known}${params.similarReplies}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${greeting}\nНапиши наступну відповідь клієнтці.` }] }];
+    // The whole first message (dialog, photos, examples) is marked for the cache: the next steps of the turn read it at a tenth of the price.
+    const task: Anthropic.TextBlockParam = { type: 'text', text: `${identified}${known}${params.similarReplies}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${greeting}\nНапиши наступну відповідь клієнтці.`, cache_control: { type: 'ephemeral' } };
+    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...experienceBlock, ...images, task] }];
 
     let turnCostUsd = 0;
     for (let step = 0; step < MAX_STEPS; step += 1) {
@@ -130,7 +135,7 @@ export class ClaudeJuniorManagerService {
 
   /** A forced tool call is not a type guarantee (2026-09-15 incident): every field is checked before anything is sent. */
   private parseReply(input: ReplyInput): JuniorReply {
-    const text = typeof input.text === 'string' ? input.text.trim() : '';
+    const text = typeof input.text === 'string' ? softenMissingPhrases(input.text.trim()) : '';
     const handoff = HANDOFFS.find((value) => value === input.handoff) ?? 'none';
     if (text.length > MAX_TEXT_LENGTH) throw new Error('Junior manager reply is too long');
     if (text.length === 0 && handoff !== 'order') throw new Error('Junior manager reply is empty');
