@@ -8,7 +8,7 @@ function build() {
   const log = { findSentTouches: jest.fn().mockResolvedValue([sentTouch('1'), sentTouch('2'), sentTouch('3')]), saveOutcome: jest.fn().mockResolvedValue(undefined) };
   const messages = { listMessages: jest.fn().mockResolvedValue({ data: [] }) };
   const writer = { isConfigured: () => true, writeTable: jest.fn().mockResolvedValue(undefined) };
-  const service = new TouchStatsService(log as never, messages as never, writer as never);
+  const service = new TouchStatsService(log as never, messages as never, writer as never, { listVideos: jest.fn().mockResolvedValue([]) } as never);
   return { service, messages, writer };
 }
 
@@ -26,7 +26,7 @@ describe('TouchStatsService.refresh', () => {
     await service.refresh({ shouldStop: () => checked >= 1 });
 
     expect(messages.listMessages).toHaveBeenCalledTimes(1);
-    expect(writer.writeTable).toHaveBeenCalledTimes(2);
+    expect(writer.writeTable).toHaveBeenCalledTimes(3);
   });
 
   it('checks every chat when nothing stops it', async () => {

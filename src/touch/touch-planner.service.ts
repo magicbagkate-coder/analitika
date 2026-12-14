@@ -18,7 +18,7 @@ export type TouchPlanResult = {
   status: 'ready' | 'no-article' | 'no-video' | 'skip';
   /** Why the dialog says no touch (Russian, for the owner) when the status is 'skip'. */
   skipReason: string | null;
-  /** Articles the manager wrote that have no video — on a "ready" plan they are the ones left out. */
+  /** Articles the manager wrote that have no video. Since 2026-12-14 the planner leaves it empty: they are simply left out. */
   missing: string[];
   plan: TouchPlan | null;
 };
@@ -48,24 +48,24 @@ export class TouchPlannerService {
   ) {}
 
   async planTouch(params: PlanTouchParams): Promise<TouchPlanResult> {
-    if (params.textOnly) return this.finishPlan({ params, article: '', videos: [], missing: [] });
+    if (params.textOnly) return this.finishPlan({ params, article: '', videos: [], missingVideos: [] });
     const notes = await this.sitniksChatMessagesService.listInternalNotes({ chatId: params.chatId, limit: NOTES_TO_READ });
     const library = await this.touchVideoLibraryService.listVideos();
     const pick = pickTouchVideos({ noteTexts: notes.map((note) => note.text), fileNames: library.map((file) => file.fileName) });
-    // One missing video holds the whole touch back: the client gets all the videos at once (owner, 2026-12-01).
-    if (pick.status === 'found' && pick.missing.length > 0) return { status: 'no-video', skipReason: null, missing: pick.missing, plan: null };
-    if (pick.status !== 'found') return { status: pick.status, skipReason: null, missing: pick.missing, plan: null };
+    if (pick.status === 'no-article') return { status: 'no-article', skipReason: null, missing: [], plan: null };
 
+    // Owner, 2026-12-14: an article without a video never holds the touch back and never pings her. The videos that
+    // exist go out; when none exists the touch is text only. Only a chat with no article at all is named to her.
     const videos = pick.found.flatMap((item): PlannedVideo[] => {
       const file = library.find((candidate) => candidate.fileName === item.fileName);
       return file ? [{ fileId: file.fileId, fileName: file.fileName, article: item.article }] : [];
     });
-    return this.finishPlan({ params, article: pick.found.map((item) => item.article).join(', '), videos, missing: pick.missing });
+    return this.finishPlan({ params, article: videos.map((video) => video.article).join(', '), videos, missingVideos: pick.missing });
   }
 
   /** The text is written last. A touch without video has an empty article and no videos, which is how the sender tells it from a lost plan. */
-  private async finishPlan(params: { params: PlanTouchParams; article: string; videos: PlannedVideo[]; missing: string[] }): Promise<TouchPlanResult> {
-    const { videos, missing, article } = params;
+  private async finishPlan(params: { params: PlanTouchParams; article: string; videos: PlannedVideo[]; missingVideos: string[] }): Promise<TouchPlanResult> {
+    const { videos, missingVideos, article } = params;
     const examples = await this.touchLogService.findRecentCorrections(RECENT_CORRECTIONS);
     const recentTexts = await this.touchLogService.findRecentTouchTexts(RECENT_SENT_TEXTS);
     // Claude reads the dialog first: a chat where the client has said no costs no compression and no video.
@@ -75,6 +75,6 @@ export class TouchPlannerService {
 
     // The light copies are made now if the background round has not got to them yet; a failed one is sent as the original.
     for (const video of videos) await this.touchVideoCompressorService.ensureCompressed(video.fileId);
-    return { status: 'ready', skipReason: null, missing, plan: { article, videos, messageText: decision.messageText } };
+    return { status: 'ready', skipReason: null, missing: [], plan: { article, videos, missingVideos, messageText: decision.messageText } };
   }
 }

@@ -13,11 +13,29 @@ function build(params: { noteText: string; fileNames: string[] }) {
 const PLAN_PARAMS = { chatId: 'c1', clientName: 'Іра', messagesNewestFirst: [] };
 
 describe('TouchPlannerService', () => {
-  it('holds the touch back while any article of the note has no video, and does not ask Claude', async () => {
+  it('sends the videos that exist and leaves out an article without one, without naming it to the owner', async () => {
     const { service, claude } = build({ noteText: 'M1287-E, M9008', fileNames: ['M1287-E.mp4'] });
     const result = await service.planTouch(PLAN_PARAMS);
 
-    expect(result).toEqual({ status: 'no-video', skipReason: null, missing: ['M9008'], plan: null });
+    expect(result.status).toBe('ready');
+    expect(result.missing).toEqual([]);
+    expect(result.plan).toEqual({ article: 'M1287-E', videos: [{ fileId: 'id-M1287-E.mp4', fileName: 'M1287-E.mp4', article: 'M1287-E' }], missingVideos: ['M9008'], messageText: 'text' });
+    expect(claude.writeTouchTexts).toHaveBeenCalledWith(expect.objectContaining({ videoCount: 1 }));
+  });
+
+  it('turns into a text-only touch when no article of the note has a video', async () => {
+    const { service, claude } = build({ noteText: 'M9008', fileNames: ['M1287-E.mp4'] });
+    const result = await service.planTouch(PLAN_PARAMS);
+
+    expect(result).toEqual({ status: 'ready', skipReason: null, missing: [], plan: { article: '', videos: [], missingVideos: ['M9008'], messageText: 'text' } });
+    expect(claude.writeTouchTexts).toHaveBeenCalledWith(expect.objectContaining({ videoCount: 0 }));
+  });
+
+  it('still reports a chat with no article at all and does not ask Claude', async () => {
+    const { service, claude } = build({ noteText: 'просто текст', fileNames: ['M1287-E.mp4'] });
+    const result = await service.planTouch(PLAN_PARAMS);
+
+    expect(result).toEqual({ status: 'no-article', skipReason: null, missing: [], plan: null });
     expect(claude.writeTouchTexts).not.toHaveBeenCalled();
   });
 
@@ -27,7 +45,7 @@ describe('TouchPlannerService', () => {
 
     expect(messages.listInternalNotes).not.toHaveBeenCalled();
     expect(claude.writeTouchTexts).toHaveBeenCalledWith(expect.objectContaining({ videoCount: 0 }));
-    expect(result).toEqual({ status: 'ready', skipReason: null, missing: [], plan: { article: '', videos: [], messageText: 'text' } });
+    expect(result).toEqual({ status: 'ready', skipReason: null, missing: [], plan: { article: '', videos: [], missingVideos: [], messageText: 'text' } });
   });
 
   it('plans the touch once every article has its video', async () => {

@@ -25,5 +25,7 @@ export type TouchPlan = {
   article: string;
   /** One video per article, in the order written (owner, 2026-11-26). */
   videos: PlannedVideo[];
+  /** Articles of the note that have no video in the folder: left out of the touch, listed in the owner's sheet. */
+  missingVideos: string[];
   messageText: string;
 };

@@ -139,7 +139,7 @@ export class TouchChatService {
       formatDryRunTouch({
         chatId: attempt.chatId,
         clientName: attempt.clientName,
-        plan: { article: attempt.article ?? '', videos: attempt.videos ?? [], messageText: attempt.messageText ?? '' },
+        plan: { article: attempt.article ?? '', videos: attempt.videos ?? [], missingVideos: attempt.missingVideos ?? [], messageText: attempt.messageText ?? '' },
       }),
     );
   }

@@ -27,6 +27,12 @@ export const MESSAGES_PAGE_SIZE = 50;
 export const MAX_MESSAGE_PAGES = 4;
 export const DELAY_BETWEEN_CHATS_MS = 1000;
 
+/** The "videos to add" tab (owner, 2026-12-14): articles that went out without a video, newest days of touches only. */
+export const TOUCH_STATS_MISSING_TAB = 'Нет видео';
+export const MISSING_VIDEO_DAYS = 14;
+export const MISSING_VIDEO_MAX_CLIENTS = 3;
+export const MISSING_VIDEO_HEADER = ['Артикул (добавить видео)', 'Касаний без видео', 'Последнее касание', 'Клиенты'];
+
 export const TOTAL_ROW_LABEL = 'Всего';
 export const DAY_CLOSED_LABEL = 'итог';
 export const DAY_OPEN_LABEL = 'считается до';

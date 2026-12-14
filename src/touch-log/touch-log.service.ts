@@ -54,8 +54,8 @@ export class TouchLogService {
   }
 
   async savePlan(params: { id: string; plan: TouchPlan }): Promise<void> {
-    const { article, videos, messageText } = params.plan;
-    await this.repository.update(params.id, { article, videos, messageText });
+    const { article, videos, missingVideos, messageText } = params.plan;
+    await this.repository.update(params.id, { article, videos, missingVideos, messageText });
   }
 
   async markPendingApproval(params: { id: string; approvalMessageId: number }): Promise<void> {

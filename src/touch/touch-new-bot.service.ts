@@ -64,7 +64,7 @@ export class TouchNewBotService {
     if (await this.touchLogService.findForAnchor({ chatId: chat.id, anchorMessageId: check.priceMessage.id })) return null;
 
     const created = await this.touchLogService.createWatching({ chatId: chat.id, anchorMessageId: check.priceMessage.id, clientName, sourceStatus: NEW_BOT_STATUS, readSeenAt: null });
-    await this.touchLogService.savePlan({ id: created.id, plan: { article: '', videos: [], messageText } });
+    await this.touchLogService.savePlan({ id: created.id, plan: { article: '', videos: [], missingVideos: [], messageText } });
     const attempt = (await this.touchLogService.findById(created.id)) ?? created;
     return this.deliver(attempt);
   }
@@ -76,7 +76,7 @@ export class TouchNewBotService {
   }
 
   private async deliver(attempt: TouchAttemptEntity): Promise<TouchAttemptEntity | null> {
-    const plan = { article: '', videos: [], messageText: attempt.messageText ?? '' };
+    const plan = { article: '', videos: [], missingVideos: [], messageText: attempt.messageText ?? '' };
     if (this.appConfig.getTouchMode() === 'dry-run') {
       await this.telegramService.sendOwnerMessage(formatDryRunTouch({ chatId: attempt.chatId, clientName: attempt.clientName, plan }));
       return null;

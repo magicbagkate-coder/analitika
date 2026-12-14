@@ -2,10 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-chat-messages.service';
 import { TouchLogService } from '../touch-log/touch-log.service';
 import { TEST_STATUS } from '../touch/touch.constants';
+import { TouchVideoLibraryService } from '../touch-video-library/touch-video-library.service';
+import { buildMissingVideoRows } from './missing-video-rows';
 import { findTouchOutcome, needsOutcomeCheck } from './touch-outcome';
 import { buildTouchStatsRows, buildWeeklyStatsRows } from './touch-stats-rows';
 import { TouchStatsSheetWriter } from './touch-stats-sheet.writer';
-import { DELAY_BETWEEN_CHATS_MS, MAX_MESSAGE_PAGES, MESSAGES_PAGE_SIZE, TOUCH_STATS_TAB, TOUCH_STATS_WEEK_TAB } from './touch-stats.constants';
+import { DELAY_BETWEEN_CHATS_MS, MAX_MESSAGE_PAGES, MESSAGES_PAGE_SIZE, TOUCH_STATS_MISSING_TAB, TOUCH_STATS_TAB, TOUCH_STATS_WEEK_TAB } from './touch-stats.constants';
 import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages.types';
 import type { TouchAttemptEntity } from '../touch-log/touch-attempt.entity';
 
@@ -24,6 +26,7 @@ export class TouchStatsService {
     private readonly touchLogService: TouchLogService,
     private readonly messagesService: SitniksChatMessagesService,
     private readonly sheetWriter: TouchStatsSheetWriter,
+    private readonly videoLibraryService: TouchVideoLibraryService,
   ) {}
 
   /**
@@ -46,7 +49,18 @@ export class TouchStatsService {
 
     await this.sheetWriter.writeTable({ tab: TOUCH_STATS_TAB, rows: buildTouchStatsRows({ touches, now }) });
     await this.sheetWriter.writeTable({ tab: TOUCH_STATS_WEEK_TAB, rows: buildWeeklyStatsRows({ touches, now }) });
+    await this.writeMissingVideos({ touches, now });
     this.logger.log(`Touch statistics updated: ${touches.length} touches, ${toCheck.length} checked in Sitniks`);
+  }
+
+  /** Without the folder listing the tab would show articles she has already added, so a failed listing leaves the tab as it was. */
+  private async writeMissingVideos(params: { touches: SentTouch[]; now: Date }): Promise<void> {
+    try {
+      const folderFileNames = (await this.videoLibraryService.listVideos()).map((file) => file.fileName);
+      await this.sheetWriter.writeTable({ tab: TOUCH_STATS_MISSING_TAB, rows: buildMissingVideoRows({ touches: params.touches, folderFileNames, now: params.now }) });
+    } catch (error) {
+      this.logger.warn(`Touch statistics: the tab "${TOUCH_STATS_MISSING_TAB}" was not updated: ${(error as Error).message}`);
+    }
   }
 
   private async checkTouch(params: { touch: SentTouch; now: Date }): Promise<void> {

@@ -39,6 +39,10 @@ export class TouchAttemptEntity {
   @Column({ type: 'jsonb', nullable: true })
   videos!: PlannedVideo[] | null;
 
+  /** Articles from the chat's note that had no video when the touch was planned; they went out without one (owner, 2026-12-14). */
+  @Column({ type: 'jsonb', nullable: true })
+  missingVideos!: string[] | null;
+
   /** The one message that follows the video: a warm line about the bag and the closing question. */
   @Column({ type: 'text', nullable: true })
   messageText!: string | null;
