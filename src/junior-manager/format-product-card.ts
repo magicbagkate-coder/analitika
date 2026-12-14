@@ -1,5 +1,7 @@
 import type { Product } from './shop-data.types';
 
+import { formatPhotoMenu } from './photo-menu';
+
 /** One product as the agent reads it in a search result: only facts from the stock, price and size files. */
 export function formatProductCard(product: Product): string {
   const pricesDiffer = new Set(product.colours.map((colour) => colour.price).filter((price) => price !== undefined)).size > 1;
@@ -15,6 +17,7 @@ export function formatProductCard(product: Product): string {
     product.look ? `Вигляд (з фото): ${product.look}` : '',
     `Розмір: ${product.size ?? 'невідомий — не вигадуй'}`,
     `Кольори в наявності: ${colours}`,
-    product.photoIds.length === 0 && product.recognitionFiles?.length ? `Фото для клієнтки: 0; є ${product.recognitionFiles.length} фото з приходу ТІЛЬКИ для розпізнавання (view_photos їх покаже, клієнтці не надсилати)` : `Фото: ${product.photoIds.length}`,
+    formatPhotoMenu(product),
+    product.photoIds.length === 0 && product.recognitionFiles?.length ? `Є ${product.recognitionFiles.length} фото з приходу ТІЛЬКИ для розпізнавання (view_photos їх покаже; клієнтці не надсилати)` : '',
   ].filter((line) => line.length > 0).join('\n');
 }

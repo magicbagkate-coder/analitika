@@ -9,6 +9,7 @@ import type { OutgoingPart } from './junior-manager-sender.service';
 
 import { ClaudeJuniorManagerService } from '../claude/claude-junior-manager.service';
 import { ClaudeModelIdentifierService } from '../claude/claude-model-identifier.service';
+import type { Identification } from '../claude/claude-model-identifier.service';
 import { AppConfigService } from '../config/app-config.service';
 import { TouchVideoCompressorService } from '../touch-video-library/touch-video-compressor.service';
 import { TouchVideoStoreService } from '../touch-video-library/touch-video-store.service';
@@ -99,9 +100,16 @@ export class JuniorManagerChatService implements OnModuleInit {
     const previews = (article: string): PhotoPreview[] => this.previewsOf(article);
     // One identification per client turn: she asked the strongest model three times in a row once (2026-12-10).
     // A new photo is always recognised first, by code: left to her, she once described another bag (2026-12-10).
-    let identified: Promise<string> | null = hasPhoto && clientImages.length > 0 ? this.identifier.identify({ question: 'Яку сумку з нашої наявності клієнтка показує на фото?', transcript, clientImages, lookup, previews }) : null;
-    const identification = identified ? await identified : '';
-    if (identification) this.logger.log(`Alina identification in chat ${chat.id}: ${identification.slice(0, 500)}`);
+    let identified: Promise<Identification> | null = hasPhoto && clientImages.length > 0 ? this.identifier.identify({ question: 'Яку сумку з нашої наявності клієнтка показує на фото?', transcript, clientImages, lookup, previews }) : null;
+    const recognition = identified ? await identified : null;
+    if (recognition) this.logger.log(`Alina identification in chat ${chat.id}: ${recognition.text.slice(0, 500)}`);
+    // The recognised model goes into the conversation at once: its card (price, size, colours, photo numbers per colour) lets Alina
+    // answer in one step instead of searching and paging photos herself (2026-12-11: 3-5 paid steps per answer). A new photo that is
+    // not recognised clears the old model, so its facts are not carried over to another bag.
+    if (recognition?.sure && this.knowledge.findProduct(recognition.modelKey)) this.modelByChat.set(chat.id, recognition.modelKey);
+    if (recognition && !recognition.sure) this.modelByChat.delete(chat.id);
+    const candidate = recognition && !recognition.sure && recognition.modelKey ? this.knowledge.findProduct(recognition.modelKey) : null;
+    const identification = recognition ? `${recognition.text}${candidate ? `\nКАРТКА КАНДИДАТА (не підтверджено, лише щоб показати 1 фото і спитати "Ця модель?"):\n${formatProductCard(candidate)}` : ''}` : '';
     const similar = this.findSimilar(turn.clientMessages);
     const reply = await this.claude.replyToClient({
       identification,
@@ -115,7 +123,7 @@ export class JuniorManagerChatService implements OnModuleInit {
       previews,
       escalations: {
         // Without her photo the strongest model has nothing to look at: no call, no cost.
-        identify: (question) => (clientImages.length === 0 ? Promise.resolve('Фото клієнтки немає. ДІЯ: попроси її надіслати фото або назву/ціну з допису.') : (identified ??= this.identifier.identify({ question, transcript, clientImages, lookup, previews }))),
+        identify: (question) => (clientImages.length === 0 ? Promise.resolve('Фото клієнтки немає. ДІЯ: попроси її надіслати фото або назву/ціну з допису.') : (identified ??= this.identifier.identify({ question, transcript, clientImages, lookup, previews })).then((found) => found.text)),
       },
     });
     // She may have written again while Alina was thinking: then the next tick answers everything together (2026-12-09).

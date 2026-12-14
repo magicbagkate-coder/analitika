@@ -79,7 +79,7 @@ export class ClaudeJuniorManagerService {
       { type: 'text', text: `Фото від клієнтки №${index + 1} (з її останніх повідомлень):` },
       { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
     ]);
-    const known = params.knownModel ? `МОДЕЛЬ ЦІЄЇ РОЗМОВИ (ти визначила її раніше):\n${params.knownModel}\n\n` : '';
+    const known = params.knownModel ? `МОДЕЛЬ ЦІЄЇ РОЗМОВИ (визначена розпізнаванням або тобою раніше; ціна, кольори і номери фото — звідси):\n${params.knownModel}\n\n` : '';
     // She once described a different bag from a screenshot on her own (2026-12-10): a photo is recognised by the strongest model first.
     const identified = params.identification
       ? `РОЗПІЗНАВАННЯ ФОТО КЛІЄНТКИ (Claude Opus — головне джерело про сумку на фото):\n${params.identification}\nВиконуй ДІЮ з розпізнавання дослівно. Якщо Claude не впевнений і кандидатів немає — НЕ називай модель і НЕ надсилай фото: спитай клієнтку (назва чи ціна з допису) або handoff=manager.\n\n`

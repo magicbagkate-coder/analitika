@@ -10,8 +10,12 @@ import { GOODS_TOOLS, runGoodsTool } from './junior-goods-tools';
 import { estimateCostUsd } from './usage-cost';
 
 const SUBMIT_TOOL = 'submit_identification';
+type SubmitInput = { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown };
 /** Recognition must not keep the client waiting (2026-12-10: it once searched for minutes): a few steps, then the best answer. */
 const MAX_STEPS = 4;
+
+/** What recognition found: the text for Alina, and the model key the code loads the card of (`sure` = exactly one model fits). */
+export type Identification = { text: string; modelKey: string; sure: boolean };
 
 export type IdentifyParams = { question: string; transcript: string; clientImages: ClientImage[]; lookup: ProductLookup; previews: PhotoPreviews };
 
@@ -29,7 +33,7 @@ export class ClaudeModelIdentifierService {
     this.client = createAnthropicClient(this.appConfig.getAnthropicApiKey());
   }
 
-  async identify(params: IdentifyParams): Promise<string> {
+  async identify(params: IdentifyParams): Promise<Identification> {
     const images = params.clientImages.flatMap((image, index): Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam> => [
       { type: 'text', text: `Фото від клієнтки №${index + 1}:` },
       { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
@@ -47,13 +51,13 @@ export class ClaudeModelIdentifierService {
       costUsd += estimateCostUsd({ tier: 'opus', usage: response.usage });
       const submit = calls.find((call) => call.name === SUBMIT_TOOL);
       if (submit) this.logger.log(`Identifier cost ≈ $${costUsd.toFixed(3)} (${step + 1} steps)`);
-      if (submit) return this.describe(submit.input as { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown; photoNumbers?: unknown });
+      if (submit) return this.describe(submit.input as SubmitInput);
       messages.push({ role: 'assistant', content: response.content });
       messages.push(calls.length === 0
         ? { role: 'user', content: `Відповідай викликом ${SUBMIT_TOOL}.` }
         : { role: 'user', content: [...calls.map((call) => ({ type: 'tool_result' as const, tool_use_id: call.id, content: runGoodsTool(call, params) ?? 'Невідомий інструмент.' })), ...this.hurry(step)] });
     }
-    return 'Claude не встиг визначити модель. ДІЯ: модель не називай — спитай клієнтку назву чи ціну з допису.';
+    return { text: 'Claude не встиг визначити модель. ДІЯ: модель не називай — спитай клієнтку назву чи ціну з допису.', modelKey: '', sure: false };
   }
 
   /** Every step re-sends all the earlier ones (3k → 15k tokens): a cache mark on the last block lets the next step read them at a fraction of the price. */
@@ -69,21 +73,21 @@ export class ClaudeModelIdentifierService {
     return step >= MAX_STEPS - 2 ? [{ type: 'text', text: `Час вийшов: зараз же виклич ${SUBMIT_TOOL} з найкращою відповіддю.` }] : [];
   }
 
-  private describe(input: { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown; photoNumbers?: unknown }): string {
-    const numbers = typeof input.photoNumbers === 'string' ? input.photoNumbers.trim() : '';
-    // Photo numbers come from here: Alina once sent brown photos for a red bag (2026-12-10).
-    const photos = numbers ? ` ФОТО ДЛЯ КЛІЄНТКИ (її колір): модель ${String(input.modelKey)}, номери ${numbers}.` : ' Серед переглянутих фото її кольору не було: подивись далі view_photos (fromNumber 21, 41, 61…) і надсилай лише фото її кольору; не знайдеш — фото не надсилай.';
-    const reason = `${typeof input.reason === 'string' ? input.reason : ''}${photos}`;
-    const best = typeof input.modelKey === 'string' ? input.modelKey : '';
+  private describe(input: SubmitInput): Identification {
+    const reason = typeof input.reason === 'string' ? input.reason : '';
+    const best = typeof input.modelKey === 'string' ? input.modelKey.trim() : '';
     // Several look-alikes: a good manager shows the likeliest one and asks — the client confirms, nobody guesses (2026-12-10).
-    if (input.found !== true && best) return `Claude не впевнений, кандидати: ${reason} ДІЯ: модель НЕ називай і НЕ описуй. Подивись view_photos у ${best}, надішли 1 найкраще фото спереди і спитай коротко: "Ця модель? 🌸".`;
-    if (input.found !== true || !best) return `Claude не впевнений: ${reason}`;
+    if (input.found !== true && best) {
+      return { text: `Claude не впевнений, кандидати: ${reason} ДІЯ: модель НЕ називай і НЕ описуй. Надішли 1 фото спереду найсхожішої (номер — з картки кандидата нижче) і спитай коротко: "Ця модель? 🌸".`, modelKey: best, sure: false };
+    }
+    if (input.found !== true || !best) return { text: `Claude не впевнений: ${reason}`, modelKey: '', sure: false };
     const colour = typeof input.colour === 'string' ? input.colour : '';
     // Only the colour field decides: a reason saying "the price must be checked" once blocked a sure colour (2026-12-10).
     const unsure = /[;,]|уточн/i.test(colour);
     // Alina once named the colour anyway after the identifier said it was unclear (2026-12-10): the action is spelled out.
     const action = unsure ? ' ДІЯ: колір/версію НЕ називай — спитай клієнтку, який з варіантів у наявності їй до душі.' : '';
-    return `Claude визначив модель: ${input.modelKey}${colour ? `, варіанти в наявності: ${colour}` : ''}. ${reason}${action}`;
+    // Photos are no longer picked here: the card below lists them per colour from the photo tags (2026-12-11).
+    return { text: `Claude визначив модель: ${best}${colour ? `, колір на фото клієнтки: ${colour}` : ''}. ${reason}${action} Фото — номери з картки моделі нижче, за її кольором.`, modelKey: best, sure: true };
   }
 
   private buildTask(params: IdentifyParams): string {
@@ -101,9 +105,8 @@ export class ClaudeModelIdentifierService {
       '5) Розмір/версію (звичайна чи -L, велика) визначай лише за розмірами з тексту на скріншоті. Не роби висновків з того, що в сумку "влазить А5" чи щось інше.',
       'Якщо версій кілька і розміру не видно — назви обидві і напиши, що версію треба уточнити.',
       'ШВИДКО (клієнтка чекає): за один крок зроби 1-2 пошуки і подивись фото 1-2 кандидатів одночасно, на другому кроці — submit_identification.',
-      '7) Фото для клієнтки: знайди серед фото моделі 2-3 гарні фото спереду САМЕ того кольору, що на її скріншоті. Фото в базі не підписані за кольором:',
-      'Фото, з яким ти звіряв модель, теж підходить, якщо воно її кольору: його номер ОБОВ\'ЯЗКОВО в photoNumbers (було: написав "збігається з фото 9", а номер не дав).',
-      'в одному кроці можна викликати view_photos кілька разів (fromNumber 1, 5, 9, 13). Номери — у photoNumbers. Не знайшов такого кольору — порожньо.',
+      '7) Фото для клієнтки підбирати НЕ треба: система сама візьме розмічені фото її кольору. Твоє завдання — лише модель і колір.',
+      'Щоб звірити, view_photos вміє фільтр: view_photos(article, colour) чи (article, view="front") — не гортай 80 фото підряд.',
       '6) Перевір УСІ схожі кандидати (той самий вид, фактура, колір), а не перший. found=true лише якщо підходить РІВНО ОДНА модель і її відрізняють видимі деталі',
       '(застібка, клапан, ручки, кишені, текст рілсу). Підходять дві чи більше — found=false, у modelKey найсхожішу, у reason перелічи всіх кандидатів і чим вони різняться',
       '(було: на одному скріншоті тричі називали різні моделі).',
@@ -123,9 +126,8 @@ export class ClaudeModelIdentifierService {
           modelKey: { type: 'string', description: 'Model key from search_products; empty if not found.' },
           colour: { type: 'string', description: 'Variant from stock that matches the client photo, e.g. "Q6185 COFFEE".' },
           reason: { type: 'string', description: 'In Ukrainian, short: why this model, or what is missing.' },
-          photoNumbers: { type: 'string', description: 'Numbers (from view_photos of modelKey) of 2-3 nice front photos in the colour on the client photo, e.g. "5, 9"; empty if you saw none in that colour.' },
         },
-        required: ['found', 'modelKey', 'colour', 'reason', 'photoNumbers'],
+        required: ['found', 'modelKey', 'colour', 'reason'],
       },
     };
   }
