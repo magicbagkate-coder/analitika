@@ -39,6 +39,8 @@ export class JuniorManagerChatService implements OnModuleInit {
   private readonly answeredAt = new Map<string, string>();
   /** The model each chat is about, once Alina is sure of it: a screenshot is not re-read every turn. Lost on restart. */
   private readonly modelByChat = new Map<string, string>();
+  /** Photos already sent in each chat ("M1103#2"): the same photo went out four times in one test dialog (owner, 2026-12-14). */
+  private readonly sentPhotos = new Map<string, Set<string>>();
   /** The video card being uploaded for each chat: the answer waits for it, the recognition does not. */
   private readonly videoSending = new Map<string, Promise<number>>();
 
@@ -82,6 +84,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     if (this.answeredAt.get(chat.id) === messages[0].id) return true;
     // A new conversation starts from a clean slate: last time's model must not stick to a new request.
     if (!greeted) this.modelByChat.delete(chat.id);
+    if (!greeted) this.sentPhotos.delete(chat.id);
     // The greeting and the video card go out at once (owner, 2026-12-10: «чего так долго?»): recognising a photo takes a minute.
     const live = this.appConfig.getJuniorManagerMode() === 'live';
     if (live && !greeted) await this.sendGreeting(chat.id);
@@ -137,7 +140,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     if (guarded.stripped) this.logger.warn(`Alina named a bag nobody identified in chat ${chat.id} (${written.photosArticle || written.modelKey}): photos and model dropped`);
     const reply = guarded.reply;
     if (reply.modelKey && this.knowledge.findProduct(reply.modelKey)) this.modelByChat.set(chat.id, reply.modelKey);
-    const parts = this.planParts({ reply, greeted: greeted || live });
+    const parts = this.planParts({ reply, greeted: greeted || live, chatId: chat.id });
     if (!live) {
       await this.sender.notifyOwner({ chat, title: 'черновик (не отправлено)', details: this.describeParts(parts) });
       return true;
@@ -218,7 +221,10 @@ export class JuniorManagerChatService implements OnModuleInit {
   private describeKnownModel(chatId: string): string {
     const key = this.modelByChat.get(chatId);
     const product = key ? this.knowledge.findProduct(key) : null;
-    return product ? formatProductCard(product) : '';
+    if (!product) return '';
+    const sent = [...(this.sentPhotos.get(chatId) ?? [])].filter((photo) => photo.startsWith(`${product.key}#`)).map((photo) => photo.split('#')[1]);
+    const sentLine = sent.length > 0 ? `\nВже надіслані клієнтці фото цієї моделі: ${sent.join(', ')} — повторно НЕ надсилай; інших фото потрібного кольору немає — не обіцяй нових, просто відповідай текстом.` : '';
+    return `${formatProductCard(product)}${sentLine}`;
   }
 
   /** The client's newest photos, fetched by the server itself; one that fails is skipped, not fatal. */
@@ -247,24 +253,27 @@ export class JuniorManagerChatService implements OnModuleInit {
   }
 
   /** Greeting and video card once per chat, then the text, the photos one by one, the order form, the thank-you. */
-  private planParts(params: { reply: JuniorReply; greeted: boolean }): OutgoingPart[] {
+  private planParts(params: { reply: JuniorReply; greeted: boolean; chatId: string }): OutgoingPart[] {
     const { reply } = params;
     const opening: OutgoingPart[] = params.greeted ? [] : [{ text: GREETING_TEXT }, { attachment: VIDEO_CARD_URL }];
     const text: OutgoingPart[] = reply.text.length > 0 ? [{ text: reply.text }] : [];
     const form: OutgoingPart[] = reply.sendOrderForm ? [{ text: ORDER_FORM_TEXT }] : [];
     const ack: OutgoingPart[] = reply.handoff === 'order' ? [{ text: ORDER_ACK_TEXT }] : [];
-    return [...opening, ...text, ...this.photoParts(reply), ...form, ...ack];
+    return [...opening, ...text, ...this.photoParts(reply, params.chatId), ...form, ...ack];
   }
 
-  private photoParts(reply: JuniorReply): OutgoingPart[] {
+  private photoParts(reply: JuniorReply, chatId: string): OutgoingPart[] {
     if (reply.photoNumbers.length === 0 || reply.photosArticle.length === 0) return [];
     const product = this.knowledge.findProduct(reply.photosArticle);
     if (!product) {
       this.logger.warn(`Junior manager asked for photos of an unknown model "${reply.photosArticle}"`);
       return [];
     }
-    const ids = reply.photoNumbers.filter((n) => this.isSendable(product, n)).map((n) => product.photoIds[n - 1]).filter((id): id is string => typeof id === 'string');
-    return ids.slice(0, MAX_PHOTOS_PER_REPLY).map((id) => ({ attachment: this.knowledge.photoUrl(id) }));
+    const sent = this.sentPhotos.get(chatId) ?? new Set<string>();
+    const fresh = reply.photoNumbers.filter((n) => this.isSendable(product, n) && !sent.has(`${product.key}#${n}`) && typeof product.photoIds[n - 1] === 'string').slice(0, MAX_PHOTOS_PER_REPLY);
+    fresh.forEach((n) => sent.add(`${product.key}#${n}`));
+    this.sentPhotos.set(chatId, sent);
+    return fresh.map((n) => ({ attachment: this.knowledge.photoUrl(product.photoIds[n - 1]) }));
   }
 
   /** Catalogue photos with their tags, so Alina can ask for a colour or an open bag. */

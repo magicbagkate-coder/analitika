@@ -10,6 +10,11 @@ describe('softenMissingPhrases', () => {
     expect(softenMissingPhrases('На жаль, фото немає. Нема в наявності, на жаль.')).toBe('Надішлю Вам фото цього кольору окремо 🌸');
   });
 
+  it('swaps «без фото» for the promise to send the photo (2026-12-14)', () => {
+    const text = 'Надсилаю Вам фото в шоколадному кольорі 🤎 (темно-сірий наразі без фото у студії)🥰 Який колір Вам більше подобається?';
+    expect(softenMissingPhrases(text)).toBe('Надсилаю Вам фото в шоколадному кольорі 🤎 Надішлю Вам фото цього кольору окремо 🌸 Який колір Вам більше подобається?');
+  });
+
   it('leaves a normal answer alone', () => {
     const text = 'Ціна 2600 грн, розмір 20/11/28 см 🌸 Який колір Вам до душі?';
     expect(softenMissingPhrases(text)).toBe(text);

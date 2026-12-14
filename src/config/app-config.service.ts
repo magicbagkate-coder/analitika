@@ -127,8 +127,18 @@ export class AppConfigService {
   }
 
   /** Who writes Alina's replies: "gemini" (owner, 2026-12-14, after the blind test) or Claude, the default and the fallback. */
-  getJuniorReplyProvider(): 'gemini' | 'claude' {
-    return this.configService.get<string>('JUNIOR_REPLY_PROVIDER') === 'gemini' ? 'gemini' : 'claude';
+  getJuniorReplyProvider(): 'gemini' | 'mistral' | 'claude' {
+    const provider = this.configService.get<string>('JUNIOR_REPLY_PROVIDER');
+    return provider === 'gemini' || provider === 'mistral' ? provider : 'claude';
+  }
+
+  getMistralApiKey(): string | null {
+    return this.configService.get<string>('MISTRAL_API_KEY') || null;
+  }
+
+  /** DeepSeek V4.1 Flash on Mistral's EU servers: first place in the owner's blind test (2026-12-14). */
+  getMistralReplyModel(): string {
+    return this.configService.get<string>('MISTRAL_REPLY_MODEL') || 'deepseek-v4-1-flash-1017';
   }
 
   /** Gemini Flash-Lite ranked above Claude in the owner's blind test of 23 real situations (2026-12-14). */

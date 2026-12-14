@@ -105,7 +105,7 @@ export function buildProducts(params: BuildProductsParams): Product[] {
     const available = item.available - (reserved.get(compact(item.variant)) ?? 0);
     if (available <= 0) continue;
     const product = ensure(findProductKey({ label: item.variant, model: item.model, keys: photoKeys }) ?? item.model);
-    const colour: ProductColour = { variant: item.variant, available, salePrice: salePrices.get(compact(item.variant)), price: params.onecPrices?.[item.variant] };
+    const colour: ProductColour = { variant: item.variant, available, salePrice: salePrices.get(compact(item.variant)), price: params.onecPrices?.[item.variant], name: item.name };
     product.colours.push(colour);
     product.price ??= colour.price ?? null;
     if (!product.names.includes(item.name)) product.names.push(item.name);

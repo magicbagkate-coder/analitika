@@ -39,14 +39,14 @@ describe('buildProducts', () => {
     const bag = products.find((product) => product.key === 'M1103');
 
     expect(bag).toMatchObject({ price: 3600, size: '33/17/14 см, ручка 62 см', photoIds: ['a', 'b'] });
-    expect(bag?.colours).toEqual([{ variant: 'M1103 BLACK', available: 1, salePrice: 1800 }]);
+    expect(bag?.colours).toEqual([{ variant: 'M1103 BLACK', available: 1, salePrice: 1800, name: 'BALINA сумка чорний шкіра M1103 BLACK' }]);
   });
 
   it('takes open orders off the stock: a colour fully reserved is not offered', () => {
     const products = buildProducts({ stock, reserved: [{ variant: 'M1103 BLACK', quantity: 1 }, { variant: 'AKA 428 BROWN', quantity: 1 }], photos, sizes: [], sale: [], catalogPrices: {}, invoicePrices: {} });
 
     expect(products.find((product) => product.key === 'M1103')?.colours).toEqual([]);
-    expect(products.find((product) => product.key === 'AKA428')?.colours).toEqual([{ variant: 'AKA 428 BROWN', available: 1, salePrice: undefined }]);
+    expect(products.find((product) => product.key === 'AKA428')?.colours).toEqual([{ variant: 'AKA 428 BROWN', available: 1, salePrice: undefined, name: 'AKA пояс' }]);
   });
 
   it('takes an order without the 1С suffix off the suffixed variant ("9001-01 BLACK" → "9001-01 BLACK АКЦІЯ")', () => {

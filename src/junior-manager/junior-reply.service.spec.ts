@@ -4,7 +4,7 @@ const REPLY = { text: 'Є 🌸', modelKey: '', photosArticle: '', photoNumbers: 
 
 function build(provider: 'gemini' | 'claude', gemini: jest.Mock) {
   const claude = { replyToClient: jest.fn().mockResolvedValue({ ...REPLY, text: 'від Claude' }) };
-  const service = new JuniorReplyService({ getJuniorReplyProvider: () => provider } as never, claude as never, { replyToClient: gemini } as never);
+  const service = new JuniorReplyService({ getJuniorReplyProvider: () => provider } as never, claude as never, { replyToClient: gemini } as never, { replyToClient: jest.fn().mockResolvedValue({ ...REPLY, text: 'від DeepSeek' }) } as never);
   return { service, claude };
 }
 
@@ -28,5 +28,15 @@ describe('JuniorReplyService', () => {
 
     expect((await service.replyToClient({} as never)).text).toBe('від Claude');
     expect(gemini).not.toHaveBeenCalled();
+  });
+});
+
+describe('JuniorReplyService with DeepSeek on Mistral', () => {
+  it('lets the Mistral-hosted model write the reply when it is the chosen provider', async () => {
+    const claude = { replyToClient: jest.fn() };
+    const service = new JuniorReplyService({ getJuniorReplyProvider: () => 'mistral' } as never, claude as never, { replyToClient: jest.fn() } as never, { replyToClient: jest.fn().mockResolvedValue({ ...REPLY, text: 'від DeepSeek' }) } as never);
+
+    expect((await service.replyToClient({} as never)).text).toBe('від DeepSeek');
+    expect(claude.replyToClient).not.toHaveBeenCalled();
   });
 });

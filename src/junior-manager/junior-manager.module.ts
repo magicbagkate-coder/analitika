@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { ClaudeModule } from '../claude/claude.module';
 import { GeminiModule } from '../gemini/gemini.module';
+import { MistralModule } from '../mistral/mistral.module';
 import { ReportRunStatusModule } from '../report-run-status/report-run-status.module';
 import { SitniksChatListModule } from '../sitniks-chat-list/sitniks-chat-list.module';
 import { SitniksChatMessagesModule } from '../sitniks-chat-messages/sitniks-chat-messages.module';
@@ -23,7 +24,7 @@ import { StockUploadService } from './stock-upload.service';
 
 /** The junior-manager agent «Аліна» (owner, 2026-12-10): answers clients up to the order form, see JuniorManagerSchedulerService. */
 @Module({
-  imports: [ClaudeModule, GeminiModule, ReportRunStatusModule, SitniksChatListModule, SitniksChatMessagesModule, SitniksChatSendModule, SitniksChatUpdateModule, SitniksOrdersModule, TelegramModule, TouchVideoLibraryModule],
+  imports: [ClaudeModule, GeminiModule, MistralModule, ReportRunStatusModule, SitniksChatListModule, SitniksChatMessagesModule, SitniksChatSendModule, SitniksChatUpdateModule, SitniksOrdersModule, TelegramModule, TouchVideoLibraryModule],
   providers: [DiscountSheetService, JuniorReplyService, ModelRecognitionService, OneCStockService, ReservedStockService, ShopKnowledgeService, JuniorManagerSenderService, JuniorManagerChatService, JuniorManagerSchedulerService, StockUploadService],
 })
 export class JuniorManagerModule {}
