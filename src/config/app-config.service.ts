@@ -112,6 +112,30 @@ export class AppConfigService {
     return this.configService.get<string>('ANTHROPIC_EXPERT_MODEL') || 'claude-opus-5-5';
   }
 
+  /** Who recognises the bag on a client's screenshot: "gemini" (owner, 2026-12-14) or Claude, the default and the fallback. */
+  getRecognitionProvider(): 'gemini' | 'claude' {
+    return this.configService.get<string>('RECOGNITION_PROVIDER') === 'gemini' ? 'gemini' : 'claude';
+  }
+
+  getGeminiApiKey(): string | null {
+    return this.configService.get<string>('GEMINI_API_KEY') || null;
+  }
+
+  /** Gemini 4 Hydrogen won the 2026-12-14 screenshot test (40 of 43, no wrong sure answer, half Opus's price). */
+  getGeminiRecognitionModel(): string {
+    return this.configService.get<string>('GEMINI_RECOGNITION_MODEL') || 'gemini-4-hydrogen';
+  }
+
+  /** Who writes Alina's replies: "gemini" (owner, 2026-12-14, after the blind test) or Claude, the default and the fallback. */
+  getJuniorReplyProvider(): 'gemini' | 'claude' {
+    return this.configService.get<string>('JUNIOR_REPLY_PROVIDER') === 'gemini' ? 'gemini' : 'claude';
+  }
+
+  /** Gemini Flash-Lite ranked above Claude in the owner's blind test of 23 real situations (2026-12-14). */
+  getGeminiReplyModel(): string {
+    return this.configService.get<string>('GEMINI_REPLY_MODEL') || 'gemini-3.5-flash-lite';
+  }
+
   /** The junior-manager agent (owner, 2026-12-10): "off" unless JUNIOR_MANAGER_MODE is "dry-run" (owner sees drafts) or "live". */
   getJuniorManagerMode(): 'off' | 'dry-run' | 'live' {
     const mode = this.configService.get<string>('JUNIOR_MANAGER_MODE');

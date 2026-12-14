@@ -8,7 +8,9 @@ export type PhotoPreview = { source: PhotoSource; colour?: string; view?: string
 /** Previews of a model's photos, in photo-base order (number = index + 1); empty if the model is unknown. */
 export type PhotoPreviews = (article: string) => PhotoPreview[];
 export type GoodsAccess = { lookup: ProductLookup; previews: PhotoPreviews };
-type ResultContent = string | Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam>;
+export type ResultContent = string | Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam>;
+/** Only the name and the input are read: a Gemini function call fits as well as a Claude tool_use block (2026-12-14). */
+export type GoodsToolCall = Pick<Anthropic.ToolUseBlock, 'name' | 'input'>;
 
 export const SEARCH_TOOL = 'search_products';
 export const PHOTOS_TOOL = 'view_photos';
@@ -46,7 +48,7 @@ export const GOODS_TOOLS: Anthropic.Tool[] = [
 ];
 
 /** The result of a goods tool call, or null when the call is for another tool. */
-export function runGoodsTool(call: Anthropic.ToolUseBlock, access: GoodsAccess): ResultContent | null {
+export function runGoodsTool(call: GoodsToolCall, access: GoodsAccess): ResultContent | null {
   const input = call.input as { query?: unknown; maxPrice?: unknown; article?: unknown; fromNumber?: unknown; colour?: unknown; view?: unknown };
   if (call.name === SEARCH_TOOL) {
     const query = typeof input.query === 'string' ? input.query : '';

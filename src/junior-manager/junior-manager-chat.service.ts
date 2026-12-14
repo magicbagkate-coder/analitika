@@ -7,9 +7,10 @@ import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types'
 import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages.types';
 import type { OutgoingPart } from './junior-manager-sender.service';
 
-import { ClaudeJuniorManagerService } from '../claude/claude-junior-manager.service';
-import { ClaudeModelIdentifierService } from '../claude/claude-model-identifier.service';
-import type { Identification } from '../claude/claude-model-identifier.service';
+import type { Identification } from '../claude/identify-task';
+import { guardUnknownModel } from './guard-unknown-model';
+import { JuniorReplyService } from './junior-reply.service';
+import { ModelRecognitionService } from './model-recognition.service';
 import { AppConfigService } from '../config/app-config.service';
 import { TouchVideoCompressorService } from '../touch-video-library/touch-video-compressor.service';
 import { TouchVideoStoreService } from '../touch-video-library/touch-video-store.service';
@@ -45,8 +46,8 @@ export class JuniorManagerChatService implements OnModuleInit {
     private readonly appConfig: AppConfigService,
     private readonly messagesService: SitniksChatMessagesService,
     private readonly knowledge: ShopKnowledgeService,
-    private readonly claude: ClaudeJuniorManagerService,
-    private readonly identifier: ClaudeModelIdentifierService,
+    private readonly replies: JuniorReplyService,
+    private readonly identifier: ModelRecognitionService,
     private readonly sender: JuniorManagerSenderService,
     private readonly videoStore: TouchVideoStoreService,
     private readonly videoCompressor: TouchVideoCompressorService,
@@ -111,7 +112,9 @@ export class JuniorManagerChatService implements OnModuleInit {
     const candidate = recognition && !recognition.sure && recognition.modelKey ? this.knowledge.findProduct(recognition.modelKey) : null;
     const identification = recognition ? `${recognition.text}${candidate ? `\nКАРТКА КАНДИДАТА (не підтверджено, лише щоб показати 1 фото і спитати "Ця модель?"):\n${formatProductCard(candidate)}` : ''}` : '';
     const similar = this.findSimilar(turn.clientMessages);
-    const reply = await this.claude.replyToClient({
+    // Known before she writes: a model from earlier in the chat, or one the recognition found or offers as a candidate.
+    const modelKnown = this.modelByChat.has(chat.id) || Boolean(recognition?.modelKey);
+    const written = await this.replies.replyToClient({
       identification,
       similarReplies: this.describeSimilarReplies(similar),
       transcript,
@@ -130,6 +133,9 @@ export class JuniorManagerChatService implements OnModuleInit {
     if (this.newestClientMessageId(await this.readMessages(chat.id), String(chat.userId)) !== newestClientId) return false;
 
     this.answeredAt.set(chat.id, messages[0].id);
+    const guarded = guardUnknownModel({ reply: written, modelKnown, clientText: turn.clientMessages.map((message) => message.text ?? '').join(' ') });
+    if (guarded.stripped) this.logger.warn(`Alina named a bag nobody identified in chat ${chat.id} (${written.photosArticle || written.modelKey}): photos and model dropped`);
+    const reply = guarded.reply;
     if (reply.modelKey && this.knowledge.findProduct(reply.modelKey)) this.modelByChat.set(chat.id, reply.modelKey);
     const parts = this.planParts({ reply, greeted: greeted || live });
     if (!live) {
