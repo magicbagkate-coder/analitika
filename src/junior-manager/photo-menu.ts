@@ -36,7 +36,7 @@ export function formatPhotoMenu(product: Product): string {
     const numbers = photosOfColour(photos, word);
     return `${word} — ${numbers.length > 0 ? numbers.join(', ') : 'без фото (опиши словами; фото надішле менеджер)'}`;
   });
-  const inside = photos.filter((photo) => photo.tag.view === 'open' && photo.tag.sameModel === 'yes').slice(0, INSIDE).map((photo) => `${photo.number} (${photo.tag.colour})`);
+  const inside = photos.filter((photo) => photo.tag.view === 'open' && photo.tag.sameModel === 'yes').slice(0, INSIDE).map((photo) => `${photo.number} (${photo.tag.colour === 'OTHER' ? 'на фото ІНШИЙ колір, не з наявності: кажи «всередині вона така сама, на фото інший колір»' : photo.tag.colour})`);
   const insideLine = inside.length > 0 ? `; всередині (однакова в усіх кольорах) — ${inside.join(', ')}` : '';
   return `Фото для клієнтки (номери для photoNumbers, view_photos не потрібен): ${byColour.join('; ')}${insideLine}.`;
 }

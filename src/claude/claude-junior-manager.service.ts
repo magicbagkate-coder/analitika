@@ -39,6 +39,8 @@ export type ReplyToClientParams = {
   lookup: ProductLookup;
   previews: PhotoPreviews;
   escalations: Escalations;
+  /** Her messages of this turn, shown apart so the reply answers them (2026-12-14). */
+  lastClientText?: string;
 };
 
 type EscalationInput = { question?: unknown };

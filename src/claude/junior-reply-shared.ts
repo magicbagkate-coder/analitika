@@ -12,7 +12,7 @@ export type JuniorReply = { text: string; modelKey: string; photosArticle: strin
 export type ReplyInput = { text?: unknown; modelKey?: unknown; photosArticle?: unknown; photoNumbers?: unknown; sendOrderForm?: unknown; handoff?: unknown; handoffReason?: unknown };
 
 /** What one turn tells the model about the conversation; the same words whichever model writes the reply (2026-12-14). */
-export type TurnTaskParams = { identification: string; knownModel: string; similarReplies: string; transcript: string; greetingSent: boolean };
+export type TurnTaskParams = { identification: string; knownModel: string; similarReplies: string; transcript: string; greetingSent: boolean; lastClientText?: string };
 
 export function buildTurnTask(params: TurnTaskParams): string {
   const known = params.knownModel ? `МОДЕЛЬ ЦІЄЇ РОЗМОВИ (визначена розпізнаванням або тобою раніше; ціна, кольори і номери фото — звідси):\n${params.knownModel}\n\n` : 'МОДЕЛЬ ЦІЄЇ РОЗМОВИ: ще не визначена. Питає про конкретну сумку з допису, відео чи попередньої переписки — модель НЕ вгадуй і фото НЕ надсилай (2026-12-14: бот назвав чужий рюкзак): спитай назву чи ціну з допису або попроси скрін. Підібрати варіанти з наявності за її побажаннями (тип, колір, бюджет) — можна.\n\n';
@@ -22,12 +22,16 @@ export function buildTurnTask(params: TurnTaskParams): string {
     : '';
   // Without this she wrote «Вітаю знову» right after the system's own greeting (2026-12-10).
   const greeting = params.greetingSent ? 'Привітання від Аліни і відеовізитку система надішле ПЕРЕД твоїм текстом — сама не вітайся.' : 'Ти вже віталась у цій розмові — не вітайся знову.';
-  return `${identified}${known}${params.similarReplies}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${greeting}\nНапиши наступну відповідь клієнтці.`;
+  // A new screenshot once made the reply describe the bag and skip her question «яка вона в середині?» (2026-12-14).
+  const question = params.lastClientText?.trim() ? `ОСТАННЄ ПОВІДОМЛЕННЯ КЛІЄНТКИ — відповідай САМЕ на нього, на кожне її питання, і лише потім пропонуй далі: «${params.lastClientText.trim()}»\n` : '';
+  return `${identified}${known}${params.similarReplies}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${question}${greeting}\nНапиши наступну відповідь клієнтці.`;
 }
 
 /** A tool call is not a type guarantee (2026-09-15 incident): every field is checked before anything is sent. */
 export function parseJuniorReply(input: ReplyInput): JuniorReply {
-  const text = typeof input.text === 'string' ? softenMissingPhrases(input.text.trim()) : '';
+  // Warehouse words from 1С are not for clients: «поцілуйчик» is a «фермуар» (owner, 2026-12-14).
+  const raw = typeof input.text === 'string' ? input.text.trim().replace(/«?поцілуйчик[а-яіїєґ]*»?/gi, 'фермуар') : '';
+  const text = softenMissingPhrases(raw);
   const handoff = HANDOFFS.find((value) => value === input.handoff) ?? 'none';
   if (text.length > MAX_TEXT_LENGTH) throw new Error('Junior manager reply is too long');
   if (text.length === 0 && handoff !== 'order') throw new Error('Junior manager reply is empty');

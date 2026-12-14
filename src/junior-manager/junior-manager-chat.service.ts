@@ -120,6 +120,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     const written = await this.replies.replyToClient({
       identification,
       similarReplies: this.describeSimilarReplies(similar),
+      lastClientText: turn.clientMessages.map((message) => (message.text ?? '').trim()).filter((text) => text.length > 0).join(' / '),
       transcript,
       greetingSent: !greeted,
       knownModel: this.describeKnownModel(chat.id),
