@@ -26,12 +26,19 @@ export const MARKETING_RENDERERS = String.raw`
     table(card('Направления — эта неделя'), ['Направление', 'Реклама', 'Продажи', 'Цена продажи'], directions.map(function (d) { return [d[0], money(d[1].spend), fmt(d[1].sales), d[1].sales > 0 ? money(Math.round(d[1].spend / d[1].sales * 100) / 100) : '—']; }));
   }
   function renderSmm(s) {
-    var box = card('СММ — последние 7 дней', true, s && s.window ? 'с ' + day(s.window[0]) + ' по ' + day(s.window[1]) + '; заказы — таблица «Заказы СММ», рилсы — даты выложенного контента в «анализ по товару»' : '');
+    var box = card('СММ — заказы за последние 7 дней', true, s && s.window ? 'с ' + day(s.window[0]) + ' по ' + day(s.window[1]) + '; заказы — таблица «Заказы СММ», рилсы — даты выложенного контента в «анализ по товару»' + (s.compare_from ? '; сравнение с прошлой неделей появится с ' + day(s.compare_from) : '') : '');
     if (failed(box, s)) return;
+    var total = function (key) { return s.rows.reduce(function (t, r) { return t + (r[key] || 0); }, 0); };
     var tiles = el('div', { class: 'tiles' });
+    tile(tiles, 'Заказов от СММ', fmt(total('this_week')), s.compare_from ? el('div', { class: 'd muted' }, 'первая полная неделя') : delta(total('this_week'), total('last_week'), false));
     tile(tiles, 'Рилсов вышло', fmt(s.reels_this_week), delta(s.reels_this_week, s.reels_last_week, false));
-    tile(tiles, 'Заказов от СММ', fmt(s.rows.reduce(function (t, r) { return t + r.this_week; }, 0)), delta(s.rows.reduce(function (t, r) { return t + r.this_week; }, 0), s.rows.reduce(function (t, r) { return t + r.last_week; }, 0), false));
     box.appendChild(tiles);
-    table(box, ['СММ', 'Заказов', 'Со ссылкой на рилс', 'Прошлая неделя'], s.rows.map(function (r) { return [r.smm, fmt(r.this_week), fmt(r.with_reels), fmt(r.last_week)]; }));
+    var change = function (r) { if (r.last_week === null) return '—'; var d = r.this_week - r.last_week; return d === 0 ? '0' : (d > 0 ? '▲ +' : '▼ ') + d; };
+    table(box, ['СММ', 'Заказов', 'Прошлая неделя', 'Изменение'], s.rows.map(function (r) { return [r.smm, fmt(r.this_week), r.last_week === null ? '—' : fmt(r.last_week), change(r)]; }));
+    if (!s.weeks.length) return;
+    var labels = s.weeks.map(function (w) { return day(w.from) + '–' + day(w.to); });
+    chart(card('Заказы по СММ по неделям', true, 'у каждого рилсмейкера своя линия'), 'line', labels, s.rows.slice(0, 8).map(function (r, index) {
+      return { label: r.smm, color: SERIES[index], data: s.weeks.map(function (w) { var hit = w.orders.filter(function (o) { return o.smm === r.smm; })[0]; return hit ? hit.count : 0; }) };
+    }));
   }
 `;

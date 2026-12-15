@@ -5,7 +5,8 @@ import { ManagerMetricsService } from '../mcp/manager-metrics.service';
 import { SheetReaderService } from '../mcp/sheets/sheet-reader.service';
 import { DYNAMICS_TAB } from '../manager-dynamics/dynamics-sheet.writer';
 import { DashboardPanelsService } from './dashboard-panels.service';
-import { summarizeAds, summarizeSmm } from './marketing-summary';
+import { summarizeAds } from './marketing-summary';
+import { summarizeSmmWeeks } from './smm-summary';
 import { parseAds, parseSmmOrders, reelDates } from './parse-marketing';
 import { parseProducts } from './parse-products';
 import { parseStatistics, type StatisticsDay } from './parse-statistics';
@@ -103,7 +104,7 @@ export class DashboardDataService {
   private async smm(now: Date): Promise<object> {
     const orders = parseSmmOrders((await this.sheets.readTab({ key: 'smm_orders', tab: 'заказы' })).values);
     const reels = reelDates({ rows: (await this.sheets.readTab({ key: 'products', tab: 'отчет' })).values, today: now });
-    return summarizeSmm({ orders, reels, now });
+    return summarizeSmmWeeks({ orders, reels, now });
   }
 
   private async safe(block: string, read: () => Promise<object>): Promise<object> {

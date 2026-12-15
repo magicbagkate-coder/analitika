@@ -1,4 +1,5 @@
-import { summarizeAds, summarizeSmm } from './marketing-summary';
+import { summarizeAds } from './marketing-summary';
+import { summarizeSmmWeeks } from './smm-summary';
 import { parseAds, parseSmmOrders, reelDates } from './parse-marketing';
 
 const NOW = new Date('2026-12-15T10:00:00Z');
@@ -21,14 +22,26 @@ describe('ads', () => {
 });
 
 describe('smm', () => {
-  it('counts orders per SMM for this and last week and the published Reels', () => {
-    const orders = parseSmmOrders([['Дата', 'Номер', 'Источник', 'СММ', 'Reels'], ['14.12.2026', '1', 'Инста 1', 'Катя ', 'https://x'], ['13.12.2026', '2', 'Инста 1', 'Катя'], ['12.12.2026', '3', 'Инста 1', ''], ['05.12.2026', '4', 'ФБ 1', 'Саша']]);
-    const reels = reelDates({ rows: [['фото', 'ДАТА ВЫЛОЖЕННОГО КОНТЕНТА ', '', 'ДАТА выложеных постов'], ['', '11.12', '14,12', '13.12'], ['', '02.12']], today: NOW });
-    const summary = summarizeSmm({ orders, reels, now: NOW }) as { rows: Array<{ smm: string; this_week: number; with_reels: number; last_week: number }>; reels_this_week: number; reels_last_week: number };
+  const header = ['Дата', 'Номер', 'Источник', 'СММ', 'Reels'];
+  const reels = reelDates({ rows: [['фото', 'ДАТА ВЫЛОЖЕННОГО КОНТЕНТА ', '', 'ДАТА выложеных постов'], ['', '11.12', '14,12', '13.12'], ['', '02.12']], today: NOW });
+  type Summary = { rows: Array<{ smm: string; this_week: number; last_week: number | null }>; compare_from: string | null; weeks: Array<{ from: string; orders: Array<{ smm: string; count: number }> }>; reels_this_week: number; reels_last_week: number };
 
-    expect(summary.rows[0]).toEqual({ smm: 'Катя', this_week: 2, with_reels: 1, last_week: 0 });
-    expect(summary.rows.find((row) => row.smm === 'Саша')).toMatchObject({ this_week: 0, last_week: 1 });
-    expect(summary.rows.find((row) => row.smm === 'СММ не отмечена')?.this_week).toBe(1);
+  it('counts only SMMs, and holds back the comparison while the sheet does not cover last week', () => {
+    const orders = parseSmmOrders([header, ['07.12.2026', '0', 'Инста 1', 'Саша'], ['14.12.2026', '1', 'Инста 1', 'Катя ', 'https://x'], ['13.12.2026', '2', 'Инста 1', 'Катя'], ['12.12.2026', '3', 'Инста 1', '']]);
+    const summary = summarizeSmmWeeks({ orders, reels, now: NOW }) as Summary;
+
+    expect(summary.rows).toEqual([{ smm: 'Катя', this_week: 2, last_week: null }]);
+    expect(summary.compare_from).toBe('2026-12-21');
+    expect(summary.weeks.map((week) => week.from)).toEqual(['2026-12-08']);
     expect([summary.reels_this_week, summary.reels_last_week]).toEqual([2, 1]);
+  });
+
+  it('compares with last week and charts every covered week once the sheet is old enough', () => {
+    const orders = parseSmmOrders([header, ['30.11.2026', '0', 'Инста 1', 'Лєра'], ['05.12.2026', '1', 'ФБ 1', 'Саша'], ['14.12.2026', '2', 'Инста 1', 'Саша'], ['13.12.2026', '3', 'Инста 1', 'Саша']]);
+    const summary = summarizeSmmWeeks({ orders, reels, now: NOW }) as Summary;
+
+    expect(summary.compare_from).toBeNull();
+    expect(summary.rows.find((row) => row.smm === 'Саша')).toEqual({ smm: 'Саша', this_week: 2, last_week: 1 });
+    expect(summary.weeks.map((week) => week.from)).toEqual(['2026-12-01', '2026-12-08']);
   });
 });

@@ -1,4 +1,4 @@
-import type { AdDay, SmmOrder } from './parse-marketing';
+import type { AdDay } from './parse-marketing';
 
 const DAY_MS = 86_400_000;
 const kyivDate = (date: Date): string => date.toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
@@ -35,11 +35,3 @@ export function summarizeAds(params: { days: AdDay[]; now: Date }): object {
   };
 }
 
-/** Orders brought by each SMM (and live streams) this week and the week before, and published Reels per week. */
-export function summarizeSmm(params: { orders: SmmOrder[]; reels: string[]; now: Date }): object {
-  const { current, previous } = weekWindows(params.now);
-  const names = [...new Set(params.orders.filter((order) => inside(order.date, current) || inside(order.date, previous)).map((order) => order.smm))];
-  const count = (smm: string, window: [string, string], reelsOnly = false): number => params.orders.filter((order) => order.smm === smm && inside(order.date, window) && (!reelsOnly || order.hasReels)).length;
-  const rows = names.map((smm) => ({ smm, this_week: count(smm, current), with_reels: count(smm, current, true), last_week: count(smm, previous) })).sort((a, b) => b.this_week - a.this_week);
-  return { window: current, rows, reels_this_week: params.reels.filter((date) => inside(date, current)).length, reels_last_week: params.reels.filter((date) => inside(date, previous)).length };
-}
