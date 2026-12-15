@@ -5,6 +5,8 @@ import { ManagerMetricsService } from '../mcp/manager-metrics.service';
 import { SheetReaderService } from '../mcp/sheets/sheet-reader.service';
 import { DYNAMICS_TAB } from '../manager-dynamics/dynamics-sheet.writer';
 import { DashboardPanelsService } from './dashboard-panels.service';
+import { summarizeAds, summarizeSmm } from './marketing-summary';
+import { parseAds, parseSmmOrders, reelDates } from './parse-marketing';
 import { parseProducts } from './parse-products';
 import { parseStatistics, type StatisticsDay } from './parse-statistics';
 
@@ -39,7 +41,8 @@ export class DashboardDataService {
       this.safe('managers', () => this.managerTable(now)),
       this.safe('dynamics', () => this.dynamics()),
     ]);
-    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics, panels: this.panels.list() };
+    const [ads, smm] = await Promise.all([this.safe('ads', () => this.ads(now)), this.safe('smm', () => this.smm(now))]);
+    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics, ads, smm, panels: this.panels.list() };
   }
 
   private async sales(now: Date): Promise<object> {
@@ -91,6 +94,16 @@ export class DashboardDataService {
     const latest = rows[rows.length - 1]?.[7];
     const picked = rows.filter((row) => row[7] === latest);
     return { period: picked[0]?.[1] ?? null, received: picked[0]?.[0] ?? null, rows: picked.map((row) => ({ manager: row[3], metric: row[4], value: row[5] })) };
+  }
+
+  private async ads(now: Date): Promise<object> {
+    return summarizeAds({ days: parseAds((await this.sheets.readTab({ key: 'products', tab: 'Реклама' })).values), now });
+  }
+
+  private async smm(now: Date): Promise<object> {
+    const orders = parseSmmOrders((await this.sheets.readTab({ key: 'smm_orders', tab: 'заказы' })).values);
+    const reels = reelDates({ rows: (await this.sheets.readTab({ key: 'products', tab: 'отчет' })).values, today: now });
+    return summarizeSmm({ orders, reels, now });
   }
 
   private async safe(block: string, read: () => Promise<object>): Promise<object> {

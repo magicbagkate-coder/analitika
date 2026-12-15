@@ -1,3 +1,5 @@
+import { MARKETING_RENDERERS } from './dashboard-script-marketing';
+
 /** The page's browser code, served as /dashboard/app.js (no inline script: the CSP allows only our own files). */
 export const DASHBOARD_SCRIPT = String.raw`
 (function () {
@@ -62,13 +64,15 @@ export const DASHBOARD_SCRIPT = String.raw`
       }
     }));
   }
-  function delta(now, before, isPct) {
+  // invert: for costs a rise is bad news, so it is painted red.
+  function delta(now, before, isPct, invert) {
     if (now === null || before === null || before === undefined || before === 0) return el('div', { class: 'd muted' }, 'нет сравнения');
     var diff = isPct ? Math.round((now - before) * 10) / 10 : Math.round(((now - before) / before) * 1000) / 10;
     var text = (diff >= 0 ? '▲ +' : '▼ ') + String(diff).replace('.', ',') + (isPct ? ' п.п.' : '%') + ' к предыдущим 7 дням';
-    return el('div', { class: 'd ' + (diff >= 0 ? 'up' : 'down') }, text);
+    return el('div', { class: 'd ' + ((diff >= 0) !== Boolean(invert) ? 'up' : 'down') }, text);
   }
 
+${MARKETING_RENDERERS}
   function renderSales(s) {
     var box = card('Лиды и продажи — последние 7 дней', true, s && s.week_from ? 'с ' + day(s.week_from) + ' по ' + day(s.week_to) + ', по таблице «Статистика»' : '');
     if (failed(box, s)) return;
@@ -157,6 +161,8 @@ export const DASHBOARD_SCRIPT = String.raw`
     renderTabs(panels);
     if (activeTab !== 'Главная') { panels.filter(function (panel) { return panel.tab === activeTab; }).forEach(renderPanel); return; }
     renderSales(data.sales);
+    renderAds(data.ads);
+    renderSmm(data.smm);
     renderDynamics(data.dynamics);
     renderManagers(data.managers);
     renderTouches(data.touches);
