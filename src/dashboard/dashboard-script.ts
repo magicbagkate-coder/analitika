@@ -1,3 +1,4 @@
+import { SHIFT_RENDERERS } from './dashboard-script-managers';
 import { MARKETING_RENDERERS } from './dashboard-script-marketing';
 
 /** The page's browser code, served as /dashboard/app.js (no inline script: the CSP allows only our own files). */
@@ -73,6 +74,7 @@ export const DASHBOARD_SCRIPT = String.raw`
   }
 
 ${MARKETING_RENDERERS}
+${SHIFT_RENDERERS}
   function renderSales(s) {
     var box = card('Лиды и продажи — последние 7 дней', true, s && s.week_from ? 'с ' + day(s.week_from) + ' по ' + day(s.week_to) + ', по таблице «Статистика»' : '');
     if (failed(box, s)) return;
@@ -96,7 +98,7 @@ ${MARKETING_RENDERERS}
       s.by_source.map(function (r) { return [r.source, fmt(r.leads), fmt(r.target), fmt(r.orders), pct(r.conversion)]; }));
   }
   function renderDynamics(d) {
-    var box = card('Деньги по менеджерам', true, d && d.period ? 'на ' + d.period + ' (скрин от ' + d.received + ')' : 'присылайте скрин боту @MagicBag_analis_bot');
+    var box = card('Деньги по менеджерам — месяц', true, d && d.period ? 'на ' + d.period + ' (скрин от ' + d.received + ')' : 'присылайте скрин боту @MagicBag_analis_bot');
     if (failed(box, d)) return;
     var managers = [];
     var values = {};
@@ -163,7 +165,9 @@ ${MARKETING_RENDERERS}
     renderSales(data.sales);
     renderAds(data.ads);
     renderSmm(data.smm);
-    renderDynamics(data.dynamics);
+    var screens = data.dynamics || {};
+    renderDynamics(screens.error ? screens : screens.money);
+    renderShifts(screens.error ? screens : screens.shifts || []);
     renderManagers(data.managers);
     renderTouches(data.touches);
     renderProducts(data.products);

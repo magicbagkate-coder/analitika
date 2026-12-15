@@ -35,7 +35,7 @@ export const MARKETING_RENDERERS = String.raw`
     box.appendChild(tiles);
     var change = function (r) { if (r.last_week === null) return '—'; var d = r.this_week - r.last_week; return d === 0 ? '0' : (d > 0 ? '▲ +' : '▼ ') + d; };
     table(box, ['СММ', 'Заказов', 'Прошлая неделя', 'Изменение'], s.rows.map(function (r) { return [r.smm, fmt(r.this_week), r.last_week === null ? '—' : fmt(r.last_week), change(r)]; }));
-    if (!s.weeks.length) return;
+    if (!s.weeks || !s.weeks.length) return;
     var labels = s.weeks.map(function (w) { return day(w.from) + '–' + day(w.to); });
     chart(card('Заказы по СММ по неделям', true, 'у каждого рилсмейкера своя линия'), 'line', labels, s.rows.slice(0, 8).map(function (r, index) {
       return { label: r.smm, color: SERIES[index], data: s.weeks.map(function (w) { var hit = w.orders.filter(function (o) { return o.smm === r.smm; })[0]; return hit ? hit.count : 0; }) };

@@ -5,6 +5,7 @@ import { ManagerMetricsService } from '../mcp/manager-metrics.service';
 import { SheetReaderService } from '../mcp/sheets/sheet-reader.service';
 import { DYNAMICS_TAB } from '../manager-dynamics/dynamics-sheet.writer';
 import { DashboardPanelsService } from './dashboard-panels.service';
+import { splitManagerScreens } from './manager-screens';
 import { summarizeAds } from './marketing-summary';
 import { summarizeSmmWeeks } from './smm-summary';
 import { parseAds, parseSmmOrders, reelDates } from './parse-marketing';
@@ -40,7 +41,7 @@ export class DashboardDataService {
       this.safe('products', () => this.products()),
       this.safe('touches', () => this.touches()),
       this.safe('managers', () => this.managerTable(now)),
-      this.safe('dynamics', () => this.dynamics()),
+      this.safe('dynamics', () => this.dynamics(now)),
     ]);
     const [ads, smm] = await Promise.all([this.safe('ads', () => this.ads(now)), this.safe('smm', () => this.smm(now))]);
     return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics, ads, smm, panels: this.panels.list() };
@@ -89,12 +90,10 @@ export class DashboardDataService {
     return { from, to, rows: await this.managers.summary({ from, to }) };
   }
 
-  /** The latest screenshot's figures, as the bot wrote them (long format: one row per manager and metric). */
-  private async dynamics(): Promise<object> {
+  /** Screenshots the owner sends the bot: the latest money table per manager, and the daily shift reports. */
+  private async dynamics(now: Date): Promise<object> {
     const rows = (await this.sheets.readTab({ key: 'touches', tab: DYNAMICS_TAB }).catch(() => ({ values: [] as string[][] }))).values.slice(1);
-    const latest = rows[rows.length - 1]?.[7];
-    const picked = rows.filter((row) => row[7] === latest);
-    return { period: picked[0]?.[1] ?? null, received: picked[0]?.[0] ?? null, rows: picked.map((row) => ({ manager: row[3], metric: row[4], value: row[5] })) };
+    return splitManagerScreens({ rows, today: now });
   }
 
   private async ads(now: Date): Promise<object> {
