@@ -44,3 +44,20 @@ describe('dashboard tools', () => {
     expect(await runDashboardTool({ name: 'find_price_stock', input: {}, data: data as never, panels })).toBeNull();
   });
 });
+
+describe('dashboard widget for ChatGPT', () => {
+  it('get_dashboard names the widget and returns the data as structuredContent', async () => {
+    const { DASHBOARD_TOOLS } = await import('./dashboard-tools');
+    const { WIDGET_URI, readWidget } = await import('./dashboard-widget');
+    const tool = DASHBOARD_TOOLS.find((item) => item.name === 'get_dashboard');
+    expect(tool?._meta).toMatchObject({ 'openai/outputTemplate': WIDGET_URI });
+
+    const result = await runDashboardTool({ name: 'get_dashboard', input: {}, data: { build: jest.fn().mockResolvedValue({ sales: { days: [] } }) } as never, panels: { list: () => [] } as never });
+    expect(result?.structuredContent).toMatchObject({ sales: { days: [] } });
+
+    const widget = readWidget() as { contents: Array<{ uri: string; mimeType: string; text: string }> };
+    expect(widget.contents[0]).toMatchObject({ uri: WIDGET_URI, mimeType: 'text/html+skybridge' });
+    expect(widget.contents[0].text).toContain('window.openai');
+    expect(widget.contents[0].text).not.toContain('src="/dashboard');
+  });
+});

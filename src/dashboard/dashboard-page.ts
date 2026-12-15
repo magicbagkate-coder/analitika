@@ -19,6 +19,13 @@ input{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);b
 const shell = (body: string, script = ''): string =>
   `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MagicBag — дашборд</title><style>${STYLE}</style></head><body>${body}${script}</body></html>`;
 
+/** The same page as one self-contained file for the ChatGPT widget: no requests, the data comes from the tool result. */
+export const widgetPage = (chartLibrary: string, script: string): string =>
+  shell(
+    '<header><h1>MagicBag — дашборд директора</h1><span class="muted" id="updated">Загружаю…</span><button id="refresh">Обновить</button></header><nav id="tabs"></nav><main id="main"></main>',
+    `<script>${chartLibrary.replace(/<\/script/gi, '<\\/script')}</script><script>${script}</script>`,
+  );
+
 export const loginPage = (failed: boolean): string =>
   shell(`<form method="post" action="/dashboard/login"><h1>MagicBag — дашборд</h1><input type="password" name="password" placeholder="Пароль" autocomplete="current-password" autofocus required>${failed ? '<div class="err">Неверный пароль</div>' : ''}<button type="submit">Войти</button></form>`);
 

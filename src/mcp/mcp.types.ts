@@ -28,4 +28,5 @@ export type RpcResponse = { jsonrpc: '2.0'; id: string | number | null; result?:
 
 export type ToolDefinition = { name: string; description: string; inputSchema: unknown; annotations?: unknown; _meta?: unknown };
 
-export type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError: boolean };
+/** structuredContent: the same data as an object, which a ChatGPT widget reads as window.openai.toolOutput. */
+export type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError: boolean; structuredContent?: unknown };

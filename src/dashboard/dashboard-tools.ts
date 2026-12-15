@@ -2,6 +2,7 @@ import type { ToolDefinition, ToolResult } from '../mcp/mcp.types';
 
 import { DashboardDataService } from './dashboard-data.service';
 import { checkPanel, checkRows, DashboardPanelsService, PANEL_LIMITS } from './dashboard-panels.service';
+import { WIDGET_TOOL_META } from './dashboard-widget';
 
 type ToolInput = { [key: string]: unknown };
 // The connector's one OAuth scope covers these too: they write only the dashboard's own panels, never 1С or the sheets.
@@ -14,10 +15,10 @@ const PAGE = 'https://trendmagic.duckdns.org/dashboard';
 export const DASHBOARD_TOOLS: ToolDefinition[] = [
   {
     name: 'get_dashboard',
-    description: `Everything the director's page ${PAGE} shows, as data: sales (last 7 days vs previous 7, 14 days by day, by source), money per manager (latest screenshot), manager speed and scores, bot touches by week, products (top, ending, lying) with live 1С stock, and every panel added with save_dashboard_panel. Draw it as the dashboard when asked. Takes up to ~20 s the first time.`,
+    description: `Everything the director's page ${PAGE} shows, as data: sales (last 7 days vs previous 7, 14 days by day, by source), money per manager (latest screenshot), manager speed and scores, bot touches by week, products (top, ending, lying) with live 1С stock, and every panel added with save_dashboard_panel. In ChatGPT the dashboard is shown to the user as a widget, so do not redraw it; answer questions about it. Takes up to ~20 s the first time.`,
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: READS,
-    _meta: AUTH,
+    _meta: { ...AUTH, ...WIDGET_TOOL_META },
   },
   {
     name: 'save_dashboard_panel',
@@ -61,7 +62,10 @@ const outcome = (saved: unknown): ToolResult => (typeof saved === 'string' ? asR
 /** Runs a dashboard tool, or returns null when the name is not one of them. */
 export async function runDashboardTool(params: { name: string; input: ToolInput; data: DashboardDataService; panels: DashboardPanelsService }): Promise<ToolResult | null> {
   const { name, input, panels } = params;
-  if (name === 'get_dashboard') return asResult({ page: PAGE, ...(await params.data.build()) });
+  if (name === 'get_dashboard') {
+    const dashboard = { page: PAGE, ...(await params.data.build()) };
+    return { ...asResult(dashboard), structuredContent: dashboard };
+  }
   if (name === 'save_dashboard_panel') {
     const panel = checkPanel(input);
     return outcome(typeof panel === 'string' ? panel : panels.save(panel));

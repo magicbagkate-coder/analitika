@@ -10,6 +10,7 @@ import { MCP_TOOLS, runTool } from './mcp-tools';
 import { DashboardDataService } from '../dashboard/dashboard-data.service';
 import { DashboardPanelsService } from '../dashboard/dashboard-panels.service';
 import { DASHBOARD_TOOLS, runDashboardTool } from '../dashboard/dashboard-tools';
+import { readWidget, WIDGET_RESOURCE, WIDGET_URI } from '../dashboard/dashboard-widget';
 
 const INVALID_REQUEST = -32600;
 const METHOD_NOT_FOUND = -32601;
@@ -48,6 +49,9 @@ export class McpService {
     if (method === 'ping') return reply(id, {});
     if (method === 'tools/list') return reply(id, { tools: [...MCP_TOOLS, ...DASHBOARD_TOOLS] });
     if (method === 'tools/call') return this.callTool(request);
+    if (method === 'resources/list') return reply(id, { resources: [WIDGET_RESOURCE] });
+    if (method === 'resources/templates/list') return reply(id, { resourceTemplates: [] });
+    if (method === 'resources/read') return (request.params as { uri?: unknown } | undefined)?.uri === WIDGET_URI ? reply(id, readWidget()) : fail(id, INVALID_PARAMS, 'unknown resource');
     return fail(id, METHOD_NOT_FOUND, `unknown method "${method}"`);
   }
 
@@ -56,7 +60,7 @@ export class McpService {
     const version = MCP_PROTOCOL_VERSIONS.find((supported) => supported === wanted) ?? MCP_PROTOCOL_VERSIONS[0];
     return {
       protocolVersion: version,
-      capabilities: { tools: { listChanged: false } },
+      capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
       serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
       instructions: 'MagicBag business data: live prices and stock from BAS (1С, read-only), the business Google Sheets (statistics, products, touches, SMM orders, shift schedule), manager quality (reply speed, dialog scores) and the director\'s dashboard (get_dashboard). The only writes are panels on that dashboard (save_dashboard_panel, add_dashboard_rows, delete_dashboard_panel), e.g. ad figures the director gives. No purchase prices, no customer personal data.',
     };

@@ -163,6 +163,21 @@ export const DASHBOARD_SCRIPT = String.raw`
     renderProducts(data.products);
     panels.filter(function (panel) { return panel.tab === 'Главная'; }).forEach(renderPanel);
   }
+  function show(data) {
+    lastData = data;
+    render();
+    document.getElementById('updated').textContent = 'Обновлено ' + new Date(data.updated_at).toLocaleString('ru-RU');
+  }
+  // Inside ChatGPT the data is the get_dashboard result; «Обновить» asks ChatGPT to call the tool again.
+  function loadInChatGpt() {
+    var output = window.openai.toolOutput;
+    if (output && output.sales) show(output);
+  }
+  function refreshInChatGpt() {
+    if (!window.openai.callTool) return;
+    document.getElementById('updated').textContent = 'Загружаю…';
+    window.openai.callTool('get_dashboard', {}).then(function (result) { if (result && result.structuredContent) show(result.structuredContent); });
+  }
   function load() {
     document.getElementById('updated').textContent = 'Загружаю…';
     fetch('/dashboard/data', { credentials: 'same-origin' }).then(function (res) {
@@ -170,10 +185,14 @@ export const DASHBOARD_SCRIPT = String.raw`
       return res.json();
     }).then(function (data) {
       if (!data) return;
-      lastData = data;
-      render();
-      document.getElementById('updated').textContent = 'Обновлено ' + new Date(data.updated_at).toLocaleString('ru-RU');
+      show(data);
     }).catch(function () { document.getElementById('updated').textContent = 'Не удалось загрузить — нажмите «Обновить»'; });
+  }
+  if (window.openai) {
+    document.getElementById('refresh').addEventListener('click', refreshInChatGpt);
+    window.addEventListener('openai:set_globals', loadInChatGpt);
+    loadInChatGpt();
+    return;
   }
   document.getElementById('refresh').addEventListener('click', load);
   load();

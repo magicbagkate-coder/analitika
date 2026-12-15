@@ -23,7 +23,7 @@ describe('McpService', () => {
   it('answers initialize with the requested protocol version and the tools capability', async () => {
     const answer = await build().service.handleMessage({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-03-26' } });
 
-    expect(answer?.result).toEqual(expect.objectContaining({ protocolVersion: '2025-03-26', capabilities: { tools: { listChanged: false } } }));
+    expect(answer?.result).toEqual(expect.objectContaining({ protocolVersion: '2025-03-26', capabilities: { tools: { listChanged: false }, resources: { listChanged: false } } }));
   });
 
   it('lists the data tools and the dashboard tools', async () => {
@@ -86,5 +86,15 @@ describe('McpService', () => {
     expect(managers.read).toHaveBeenCalledWith({ kind: 'reply_speed', from: '2026-12-08', to: '2026-12-14', group: 'week' });
     expect((await call(service, 'manager_metrics', { kind: 'reply_speed', from: '2026-01-01', to: '2026-12-14' }))?.result).toEqual(expect.objectContaining({ isError: true }));
     expect((await call(service, 'manager_metrics', { kind: 'drop table', from: '2026-12-01', to: '2026-12-14' }))?.result).toEqual(expect.objectContaining({ isError: true }));
+  });
+
+  it('lists and reads the dashboard widget resource, refuses others', async () => {
+    const { service } = build();
+    const list = await service.handleMessage({ jsonrpc: '2.0', id: 3, method: 'resources/list' });
+    const uri = (list?.result as { resources: Array<{ uri: string }> }).resources[0].uri;
+    const read = await service.handleMessage({ jsonrpc: '2.0', id: 4, method: 'resources/read', params: { uri } });
+    expect((read?.result as { contents: Array<{ mimeType: string }> }).contents[0].mimeType).toBe('text/html+skybridge');
+    const other = await service.handleMessage({ jsonrpc: '2.0', id: 5, method: 'resources/read', params: { uri: 'file:///etc/passwd' } });
+    expect(other?.error).toBeDefined();
   });
 });
