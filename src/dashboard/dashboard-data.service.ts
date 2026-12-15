@@ -1,0 +1,107 @@
+import { Injectable, Logger } from '@nestjs/common';
+
+import { BasReadClient } from '../mcp/bas-read-client.service';
+import { ManagerMetricsService } from '../mcp/manager-metrics.service';
+import { SheetReaderService } from '../mcp/sheets/sheet-reader.service';
+import { DYNAMICS_TAB } from '../manager-dynamics/dynamics-sheet.writer';
+import { parseProducts } from './parse-products';
+import { parseStatistics, type StatisticsDay } from './parse-statistics';
+
+const DAY_MS = 86_400_000;
+const kyivDate = (date: Date): string => date.toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
+const pct = (part: number, total: number): number | null => (total > 0 ? Math.round((part / total) * 1000) / 10 : null);
+
+type Totals = { leads: number; target: number; sold: number; conversion: number | null };
+
+/**
+ * Everything the director's page shows, gathered on request from the same sources ChatGPT reads (2026-12-15): the
+ * «Статистика» sheet, «анализ по товару», the touch sheet, live 1С stock, this server's manager metrics and the managers'
+ * money screenshots. A block that fails is reported as such; the others still show.
+ */
+@Injectable()
+export class DashboardDataService {
+  private readonly logger = new Logger(DashboardDataService.name);
+
+  constructor(
+    private readonly sheets: SheetReaderService,
+    private readonly managers: ManagerMetricsService,
+    private readonly bas: BasReadClient,
+  ) {}
+
+  async build(): Promise<object> {
+    const now = new Date();
+    const [sales, products, touches, managers, dynamics] = await Promise.all([
+      this.safe('sales', () => this.sales(now)),
+      this.safe('products', () => this.products()),
+      this.safe('touches', () => this.touches()),
+      this.safe('managers', () => this.managerTable(now)),
+      this.safe('dynamics', () => this.dynamics()),
+    ]);
+    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics };
+  }
+
+  private async sales(now: Date): Promise<object> {
+    const days = parseStatistics({ rows: (await this.sheets.readTab({ key: 'statistics', tab: 'октябрь' })).values, today: now });
+    const last = days.slice(-14);
+    const week = days.slice(-7);
+    const previous = days.slice(-14, -7);
+    const sources = new Map<string, { leads: number; target: number; orders: number }>();
+    week.forEach((day) => day.sources.forEach((source) => {
+      const sum = sources.get(source.source) ?? { leads: 0, target: 0, orders: 0 };
+      sources.set(source.source, { leads: sum.leads + source.leads, target: sum.target + source.target, orders: sum.orders + source.orders });
+    }));
+    return {
+      days: last.map((day) => ({ date: day.date, leads: day.leads, target: day.target, sold: day.sold, conversion: pct(day.sold, day.target) })),
+      this_week: totals(week),
+      last_week: totals(previous),
+      week_from: week[0]?.date ?? null,
+      week_to: week[week.length - 1]?.date ?? null,
+      by_source: [...sources.entries()].map(([source, sum]) => ({ source, ...sum, conversion: pct(sum.orders, sum.target) })).filter((row) => row.leads > 0 || row.orders > 0),
+    };
+  }
+
+  private async products(): Promise<object> {
+    const { weeks, products } = parseProducts((await this.sheets.readTab({ key: 'products', tab: 'отчет' })).values);
+    const recent = (product: (typeof products)[number], count: number): number => product.weeks.slice(-count).reduce((sum, week) => sum + week.sold, 0);
+    const live = new Map((await this.bas.listAll()).rows.map((row) => [row.article.toUpperCase().replace(/\s+/g, ' '), row.stock_sale_warehouses]));
+    const stockOf = (article: string): number | null => live.get(article.toUpperCase().replace(/\s+/g, ' ')) ?? null;
+    const sellers = products.map((product) => ({ article: product.article, name: product.name, sold_2w: recent(product, 2), sold_4w: recent(product, 4), stock: stockOf(product.article), reels: product.reels }));
+    const top = [...sellers].sort((a, b) => b.sold_2w - a.sold_2w).filter((row) => row.sold_2w > 0).slice(0, 10);
+    const ending = sellers.filter((row) => row.sold_2w >= 2 && row.stock !== null && row.stock <= Math.max(2, Math.round(row.sold_2w / 2))).sort((a, b) => b.sold_2w - a.sold_2w).slice(0, 15);
+    const lying = sellers.filter((row) => row.sold_4w === 0 && (row.stock ?? 0) >= 5).sort((a, b) => (b.stock ?? 0) - (a.stock ?? 0)).slice(0, 15);
+    return { weeks: weeks.slice(-4), top, ending, lying };
+  }
+
+  private async touches(): Promise<object> {
+    const rows = (await this.sheets.readTab({ key: 'touches', tab: 'По неделям' })).values;
+    return { weeks: rows.slice(2, 8).map((row) => ({ week: row[0], sent: Number(row[1]) || 0, replied: Number(row[4]) || 0, ordered: Number(row[5]) || 0, status: row[20] ?? '' })).reverse() };
+  }
+
+  private async managerTable(now: Date): Promise<object> {
+    const to = kyivDate(new Date(now.getTime() - DAY_MS));
+    const from = kyivDate(new Date(now.getTime() - 7 * DAY_MS));
+    return { from, to, rows: await this.managers.summary({ from, to }) };
+  }
+
+  /** The latest screenshot's figures, as the bot wrote them (long format: one row per manager and metric). */
+  private async dynamics(): Promise<object> {
+    const rows = (await this.sheets.readTab({ key: 'touches', tab: DYNAMICS_TAB }).catch(() => ({ values: [] as string[][] }))).values.slice(1);
+    const latest = rows[rows.length - 1]?.[7];
+    const picked = rows.filter((row) => row[7] === latest);
+    return { period: picked[0]?.[1] ?? null, received: picked[0]?.[0] ?? null, rows: picked.map((row) => ({ manager: row[3], metric: row[4], value: row[5] })) };
+  }
+
+  private async safe(block: string, read: () => Promise<object>): Promise<object> {
+    try {
+      return await read();
+    } catch (error) {
+      this.logger.warn(`Dashboard block ${block} failed: ${(error as Error).message}`);
+      return { error: 'нет данных сейчас' };
+    }
+  }
+}
+
+function totals(days: StatisticsDay[]): Totals {
+  const sum = days.reduce((acc, day) => ({ leads: acc.leads + day.leads, target: acc.target + day.target, sold: acc.sold + day.sold }), { leads: 0, target: 0, sold: 0 });
+  return { ...sum, conversion: pct(sum.sold, sum.target) };
+}

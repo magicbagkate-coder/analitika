@@ -1,0 +1,30 @@
+/** Page shell and texts of the director's dashboard (Russian UI, as the owner and the director read it). */
+const STYLE = `
+:root{--bg:#f6f6f4;--card:#fff;--ink:#191919;--ink2:#666;--line:#e4e4e0;--s1:#257de0;--s2:#f47230;--s3:#00b894;--good:#0aac23;--bad:#dc3c3d}
+@media (prefers-color-scheme:dark){:root{--bg:#111;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;--s1:#338ced;--s2:#e76624;--s3:#00a888;--good:#0aac23;--bad:#eb6263}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:16px 20px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 10px}.muted{color:var(--ink2);font-size:12px}
+main{padding:0 12px 32px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;overflow-x:auto}.wide{grid-column:1/-1}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.tile .v{font-size:26px;font-weight:600}.tile .d{font-size:12px}.up{color:var(--good)}.down{color:var(--bad)}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}th{color:var(--ink2);font-weight:500}
+.chart{position:relative;height:220px}button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+form{max-width:320px;margin:15vh auto;background:var(--card);padding:24px;border-radius:12px;border:1px solid var(--line);display:grid;gap:12px}
+input{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}.err{color:var(--bad)}`;
+
+const shell = (body: string, script = ''): string =>
+  `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MagicBag — дашборд</title><style>${STYLE}</style></head><body>${body}${script}</body></html>`;
+
+export const loginPage = (failed: boolean): string =>
+  shell(`<form method="post" action="/dashboard/login"><h1>MagicBag — дашборд</h1><input type="password" name="password" placeholder="Пароль" autocomplete="current-password" autofocus required>${failed ? '<div class="err">Неверный пароль</div>' : ''}<button type="submit">Войти</button></form>`);
+
+export const dashboardPage = (): string =>
+  shell(
+    '<header><h1>MagicBag — дашборд директора</h1><span class="muted" id="updated">Загружаю…</span><button id="refresh">Обновить</button></header><main id="main"></main>',
+    '<script src="/dashboard/chart.js"></script><script src="/dashboard/app.js"></script>',
+  );
+
+export { DASHBOARD_SCRIPT } from './dashboard-script';

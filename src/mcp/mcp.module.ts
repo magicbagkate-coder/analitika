@@ -12,5 +12,6 @@ import { OAuthStoreService } from './oauth/oauth-store.service';
 @Module({
   controllers: [McpController, OAuthController],
   providers: [BasReadClient, McpService, OAuthStoreService, SheetReaderService, ManagerMetricsService],
+  exports: [BasReadClient, OAuthStoreService, SheetReaderService, ManagerMetricsService],
 })
 export class McpModule {}
