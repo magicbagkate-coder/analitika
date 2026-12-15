@@ -15,6 +15,13 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
  * (MCP_TOKEN_SHA256) or an OAuth access token (ChatGPT, 2026-12-15); a 401 points ChatGPT at the OAuth metadata. A token is required on every request; a plain-HTTP request from outside the server is refused (the token must
  * not travel in the clear: the public HTTPS door belongs in front of this port).
  */
+/** What the refused request carried, without the token itself. */
+function describeAuthorization(header: string | undefined): string {
+  if (!header) return 'no Authorization header';
+  if (!header.startsWith('Bearer ')) return 'not a Bearer header';
+  return `unknown or expired Bearer token (${header.length - 7} chars)`;
+}
+
 @Controller('mcp')
 export class McpController {
   private readonly logger = new Logger(McpController.name);
@@ -33,8 +40,9 @@ export class McpController {
     if (!this.isSecureTransport(request)) return void response.status(403).json({ error: 'use HTTPS' });
     if (!this.limiter.allow(address)) return void response.status(429).json({ error: 'too many requests' });
     if (!this.isAuthorized(request.headers.authorization)) {
-      this.limiter.recordFailure(address);
-      this.logger.warn(`MCP request refused from ${address}: no valid token`);
+      // A request without any token guesses nothing (ChatGPT probes this way before it signs in): only a wrong token counts towards the lock-out.
+      if (request.headers.authorization) this.limiter.recordFailure(address);
+      this.logger.warn(`MCP request refused from ${address}: ${describeAuthorization(request.headers.authorization)}, method ${String((request.body as { method?: unknown } | undefined)?.method)}, agent ${String(request.headers['user-agent']).slice(0, 60)}`);
       return void response.status(401).set('WWW-Authenticate', bearerChallenge(publicUrls(this.appConfig.getMcpPublicBaseUrl()))).json({ error: 'unauthorized' });
     }
     const answer = await this.mcp.handleMessage(request.body);
