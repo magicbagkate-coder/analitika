@@ -2,13 +2,15 @@ import { Module } from '@nestjs/common';
 
 import { BasReadClient } from './bas-read-client.service';
 import { McpController } from './mcp.controller';
+import { ManagerMetricsService } from './manager-metrics.service';
 import { McpService } from './mcp.service';
+import { SheetReaderService } from './sheets/sheet-reader.service';
 import { OAuthController } from './oauth/oauth.controller';
 import { OAuthStoreService } from './oauth/oauth-store.service';
 
 /** Read-only MCP access to BAS (1С) for another assistant (owner, 2026-12-15); a static token for Codex, OAuth for ChatGPT. */
 @Module({
   controllers: [McpController, OAuthController],
-  providers: [BasReadClient, McpService, OAuthStoreService],
+  providers: [BasReadClient, McpService, OAuthStoreService, SheetReaderService, ManagerMetricsService],
 })
 export class McpModule {}

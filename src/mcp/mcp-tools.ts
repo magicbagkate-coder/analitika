@@ -1,6 +1,9 @@
 import type { BasProduct, ToolDefinition, ToolResult } from './mcp.types';
 
 import { BasReadClient } from './bas-read-client.service';
+import { BUSINESS_TOOLS, runBusinessTool } from './business-tools';
+import { ManagerMetricsService } from './manager-metrics.service';
+import { SheetReaderService } from './sheets/sheet-reader.service';
 import { BARCODE_PATTERN, DEFAULT_PAGE_SIZE, MAX_ARTICLE_LENGTH, MAX_PAGE_SIZE } from './mcp.constants';
 
 type ToolInput = { [key: string]: unknown };
@@ -10,7 +13,7 @@ const NO_INPUT = { type: 'object', properties: {}, additionalProperties: false }
 const READ_ONLY = { securitySchemes: [{ type: 'oauth2', scopes: ['read'] }] };
 const ANNOTATIONS = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 
-export const MCP_TOOLS: ToolDefinition[] = [
+const BAS_TOOLS: ToolDefinition[] = [
   {
     name: 'check_bas_availability',
     description: 'Checks that BAS (1С) answers: status, latency and BAS\'s own clock (bas_updated_at is the moment BAS answered, not the time stock last changed). Read-only.',
@@ -41,20 +44,24 @@ export const MCP_TOOLS: ToolDefinition[] = [
   },
 ];
 
+export const MCP_TOOLS: ToolDefinition[] = [...BAS_TOOLS, ...BUSINESS_TOOLS];
+
 const asResult = (payload: unknown, isError = false): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(payload) }], isError });
 const failure = (message: string): ToolResult => asResult({ error: message }, true);
 
 /** Runs one tool; every failure becomes a plain message, never a stack, an address or a credential. */
-export async function runTool(params: { name: string; input: ToolInput; bas: BasReadClient }): Promise<ToolResult> {
+export async function runTool(params: { name: string; input: ToolInput; bas: BasReadClient; sheets: SheetReaderService; managers: ManagerMetricsService }): Promise<ToolResult> {
   const { name, input, bas } = params;
   try {
+    const business = await runBusinessTool({ name, input, sheets: params.sheets, managers: params.managers });
+    if (business) return business;
     if (name === 'check_bas_availability') return asResult(await bas.ping());
     if (name === 'find_price_stock') return await findPriceStock({ input, bas });
     if (name === 'list_products') return await listProducts({ input, bas });
     if (name === 'get_last_update') return await getLastUpdate(bas);
     return failure(`Unknown tool "${name}"`);
   } catch {
-    return failure('BAS is not reachable right now, try again later');
+    return failure('The data source is not reachable right now, try again later');
   }
 }
 

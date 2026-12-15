@@ -11,7 +11,9 @@ function build(overrides: { [key: string]: jest.Mock } = {}) {
     status: jest.fn().mockReturnValue({ lastSuccessAt: null, fullListLoadedAt: null, fullListRows: 0 }),
     ...overrides,
   };
-  return { service: new McpService(bas as never), bas };
+  const sheets = { listTabs: jest.fn().mockResolvedValue([{ title: 'октябрь', rows: 3, columns: 2 }]), readTab: jest.fn().mockResolvedValue({ values: [['Дата', 'Лиды'], ['14.12', '415'], ['15.12', '380']], loadedAt: 0 }) };
+  const managers = { read: jest.fn().mockResolvedValue([{ period: '2026-12-14', manager: 'Оля', replies: 40, median_minutes: 3.5 }]) };
+  return { service: new McpService(bas as never, sheets as never, managers as never), bas, sheets, managers };
 }
 
 const call = (service: McpService, name: string, args: unknown) => service.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
@@ -24,10 +26,10 @@ describe('McpService', () => {
     expect(answer?.result).toEqual(expect.objectContaining({ protocolVersion: '2025-03-26', capabilities: { tools: { listChanged: false } } }));
   });
 
-  it('lists the four read-only tools', async () => {
+  it('lists the seven read-only tools', async () => {
     const answer = await build().service.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
 
-    expect((answer?.result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)).toEqual(['check_bas_availability', 'find_price_stock', 'list_products', 'get_last_update']);
+    expect((answer?.result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)).toEqual(['check_bas_availability', 'find_price_stock', 'list_products', 'get_last_update', 'list_sheets', 'read_sheet', 'manager_metrics']);
   });
 
   it('gives a notification no answer, and refuses batches', async () => {
@@ -59,7 +61,7 @@ describe('McpService', () => {
     const { service } = build({ findByArticle: jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED 116.204.153.91:8088 user:secret')) });
     const answer = await call(service, 'find_price_stock', { article: 'CM6428' });
 
-    expect(JSON.stringify(answer)).toContain('BAS is not reachable right now');
+    expect(JSON.stringify(answer)).toContain('not reachable right now');
     expect(JSON.stringify(answer)).not.toMatch(/116\.|secret|ECONNREFUSED/);
   });
 
@@ -67,5 +69,22 @@ describe('McpService', () => {
     const { service } = build({ status: jest.fn().mockReturnValue({ lastSuccessAt: new Date('2026-12-15T09:00:00Z'), fullListLoadedAt: null, fullListRows: 0 }) });
 
     expect(payload(await call(service, 'get_last_update', {}))).toEqual(expect.objectContaining({ bas_available: true, bas_updated_at: '2026-12-15T11:53:34+02:00', server_last_successful_read: '2026-12-15T09:00:00.000Z' }));
+  });
+
+  it('reads a catalogue sheet page by page and refuses sheets and tabs outside it', async () => {
+    const { service } = build();
+
+    expect(payload(await call(service, 'read_sheet', { sheet: 'statistics', tab: 'октябрь', limit: 2 }))).toEqual(expect.objectContaining({ total_rows: 3, has_more: true, rows: [['Дата', 'Лиды'], ['14.12', '415']] }));
+    expect((await call(service, 'read_sheet', { sheet: 'secret', tab: 'x' }))?.result).toEqual(expect.objectContaining({ isError: true }));
+    expect((await call(service, 'read_sheet', { sheet: 'statistics', tab: 'нема' }))?.result).toEqual(expect.objectContaining({ isError: true }));
+  });
+
+  it('gives manager metrics for a checked period only', async () => {
+    const { service, managers } = build();
+
+    expect(payload(await call(service, 'manager_metrics', { kind: 'reply_speed', from: '2026-12-08', to: '2026-12-14', group_by: 'week' })).rows[0].manager).toBe('Оля');
+    expect(managers.read).toHaveBeenCalledWith({ kind: 'reply_speed', from: '2026-12-08', to: '2026-12-14', group: 'week' });
+    expect((await call(service, 'manager_metrics', { kind: 'reply_speed', from: '2026-01-01', to: '2026-12-14' }))?.result).toEqual(expect.objectContaining({ isError: true }));
+    expect((await call(service, 'manager_metrics', { kind: 'drop table', from: '2026-12-01', to: '2026-12-14' }))?.result).toEqual(expect.objectContaining({ isError: true }));
   });
 });

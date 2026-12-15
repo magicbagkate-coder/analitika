@@ -3,6 +3,8 @@ import { Injectable } from '@nestjs/common';
 import type { RpcRequest, RpcResponse } from './mcp.types';
 
 import { BasReadClient } from './bas-read-client.service';
+import { ManagerMetricsService } from './manager-metrics.service';
+import { SheetReaderService } from './sheets/sheet-reader.service';
 import { MCP_PROTOCOL_VERSIONS, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './mcp.constants';
 import { MCP_TOOLS, runTool } from './mcp-tools';
 
@@ -19,7 +21,11 @@ const fail = (id: RpcRequest['id'], code: number, message: string): RpcResponse 
  */
 @Injectable()
 export class McpService {
-  constructor(private readonly bas: BasReadClient) {}
+  constructor(
+    private readonly bas: BasReadClient,
+    private readonly sheets: SheetReaderService,
+    private readonly managers: ManagerMetricsService,
+  ) {}
 
   async handleMessage(body: unknown): Promise<RpcResponse | null> {
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return fail(null, INVALID_REQUEST, 'send one JSON-RPC request at a time');
@@ -45,7 +51,7 @@ export class McpService {
       protocolVersion: version,
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
-      instructions: 'Read-only access to MagicBag prices and stock from BAS (1С). No writes, no purchase prices, no customer data.',
+      instructions: 'Read-only MagicBag business data: live prices and stock from BAS (1С), the business Google Sheets (statistics, products, touches, SMM orders, shift schedule) and manager quality (reply speed, dialog scores). No writes, no purchase prices, no customer personal data.',
     };
   }
 
@@ -53,6 +59,6 @@ export class McpService {
     const params = request.params as { name?: unknown; arguments?: unknown } | undefined;
     if (typeof params?.name !== 'string') return fail(request.id, INVALID_PARAMS, 'tools/call needs a tool name');
     const input = typeof params.arguments === 'object' && params.arguments !== null && !Array.isArray(params.arguments) ? (params.arguments as { [key: string]: unknown }) : {};
-    return reply(request.id, await runTool({ name: params.name, input, bas: this.bas }));
+    return reply(request.id, await runTool({ name: params.name, input, bas: this.bas, sheets: this.sheets, managers: this.managers }));
   }
 }
