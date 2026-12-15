@@ -124,4 +124,16 @@ describe('OAuthController — the whole ChatGPT flow', () => {
     expect(restarted.verifyAccess({ token: tokens.access_token, resource: 'https://mcp.example.com/mcp' })).toBe(true);
     expect(require('node:fs').readFileSync(join(dir, 'store.json'), 'utf8')).not.toContain(tokens.access_token);
   });
+
+  it('lets a desktop app log in through a loopback callback whose port changes between registration and login', () => {
+    const registered = register(['http://127.0.0.1:53117/callback']);
+    const clientId = (registered.body as { client_id: string }).client_id;
+    const login = authorize(clientId, { redirect_uri: 'http://127.0.0.1:61234/callback' });
+    const back = new URL(login.location);
+
+    expect(registered.status).toBe(201);
+    expect(back.host).toBe('127.0.0.1:61234');
+    const tokens = exchange({ grant_type: 'authorization_code', client_id: clientId, code: back.searchParams.get('code') as string, redirect_uri: 'http://127.0.0.1:61234/callback', code_verifier: VERIFIER });
+    expect(tokens.status).toBe(200);
+  });
 });

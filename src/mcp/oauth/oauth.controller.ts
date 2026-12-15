@@ -7,10 +7,10 @@ import { AppConfigService } from '../../config/app-config.service';
 import { AccessLimiter } from '../mcp-access';
 import { clientAddress } from '../client-address';
 import { renderAuthorizePage, renderMessagePage } from './authorize-page';
-import { ALLOWED_REDIRECT } from './oauth.constants';
 import { passwordMatches, pkceMatches } from './oauth-crypto';
 import { authorizationServerMetadata, protectedResourceMetadata, publicUrls } from './oauth-public';
 import { OAuthStoreService } from './oauth-store.service';
+import { describeRefused, isAllowedRedirect, matchesRegistered } from './redirect-uri';
 import { OAUTH_TEXTS } from './oauth.texts';
 
 type Fields = { [key: string]: unknown };
@@ -45,7 +45,11 @@ export class OAuthController {
   register(@Req() request: Request, @Body() body: Fields, @Res() response: Response): void {
     if (!this.limiter.allow(clientAddress(request))) return void response.status(429).json({ error: 'too_many_requests' });
     const uris = Array.isArray(body?.redirect_uris) ? body.redirect_uris.filter((uri): uri is string => typeof uri === 'string') : [];
-    if (uris.length === 0 || !uris.every((uri) => ALLOWED_REDIRECT.test(uri))) return void response.status(400).json({ error: 'invalid_redirect_uri', error_description: 'only ChatGPT callbacks are accepted' });
+    const refused = uris.filter((uri) => !isAllowedRedirect(uri));
+    if (uris.length === 0 || refused.length > 0) {
+      this.logger.warn(`OAuth registration refused: redirect_uris ${JSON.stringify((uris.length ? refused : ['<none>']).map(describeRefused))}`);
+      return void response.status(400).json({ error: 'invalid_redirect_uri', error_description: 'only ChatGPT callbacks and loopback addresses are accepted' });
+    }
     const client = this.store.registerClient({ redirectUris: uris, name: text(body, 'client_name') || 'ChatGPT' });
     if (!client) return void response.status(400).json({ error: 'invalid_client_metadata', error_description: 'client limit reached' });
     this.logger.log(`OAuth client registered for ${uris.join(', ')}`);
@@ -109,7 +113,7 @@ export class OAuthController {
     const resource = text(fields, 'resource') || this.urls().resource;
     const method = text(fields, 'code_challenge_method') || 'S256';
     const typeOk = text(fields, 'response_type') === 'code' || fields.response_type === undefined;
-    if (!client || !client.redirectUris.includes(redirectUri) || !/^[A-Za-z0-9_-]{43}$/.test(challenge) || method !== 'S256' || !typeOk) return null;
+    if (!client || !matchesRegistered({ requested: redirectUri, registered: client.redirectUris }) || !/^[A-Za-z0-9_-]{43}$/.test(challenge) || method !== 'S256' || !typeOk) return null;
     if (resource.replace(/\/+$/, '') !== this.urls().resource && resource.replace(/\/+$/, '') !== this.urls().issuer) return null;
     return { clientId: client.clientId, redirectUri, state: text(fields, 'state'), challenge, resource: this.urls().resource };
   }
