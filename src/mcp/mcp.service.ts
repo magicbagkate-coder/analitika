@@ -1,0 +1,58 @@
+import { Injectable } from '@nestjs/common';
+
+import type { RpcRequest, RpcResponse } from './mcp.types';
+
+import { BasReadClient } from './bas-read-client.service';
+import { MCP_PROTOCOL_VERSIONS, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './mcp.constants';
+import { MCP_TOOLS, runTool } from './mcp-tools';
+
+const INVALID_REQUEST = -32600;
+const METHOD_NOT_FOUND = -32601;
+const INVALID_PARAMS = -32602;
+
+const reply = (id: RpcRequest['id'], result: unknown): RpcResponse => ({ jsonrpc: '2.0', id: id ?? null, result });
+const fail = (id: RpcRequest['id'], code: number, message: string): RpcResponse => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+
+/**
+ * The Model Context Protocol, stateless Streamable HTTP, read-only (owner, 2026-12-15: another assistant reads BAS
+ * data through this server). Returns null for a notification, which gets no answer.
+ */
+@Injectable()
+export class McpService {
+  constructor(private readonly bas: BasReadClient) {}
+
+  async handleMessage(body: unknown): Promise<RpcResponse | null> {
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) return fail(null, INVALID_REQUEST, 'send one JSON-RPC request at a time');
+    const request = body as RpcRequest;
+    if (request.jsonrpc !== '2.0' || typeof request.method !== 'string') return fail(request.id, INVALID_REQUEST, 'not a JSON-RPC 2.0 request');
+    if (request.id === undefined) return null;
+    return this.dispatch(request);
+  }
+
+  private async dispatch(request: RpcRequest): Promise<RpcResponse> {
+    const { id, method } = request;
+    if (method === 'initialize') return reply(id, this.initializeResult(request.params));
+    if (method === 'ping') return reply(id, {});
+    if (method === 'tools/list') return reply(id, { tools: MCP_TOOLS });
+    if (method === 'tools/call') return this.callTool(request);
+    return fail(id, METHOD_NOT_FOUND, `unknown method "${method}"`);
+  }
+
+  private initializeResult(params: unknown): unknown {
+    const wanted = (params as { protocolVersion?: unknown } | undefined)?.protocolVersion;
+    const version = MCP_PROTOCOL_VERSIONS.find((supported) => supported === wanted) ?? MCP_PROTOCOL_VERSIONS[0];
+    return {
+      protocolVersion: version,
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
+      instructions: 'Read-only access to MagicBag prices and stock from BAS (1С). No writes, no purchase prices, no customer data.',
+    };
+  }
+
+  private async callTool(request: RpcRequest): Promise<RpcResponse> {
+    const params = request.params as { name?: unknown; arguments?: unknown } | undefined;
+    if (typeof params?.name !== 'string') return fail(request.id, INVALID_PARAMS, 'tools/call needs a tool name');
+    const input = typeof params.arguments === 'object' && params.arguments !== null && !Array.isArray(params.arguments) ? (params.arguments as { [key: string]: unknown }) : {};
+    return reply(request.id, await runTool({ name: params.name, input, bas: this.bas }));
+  }
+}

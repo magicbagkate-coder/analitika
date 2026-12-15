@@ -169,6 +169,12 @@ export class AppConfigService {
     return this.configService.get<string>('JUNIOR_RESET_TAGS_ON_NEW_CONVERSATION') === 'true';
   }
 
+  /** SHA-256 (hex) of the token the MCP service accepts (2026-12-15); null = the MCP endpoint is closed. Only the hash is stored on the server. */
+  getMcpTokenSha256(): string | null {
+    const value = this.configService.get<string>('MCP_TOKEN_SHA256')?.trim().toLowerCase();
+    return value && /^[0-9a-f]{64}$/.test(value) ? value : null;
+  }
+
   /** The read-only 1С stock service (2026-12-11): null until all three ONEC_STOCK_* values are in .env, then the agent falls back to the xlsx files. */
   getOneCStockConfig(): { url: string; user: string; password: string } | null {
     const url = this.configService.get<string>('ONEC_STOCK_URL');
