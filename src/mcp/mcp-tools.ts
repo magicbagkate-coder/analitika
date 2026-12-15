@@ -6,27 +6,38 @@ import { BARCODE_PATTERN, DEFAULT_PAGE_SIZE, MAX_ARTICLE_LENGTH, MAX_PAGE_SIZE }
 type ToolInput = { [key: string]: unknown };
 
 const NO_INPUT = { type: 'object', properties: {}, additionalProperties: false };
+/** Every tool needs the read-only OAuth scope (ChatGPT reads this per tool). */
+const READ_ONLY = { securitySchemes: [{ type: 'oauth2', scopes: ['read'] }] };
+const ANNOTATIONS = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 
 export const MCP_TOOLS: ToolDefinition[] = [
   {
     name: 'check_bas_availability',
     description: 'Checks that BAS (1С) answers: status, latency and BAS\'s own clock (bas_updated_at is the moment BAS answered, not the time stock last changed). Read-only.',
     inputSchema: NO_INPUT,
+    annotations: ANNOTATIONS,
+    _meta: READ_ONLY,
   },
   {
     name: 'find_price_stock',
     description: 'Prices and stock of one model or variant by article ("CM6428" gives every colour, "CM6428 BLACK" one) or by barcode. price = retail, promo_price = the Instagram price (null when none), stock_free = pieces over ALL 1С warehouses (whether 1С subtracts reserved orders is not confirmed), stock_sale_warehouses = pieces in the four sale warehouses.',
     inputSchema: { type: 'object', properties: { article: { type: 'string', maxLength: MAX_ARTICLE_LENGTH }, barcode: { type: 'string', pattern: '^\\d{8,14}$' } }, additionalProperties: false },
+    annotations: ANNOTATIONS,
+    _meta: READ_ONLY,
   },
   {
     name: 'list_products',
     description: `The full product list, ${MAX_PAGE_SIZE} rows per page at most (offset/limit). A ten-minute copy of BAS. Optional: in_stock_only (only variants with pieces in a sale warehouse) and query (a word of the article or name).`,
     inputSchema: { type: 'object', properties: { offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: MAX_PAGE_SIZE }, in_stock_only: { type: 'boolean' }, query: { type: 'string', maxLength: MAX_ARTICLE_LENGTH } }, additionalProperties: false },
+    annotations: ANNOTATIONS,
+    _meta: READ_ONLY,
   },
   {
     name: 'get_last_update',
     description: 'Freshness of the data: whether BAS answers now (bas_updated_at = the moment of its answer; BAS gives no time of the last stock change, its data are live), this server\'s last successful read, and the age and size of the ten-minute copy used by list_products.',
     inputSchema: NO_INPUT,
+    annotations: ANNOTATIONS,
+    _meta: READ_ONLY,
   },
 ];
 

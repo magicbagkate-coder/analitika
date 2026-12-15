@@ -26,6 +26,6 @@ export type RpcRequest = { jsonrpc: '2.0'; id?: string | number | null; method: 
 
 export type RpcResponse = { jsonrpc: '2.0'; id: string | number | null; result?: unknown; error?: { code: number; message: string } };
 
-export type ToolDefinition = { name: string; description: string; inputSchema: unknown };
+export type ToolDefinition = { name: string; description: string; inputSchema: unknown; annotations?: unknown; _meta?: unknown };
 
 export type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError: boolean };

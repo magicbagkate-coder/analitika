@@ -26,9 +26,11 @@ function response() {
   return { res: res as never, result };
 }
 
-function build(stored: string | null = STORED) {
+function build(stored: string | null = STORED, oauthValid = false) {
   const mcp = { handleMessage: jest.fn().mockResolvedValue({ jsonrpc: '2.0', id: 1, result: {} }) };
-  return { controller: new McpController({ getMcpTokenSha256: () => stored } as never, mcp as never), mcp };
+  const oauth = { verifyAccess: jest.fn().mockReturnValue(oauthValid) };
+  const config = { getMcpTokenSha256: () => stored, getMcpPublicBaseUrl: () => 'https://mcp.example.com' };
+  return { controller: new McpController(config as never, mcp as never, oauth as never), mcp, oauth };
 }
 
 describe('McpController', () => {
@@ -51,7 +53,7 @@ describe('McpController', () => {
     await controller.receive(request({ auth: 'Bearer wrong', proto: 'https' }), second.res);
 
     expect([first.result.status, second.result.status]).toEqual([401, 401]);
-    expect(first.result.headers['WWW-Authenticate']).toBe('Bearer');
+    expect(first.result.headers['WWW-Authenticate']).toBe('Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource", scope="read"');
     expect(mcp.handleMessage).not.toHaveBeenCalled();
   });
 
@@ -123,5 +125,15 @@ describe('McpController', () => {
     await controller.receive(request({ auth: `Bearer ${TOKEN}`, proto: 'https', remote: '9.9.9.9', forwardedFor: '1.1.1.99' }), res);
 
     expect(result.status).toBe(429);
+  });
+
+  it('accepts a live OAuth access token issued for this resource (ChatGPT)', async () => {
+    const { controller, oauth } = build(null, true);
+    const { res, result } = response();
+
+    await controller.receive(request({ auth: 'Bearer oauth-access-token', proto: 'https' }), res);
+
+    expect(result.status).toBe(200);
+    expect(oauth.verifyAccess).toHaveBeenCalledWith({ token: 'oauth-access-token', resource: 'https://mcp.example.com/mcp' });
   });
 });

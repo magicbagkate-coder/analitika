@@ -175,6 +175,17 @@ export class AppConfigService {
     return value && /^[0-9a-f]{64}$/.test(value) ? value : null;
   }
 
+  /** The public HTTPS origin the MCP and OAuth addresses are announced under (2026-12-15). */
+  getMcpPublicBaseUrl(): string {
+    return this.configService.get<string>('MCP_PUBLIC_BASE_URL') || 'https://trendmagic.duckdns.org';
+  }
+
+  /** The owner's ChatGPT login password as an scrypt record (set_mcp_password.sh); null = OAuth login is closed. */
+  getMcpOAuthPasswordHash(): string | null {
+    const value = this.configService.get<string>('MCP_OAUTH_PASSWORD_HASH')?.trim();
+    return value && value.startsWith('scrypt:') ? value : null;
+  }
+
   /** The read-only 1С stock service (2026-12-11): null until all three ONEC_STOCK_* values are in .env, then the agent falls back to the xlsx files. */
   getOneCStockConfig(): { url: string; user: string; password: string } | null {
     const url = this.configService.get<string>('ONEC_STOCK_URL');
