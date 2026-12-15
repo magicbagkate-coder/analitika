@@ -92,6 +92,11 @@ ${SHIFT_RENDERERS}
     chart(card('Лиды по дням', false, '14 дней'), 'line', labels, [
       { label: 'Все лиды', data: s.days.map(function (d) { return d.leads; }), color: '--s1' },
       { label: 'Целевые', data: s.days.map(function (d) { return d.target; }), color: '--s2' }]);
+    (s.by_source_days || []).forEach(function (src) {
+      chart(card('Лиды по дням — ' + src.source, false, '14 дней'), 'line', labels, [
+        { label: 'Все лиды', data: src.days.map(function (d) { return d.leads; }), color: '--s1' },
+        { label: 'Целевые', data: src.days.map(function (d) { return d.target; }), color: '--s2' }]);
+    });
     chart(card('Заказы по дням', false, '14 дней'), 'bar', labels, [{ label: 'Заказы', data: s.days.map(function (d) { return d.sold; }), color: '--s1' }]);
     chart(card('Конверсия по дням', false, 'заказы / целевые лиды, %'), 'line', labels, [{ label: 'Конверсия', data: s.days.map(function (d) { return d.conversion; }), color: '--s3' }], '%');
     table(card('Источники — последние 7 дней'), ['Источник', 'Лиды', 'Целевые', 'Заказы', 'Конверсия'],

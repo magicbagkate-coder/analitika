@@ -13,6 +13,7 @@ import { parseProducts } from './parse-products';
 import { parseStatistics, type StatisticsDay } from './parse-statistics';
 
 const DAY_MS = 86_400_000;
+const CHARTED_SOURCES = ['Instagram 1', 'Instagram 2'];
 const kyivDate = (date: Date): string => date.toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
 const pct = (part: number, total: number): number | null => (total > 0 ? Math.round((part / total) * 1000) / 10 : null);
 
@@ -48,7 +49,8 @@ export class DashboardDataService {
   }
 
   private async sales(now: Date): Promise<object> {
-    const days = parseStatistics({ rows: (await this.sheets.readTab({ key: 'statistics', tab: 'октябрь' })).values, today: now });
+    // Today's row is still being filled in (zeros until the evening): only finished days count.
+    const days = parseStatistics({ rows: (await this.sheets.readTab({ key: 'statistics', tab: 'октябрь' })).values, today: now }).filter((day) => day.date < kyivDate(now));
     const last = days.slice(-14);
     const week = days.slice(-7);
     const previous = days.slice(-14, -7);
@@ -59,6 +61,8 @@ export class DashboardDataService {
     }));
     return {
       days: last.map((day) => ({ date: day.date, leads: day.leads, target: day.target, sold: day.sold, conversion: pct(day.sold, day.target) })),
+      // Instagram 1 and 2 day by day, each charted on its own (owner, 2026-12-15).
+      by_source_days: CHARTED_SOURCES.map((source) => ({ source, days: last.map((day) => ({ date: day.date, leads: day.sources.find((item) => item.source === source)?.leads ?? 0, target: day.sources.find((item) => item.source === source)?.target ?? 0 })) })),
       this_week: totals(week),
       last_week: totals(previous),
       week_from: week[0]?.date ?? null,
