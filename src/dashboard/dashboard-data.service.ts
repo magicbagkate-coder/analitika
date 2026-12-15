@@ -4,6 +4,7 @@ import { BasReadClient } from '../mcp/bas-read-client.service';
 import { ManagerMetricsService } from '../mcp/manager-metrics.service';
 import { SheetReaderService } from '../mcp/sheets/sheet-reader.service';
 import { DYNAMICS_TAB } from '../manager-dynamics/dynamics-sheet.writer';
+import { DashboardPanelsService } from './dashboard-panels.service';
 import { parseProducts } from './parse-products';
 import { parseStatistics, type StatisticsDay } from './parse-statistics';
 
@@ -26,6 +27,7 @@ export class DashboardDataService {
     private readonly sheets: SheetReaderService,
     private readonly managers: ManagerMetricsService,
     private readonly bas: BasReadClient,
+    private readonly panels: DashboardPanelsService,
   ) {}
 
   async build(): Promise<object> {
@@ -37,7 +39,7 @@ export class DashboardDataService {
       this.safe('managers', () => this.managerTable(now)),
       this.safe('dynamics', () => this.dynamics()),
     ]);
-    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics };
+    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics, panels: this.panels.list() };
   }
 
   private async sales(now: Date): Promise<object> {

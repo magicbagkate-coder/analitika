@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import type { RpcRequest, RpcResponse } from './mcp.types';
 
@@ -7,6 +7,9 @@ import { ManagerMetricsService } from './manager-metrics.service';
 import { SheetReaderService } from './sheets/sheet-reader.service';
 import { MCP_PROTOCOL_VERSIONS, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './mcp.constants';
 import { MCP_TOOLS, runTool } from './mcp-tools';
+import { DashboardDataService } from '../dashboard/dashboard-data.service';
+import { DashboardPanelsService } from '../dashboard/dashboard-panels.service';
+import { DASHBOARD_TOOLS, runDashboardTool } from '../dashboard/dashboard-tools';
 
 const INVALID_REQUEST = -32600;
 const METHOD_NOT_FOUND = -32601;
@@ -21,10 +24,14 @@ const fail = (id: RpcRequest['id'], code: number, message: string): RpcResponse 
  */
 @Injectable()
 export class McpService {
+  private readonly logger = new Logger(McpService.name);
+
   constructor(
     private readonly bas: BasReadClient,
     private readonly sheets: SheetReaderService,
     private readonly managers: ManagerMetricsService,
+    private readonly dashboard: DashboardDataService,
+    private readonly panels: DashboardPanelsService,
   ) {}
 
   async handleMessage(body: unknown): Promise<RpcResponse | null> {
@@ -39,7 +46,7 @@ export class McpService {
     const { id, method } = request;
     if (method === 'initialize') return reply(id, this.initializeResult(request.params));
     if (method === 'ping') return reply(id, {});
-    if (method === 'tools/list') return reply(id, { tools: MCP_TOOLS });
+    if (method === 'tools/list') return reply(id, { tools: [...MCP_TOOLS, ...DASHBOARD_TOOLS] });
     if (method === 'tools/call') return this.callTool(request);
     return fail(id, METHOD_NOT_FOUND, `unknown method "${method}"`);
   }
@@ -51,7 +58,7 @@ export class McpService {
       protocolVersion: version,
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
-      instructions: 'Read-only MagicBag business data: live prices and stock from BAS (1С), the business Google Sheets (statistics, products, touches, SMM orders, shift schedule) and manager quality (reply speed, dialog scores). No writes, no purchase prices, no customer personal data.',
+      instructions: 'MagicBag business data: live prices and stock from BAS (1С, read-only), the business Google Sheets (statistics, products, touches, SMM orders, shift schedule), manager quality (reply speed, dialog scores) and the director\'s dashboard (get_dashboard). The only writes are panels on that dashboard (save_dashboard_panel, add_dashboard_rows, delete_dashboard_panel), e.g. ad figures the director gives. No purchase prices, no customer personal data.',
     };
   }
 
@@ -59,6 +66,16 @@ export class McpService {
     const params = request.params as { name?: unknown; arguments?: unknown } | undefined;
     if (typeof params?.name !== 'string') return fail(request.id, INVALID_PARAMS, 'tools/call needs a tool name');
     const input = typeof params.arguments === 'object' && params.arguments !== null && !Array.isArray(params.arguments) ? (params.arguments as { [key: string]: unknown }) : {};
-    return reply(request.id, await runTool({ name: params.name, input, bas: this.bas, sheets: this.sheets, managers: this.managers }));
+    const dashboard = await this.tryDashboardTool({ name: params.name, input });
+    return reply(request.id, dashboard ?? (await runTool({ name: params.name, input, bas: this.bas, sheets: this.sheets, managers: this.managers })));
+  }
+
+  private async tryDashboardTool(params: { name: string; input: { [key: string]: unknown } }): Promise<unknown> {
+    try {
+      return await runDashboardTool({ ...params, data: this.dashboard, panels: this.panels });
+    } catch (error) {
+      this.logger.warn(`Dashboard tool ${params.name} failed: ${(error as Error).message}`);
+      return { content: [{ type: 'text', text: JSON.stringify({ error: 'The dashboard is not reachable right now, try again later' }) }], isError: true };
+    }
   }
 }

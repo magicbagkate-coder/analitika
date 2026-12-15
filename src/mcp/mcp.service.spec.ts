@@ -13,7 +13,7 @@ function build(overrides: { [key: string]: jest.Mock } = {}) {
   };
   const sheets = { listTabs: jest.fn().mockResolvedValue([{ title: 'октябрь', rows: 3, columns: 2 }]), readTab: jest.fn().mockResolvedValue({ values: [['Дата', 'Лиды'], ['14.12', '415'], ['15.12', '380']], loadedAt: 0 }) };
   const managers = { read: jest.fn().mockResolvedValue([{ period: '2026-12-14', manager: 'Оля', replies: 40, median_minutes: 3.5 }]) };
-  return { service: new McpService(bas as never, sheets as never, managers as never), bas, sheets, managers };
+  return { service: new McpService(bas as never, sheets as never, managers as never, { build: jest.fn() } as never, { list: () => [] } as never), bas, sheets, managers };
 }
 
 const call = (service: McpService, name: string, args: unknown) => service.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
@@ -26,10 +26,10 @@ describe('McpService', () => {
     expect(answer?.result).toEqual(expect.objectContaining({ protocolVersion: '2025-03-26', capabilities: { tools: { listChanged: false } } }));
   });
 
-  it('lists the seven read-only tools', async () => {
+  it('lists the data tools and the dashboard tools', async () => {
     const answer = await build().service.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
 
-    expect((answer?.result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)).toEqual(['check_bas_availability', 'find_price_stock', 'list_products', 'get_last_update', 'list_sheets', 'read_sheet', 'manager_metrics']);
+    expect((answer?.result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)).toEqual(['check_bas_availability', 'find_price_stock', 'list_products', 'get_last_update', 'list_sheets', 'read_sheet', 'manager_metrics', 'get_dashboard', 'save_dashboard_panel', 'add_dashboard_rows', 'delete_dashboard_panel']);
   });
 
   it('gives a notification no answer, and refuses batches', async () => {

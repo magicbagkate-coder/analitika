@@ -5,6 +5,9 @@ export const DASHBOARD_SCRIPT = String.raw`
   var css = getComputedStyle(document.documentElement);
   var color = function (name) { return css.getPropertyValue(name).trim(); };
   var charts = [];
+  var lastData = null;
+  var activeTab = 'Главная';
+  var SERIES = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7', '--s8'];
   var fmt = function (n) { return n === null || n === undefined ? '—' : Number(n).toLocaleString('ru-RU'); };
   var pct = function (n) { return n === null || n === undefined ? '—' : String(n).replace('.', ',') + '%'; };
   var day = function (iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) : ''; };
@@ -121,6 +124,45 @@ export const DASHBOARD_SCRIPT = String.raw`
     table(card('Лежит без продаж 4 недели (остаток ≥5)', false, note), ['Модель', 'Продано 4 нед.', 'Остаток', 'Рилсов'], p.lying.map(function (r) { return [r.article, fmt(r.sold_4w), fmt(r.stock), fmt(r.reels)]; }));
   }
 
+  function renderPanel(panel) {
+    var box = card(panel.title, panel.chart === 'table', (panel.note ? panel.note + ' · ' : '') + 'обновлено ' + new Date(panel.updatedAt).toLocaleString('ru-RU'));
+    if (panel.chart === 'table') {
+      table(box, panel.columns, panel.rows.map(function (row) { return row.map(function (cell) { return typeof cell === 'number' ? fmt(cell) : String(cell); }); }));
+      return;
+    }
+    var labels = panel.rows.map(function (row) { return /^\d{4}-\d{2}-\d{2}$/.test(String(row[0])) ? day(String(row[0])) : String(row[0]); });
+    chart(box, panel.chart, labels, panel.columns.slice(1, 9).map(function (column, index) {
+      return { label: column, color: SERIES[index], data: panel.rows.map(function (row) { var value = Number(String(row[index + 1]).replace(/\s/g, '').replace(',', '.')); return isFinite(value) ? value : null; }) };
+    }));
+  }
+  function renderTabs(panels) {
+    var nav = document.getElementById('tabs');
+    nav.textContent = '';
+    var names = ['Главная'];
+    panels.forEach(function (panel) { if (names.indexOf(panel.tab) < 0) names.push(panel.tab); });
+    if (names.indexOf(activeTab) < 0) activeTab = 'Главная';
+    if (names.length === 1) return;
+    names.forEach(function (name) {
+      var button = el('button', { class: name === activeTab ? 'on' : '' }, name);
+      button.addEventListener('click', function () { activeTab = name; render(); });
+      nav.appendChild(button);
+    });
+  }
+  function render() {
+    var data = lastData;
+    charts.forEach(function (c) { c.destroy(); });
+    charts = [];
+    main.textContent = '';
+    var panels = data.panels || [];
+    renderTabs(panels);
+    if (activeTab !== 'Главная') { panels.filter(function (panel) { return panel.tab === activeTab; }).forEach(renderPanel); return; }
+    renderSales(data.sales);
+    renderDynamics(data.dynamics);
+    renderManagers(data.managers);
+    renderTouches(data.touches);
+    renderProducts(data.products);
+    panels.filter(function (panel) { return panel.tab === 'Главная'; }).forEach(renderPanel);
+  }
   function load() {
     document.getElementById('updated').textContent = 'Загружаю…';
     fetch('/dashboard/data', { credentials: 'same-origin' }).then(function (res) {
@@ -128,14 +170,8 @@ export const DASHBOARD_SCRIPT = String.raw`
       return res.json();
     }).then(function (data) {
       if (!data) return;
-      charts.forEach(function (c) { c.destroy(); });
-      charts = [];
-      main.textContent = '';
-      renderSales(data.sales);
-      renderDynamics(data.dynamics);
-      renderManagers(data.managers);
-      renderTouches(data.touches);
-      renderProducts(data.products);
+      lastData = data;
+      render();
       document.getElementById('updated').textContent = 'Обновлено ' + new Date(data.updated_at).toLocaleString('ru-RU');
     }).catch(function () { document.getElementById('updated').textContent = 'Не удалось загрузить — нажмите «Обновить»'; });
   }

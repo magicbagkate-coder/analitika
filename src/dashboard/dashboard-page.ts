@@ -1,7 +1,7 @@
 /** Page shell and texts of the director's dashboard (Russian UI, as the owner and the director read it). */
 const STYLE = `
-:root{--bg:#f6f6f4;--card:#fff;--ink:#191919;--ink2:#666;--line:#e4e4e0;--s1:#257de0;--s2:#f47230;--s3:#00b894;--good:#0aac23;--bad:#dc3c3d}
-@media (prefers-color-scheme:dark){:root{--bg:#111;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;--s1:#338ced;--s2:#e76624;--s3:#00a888;--good:#0aac23;--bad:#eb6263}}
+:root{--bg:#f6f6f4;--card:#fff;--ink:#191919;--ink2:#666;--line:#e4e4e0;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647;--good:#0aac23;--bad:#dc3c3d}
+@media (prefers-color-scheme:dark){:root{--bg:#111;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263;--good:#0aac23;--bad:#eb6263}}
 *{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
 header{padding:16px 20px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
 h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 10px}.muted{color:var(--ink2);font-size:12px}
@@ -13,6 +13,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:5px 8px;b
 th:first-child,td:first-child{text-align:left;white-space:normal}th{color:var(--ink2);font-weight:500}
 .chart{position:relative;height:220px}button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 form{max-width:320px;margin:15vh auto;background:var(--card);padding:24px;border-radius:12px;border:1px solid var(--line);display:grid;gap:12px}
+nav{display:flex;gap:6px;flex-wrap:wrap;padding:0 20px 12px}nav button.on{background:var(--ink);color:var(--card)}
 input{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}.err{color:var(--bad)}`;
 
 const shell = (body: string, script = ''): string =>
@@ -23,7 +24,7 @@ export const loginPage = (failed: boolean): string =>
 
 export const dashboardPage = (): string =>
   shell(
-    '<header><h1>MagicBag — дашборд директора</h1><span class="muted" id="updated">Загружаю…</span><button id="refresh">Обновить</button></header><main id="main"></main>',
+    '<header><h1>MagicBag — дашборд директора</h1><span class="muted" id="updated">Загружаю…</span><button id="refresh">Обновить</button></header><nav id="tabs"></nav><main id="main"></main>',
     '<script src="/dashboard/chart.js"></script><script src="/dashboard/app.js"></script>',
   );
 

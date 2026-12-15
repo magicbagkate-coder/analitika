@@ -1,0 +1,77 @@
+import type { ToolDefinition, ToolResult } from '../mcp/mcp.types';
+
+import { DashboardDataService } from './dashboard-data.service';
+import { checkPanel, checkRows, DashboardPanelsService, PANEL_LIMITS } from './dashboard-panels.service';
+
+type ToolInput = { [key: string]: unknown };
+// The connector's one OAuth scope covers these too: they write only the dashboard's own panels, never 1С or the sheets.
+const AUTH = { securitySchemes: [{ type: 'oauth2', scopes: ['read'] }] };
+const READS = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const CELLS = { type: 'array', items: { type: 'array', items: { type: ['string', 'number'] } } };
+const PAGE = 'https://trendmagic.duckdns.org/dashboard';
+
+export const DASHBOARD_TOOLS: ToolDefinition[] = [
+  {
+    name: 'get_dashboard',
+    description: `Everything the director's page ${PAGE} shows, as data: sales (last 7 days vs previous 7, 14 days by day, by source), money per manager (latest screenshot), manager speed and scores, bot touches by week, products (top, ending, lying) with live 1С stock, and every panel added with save_dashboard_panel. Draw it as the dashboard when asked. Takes up to ~20 s the first time.`,
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: READS,
+    _meta: AUTH,
+  },
+  {
+    name: 'save_dashboard_panel',
+    description: `Add a panel to the director's page (${PAGE}) or replace the panel with the same id: a table or a line/bar chart on a tab (a new tab name makes a new tab). For charts the first column is the x axis (dates as YYYY-MM-DD), other columns are numeric series. Use it for data the server does not have, e.g. ad spend the director gives you. Up to ${PANEL_LIMITS.panels} panels, ${PANEL_LIMITS.columns} columns, ${PANEL_LIMITS.rows} rows.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,39}$', description: 'stable id, e.g. "ads-daily"' },
+        tab: { type: 'string', maxLength: 40, description: 'tab of the page, e.g. «Реклама»' },
+        title: { type: 'string', maxLength: 120 },
+        chart: { type: 'string', enum: ['table', 'line', 'bar'] },
+        columns: { type: 'array', items: { type: 'string', maxLength: 60 }, minItems: 1, maxItems: PANEL_LIMITS.columns },
+        rows: CELLS,
+        note: { type: 'string', maxLength: PANEL_LIMITS.note, description: 'where the figures come from' },
+      },
+      required: ['id', 'tab', 'title', 'chart', 'columns', 'rows'],
+      additionalProperties: false,
+    },
+    annotations: WRITES,
+    _meta: AUTH,
+  },
+  {
+    name: 'add_dashboard_rows',
+    description: 'Add rows to a panel made with save_dashboard_panel, e.g. today\'s ad spend. A row whose first cell (date, campaign) is already there replaces that row.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', maxLength: 40 }, rows: CELLS }, required: ['id', 'rows'], additionalProperties: false },
+    annotations: WRITES,
+    _meta: AUTH,
+  },
+  {
+    name: 'delete_dashboard_panel',
+    description: 'Remove a panel added with save_dashboard_panel (the built-in blocks cannot be removed).',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', maxLength: 40 } }, required: ['id'], additionalProperties: false },
+    annotations: { ...WRITES, destructiveHint: true },
+    _meta: AUTH,
+  },
+];
+
+const asResult = (payload: unknown, isError = false): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(payload) }], isError });
+const outcome = (saved: unknown): ToolResult => (typeof saved === 'string' ? asResult({ error: saved }, true) : asResult({ saved, page: PAGE }));
+
+/** Runs a dashboard tool, or returns null when the name is not one of them. */
+export async function runDashboardTool(params: { name: string; input: ToolInput; data: DashboardDataService; panels: DashboardPanelsService }): Promise<ToolResult | null> {
+  const { name, input, panels } = params;
+  if (name === 'get_dashboard') return asResult({ page: PAGE, ...(await params.data.build()) });
+  if (name === 'save_dashboard_panel') {
+    const panel = checkPanel(input);
+    return outcome(typeof panel === 'string' ? panel : panels.save(panel));
+  }
+  if (name === 'add_dashboard_rows') {
+    const panel = panels.list().find((item) => item.id === input.id);
+    if (!panel) return asResult({ error: `no panel "${String(input.id)}"; panels: ${panels.list().map((item) => item.id).join(', ') || 'none yet'}` }, true);
+    const rows = checkRows({ rows: input.rows, width: panel.columns.length });
+    return outcome(typeof rows === 'string' ? rows : panels.addRows({ id: panel.id, rows }));
+  }
+  if (name === 'delete_dashboard_panel') return panels.remove(String(input.id)) ? asResult({ deleted: input.id }) : asResult({ error: `no panel "${String(input.id)}"` }, true);
+  return null;
+}
