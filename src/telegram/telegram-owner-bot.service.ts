@@ -22,12 +22,15 @@ export type OwnerBotHandlers = {
 /** A file the owner sent the bot (her 1С stock export, 2026-12-10). Returns a reply, or null when the file is not for this handler. */
 export type OwnerDocument = { fileId: string; fileName: string };
 export type DocumentHandler = (document: OwnerDocument) => Promise<string | null>;
+/** A photo the owner sent the bot (a screenshot of the managers' figures, 2026-12-15); the largest size Telegram keeps. */
+export type OwnerPhoto = { fileId: string; caption: string };
+export type PhotoHandler = (photo: OwnerPhoto) => Promise<string | null>;
 
 type InlineButton = { text: string; callback_data?: string };
 
 type TelegramUpdate = {
   update_id: number;
-  message?: { chat: { id: number }; text?: string; date: number; document?: { file_id: string; file_name?: string } };
+  message?: { chat: { id: number }; text?: string; caption?: string; date: number; document?: { file_id: string; file_name?: string }; photo?: Array<{ file_id: string; width: number; height: number }> };
   callback_query?: { id: string; data?: string; message?: { message_id: number; chat: { id: number }; reply_markup?: { inline_keyboard?: InlineButton[][] } } };
 };
 
@@ -45,6 +48,7 @@ export class TelegramOwnerBotService {
   private nextOffset: number | undefined;
   private polling = false;
   private readonly documentHandlers: DocumentHandler[] = [];
+  private readonly photoHandlers: PhotoHandler[] = [];
 
   constructor(
     private readonly httpService: HttpService,
@@ -63,6 +67,10 @@ export class TelegramOwnerBotService {
   /** Other modules take the owner's files this way; the one poll loop of startPolling serves them all. */
   onDocument(handler: DocumentHandler): void {
     this.documentHandlers.push(handler);
+  }
+
+  onPhoto(handler: PhotoHandler): void {
+    this.photoHandlers.push(handler);
   }
 
   /** The bytes of a file the owner sent (Bot API getFile, then the file URL; bot files are up to 20 MB). */
@@ -119,9 +127,25 @@ export class TelegramOwnerBotService {
       await this.handleDocument({ fileId: message.document.file_id, fileName: message.document.file_name ?? '' });
       return;
     }
+    if (message?.photo?.length && isFresh && String(message.chat.id) === ownerChatId) {
+      const largest = [...message.photo].sort((first, second) => second.width * second.height - first.width * first.height)[0];
+      await this.handlePhoto({ fileId: largest.file_id, caption: message.caption ?? '' });
+      return;
+    }
     if (message?.text && isFresh && String(message.chat.id) === ownerChatId) {
       const reply = await params.handlers.onText(message.text);
       if (reply) await this.telegramService.sendOwnerMessage(reply);
+    }
+  }
+
+  private async handlePhoto(photo: OwnerPhoto): Promise<void> {
+    if (this.photoHandlers.length === 0) this.logger.warn('The owner sent a photo, but nothing takes photos');
+    for (const handler of this.photoHandlers) {
+      const reply = await handler(photo);
+      if (reply) {
+        await this.telegramService.sendOwnerMessage(reply);
+        return;
+      }
     }
   }
 

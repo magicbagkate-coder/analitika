@@ -26,7 +26,9 @@ export type GeminiResponse = { candidates?: GeminiCandidate[]; usageMetadata?: G
 
 export type GeminiRequest = {
   contents: GeminiContent[];
-  tools: Array<{ functionDeclarations: GeminiFunctionDeclaration[] }>;
+  tools?: Array<{ functionDeclarations: GeminiFunctionDeclaration[] }>;
+  /** JSON answers in a given shape, for reading a picture into fields. */
+  generationConfig?: { responseMimeType: string; responseSchema: unknown };
   systemInstruction?: { parts: GeminiPart[] };
   /** ANY = the model must call one of the tools on every step, like Claude's forced tool use. */
   toolConfig?: { functionCallingConfig: { mode: 'ANY' | 'AUTO' } };

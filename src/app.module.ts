@@ -6,6 +6,7 @@ import { DailyStatsStoreModule } from './daily-stats-store/daily-stats-store.mod
 import { DatabaseModule } from './database/database.module';
 import { EvaluationModule } from './evaluation/evaluation.module';
 import { JuniorManagerModule } from './junior-manager/junior-manager.module';
+import { ManagerDynamicsModule } from './manager-dynamics/manager-dynamics.module';
 import { McpModule } from './mcp/mcp.module';
 import { LogsModule } from './logs/logs.module';
 import { ManagerTrendsModule } from './manager-trends/manager-trends.module';
@@ -77,6 +78,7 @@ import { TouchModule } from './touch/touch.module';
     TouchModule,
     JuniorManagerModule,
     McpModule,
+    ManagerDynamicsModule,
   ],
 })
 export class AppModule {}
