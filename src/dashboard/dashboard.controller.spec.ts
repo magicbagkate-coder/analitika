@@ -71,3 +71,12 @@ describe('DashboardController', () => {
     expect(locked.cookie).toBeUndefined();
   });
 });
+
+describe('DashboardController chart library', () => {
+  it('serves the bundled Chart.js file', () => {
+    const controller = new DashboardController({ getMcpOAuthPasswordHash: () => null } as never, {} as never);
+    const captured: Captured = { status: 200, body: null };
+    controller.chartLibrary(request({}), fakeResponse(captured));
+    expect(String(captured.body)).toContain('Chart');
+  });
+});

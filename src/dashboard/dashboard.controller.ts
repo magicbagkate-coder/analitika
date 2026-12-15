@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Logger, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { AppConfigService } from '../config/app-config.service';
 import { clientAddress } from '../mcp/client-address';
@@ -70,7 +71,7 @@ export class DashboardController {
   @Get('chart.js')
   chartLibrary(@Req() request: Request, @Res() response: Response): void {
     if (!this.guard(request, response)) return;
-    this.chartScript ??= readFileSync(require.resolve('chart.js/dist/chart.umd.min.js'), 'utf8');
+    this.chartScript ??= readFileSync(join(dirname(require.resolve('chart.js')), 'chart.umd.min.js'), 'utf8');
     response.set({ ...SECURITY_HEADERS, 'Cache-Control': 'public, max-age=86400' }).type('application/javascript').send(this.chartScript);
   }
 
