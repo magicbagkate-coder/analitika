@@ -38,6 +38,6 @@ describe('parseProducts', () => {
     const result = parseProducts(rows);
 
     expect(result.weeks).toEqual(['24,11-01,12', '02-08,12']);
-    expect(result.products).toEqual([{ article: '18297 BLACK', name: 'BALINA рюкзак 18297 BLACK', weeks: [{ week: '24,11-01,12', sold: 0 }, { week: '02-08,12', sold: 3 }], stock: 2, reels: 2 }]);
+    expect(result.products).toEqual([{ article: '18297 BLACK', name: 'BALINA рюкзак 18297 BLACK', arrived: '2026-10-02', weeks: [{ week: '24,11-01,12', sold: 0 }, { week: '02-08,12', sold: 3 }], stock: 2, reels: 2 }]);
   });
 });

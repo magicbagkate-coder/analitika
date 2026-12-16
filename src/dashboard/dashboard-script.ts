@@ -132,7 +132,7 @@ ${SHIFT_RENDERERS}
     var row = function (r) { return [r.article, fmt(r.sold_2w), fmt(r.stock), fmt(r.reels)]; };
     table(top, ['Модель', 'Продано', 'Остаток', 'Рилсов'], p.top.map(row));
     table(card('Заканчивается (продаётся, остатка мало)', false, note), ['Модель', 'Продано', 'Остаток', 'Рилсов'], p.ending.map(row));
-    table(card('Лежит без продаж 4 недели (остаток ≥5)', false, note), ['Модель', 'Продано 4 нед.', 'Остаток', 'Рилсов'], p.lying.map(function (r) { return [r.article, fmt(r.sold_4w), fmt(r.stock), fmt(r.reels)]; }));
+    table(card('Лежит без продаж 4 недели (остаток ≥5)', false, note + '; только товар, пришедший больше 4 недель назад'), ['Модель', 'Продано 4 нед.', 'Остаток', 'Рилсов'], p.lying.map(function (r) { return [r.article, fmt(r.sold_4w), fmt(r.stock), fmt(r.reels)]; }));
   }
 
   function renderPanel(panel) {

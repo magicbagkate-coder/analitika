@@ -13,6 +13,7 @@ import { parseProducts } from './parse-products';
 import { parseStatistics, type StatisticsDay } from './parse-statistics';
 
 const DAY_MS = 86_400_000;
+const LYING_DAYS = 28;
 const CHARTED_SOURCES = ['Instagram 1', 'Instagram 2'];
 const kyivDate = (date: Date): string => date.toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
 const pct = (part: number, total: number): number | null => (total > 0 ? Math.round((part / total) * 1000) / 10 : null);
@@ -76,10 +77,12 @@ export class DashboardDataService {
     const recent = (product: (typeof products)[number], count: number): number => product.weeks.slice(-count).reduce((sum, week) => sum + week.sold, 0);
     const live = new Map((await this.bas.listAll()).rows.map((row) => [row.article.toUpperCase().replace(/\s+/g, ' '), row.stock_sale_warehouses]));
     const stockOf = (article: string): number | null => live.get(article.toUpperCase().replace(/\s+/g, ' ')) ?? null;
-    const sellers = products.map((product) => ({ article: product.article, name: product.name, sold_2w: recent(product, 2), sold_4w: recent(product, 4), stock: stockOf(product.article), reels: product.reels }));
+    const sellers = products.map((product) => ({ article: product.article, name: product.name, arrived: product.arrived, sold_2w: recent(product, 2), sold_4w: recent(product, 4), stock: stockOf(product.article), reels: product.reels }));
     const top = [...sellers].sort((a, b) => b.sold_2w - a.sold_2w).filter((row) => row.sold_2w > 0).slice(0, 10);
     const ending = sellers.filter((row) => row.sold_2w >= 2 && row.stock !== null && row.stock <= Math.max(2, Math.round(row.sold_2w / 2))).sort((a, b) => b.sold_2w - a.sold_2w).slice(0, 15);
-    const lying = sellers.filter((row) => row.sold_4w === 0 && (row.stock ?? 0) >= 5).sort((a, b) => (b.stock ?? 0) - (a.stock ?? 0)).slice(0, 15);
+    // Only goods that were already here 4 weeks ago: a fresh arrival has not had the time to sell (owner, 2026-12-16).
+    const settled = kyivDate(new Date(Date.now() - LYING_DAYS * DAY_MS));
+    const lying = sellers.filter((row) => row.sold_4w === 0 && (row.stock ?? 0) >= 5 && (row.arrived === null || row.arrived <= settled)).sort((a, b) => (b.stock ?? 0) - (a.stock ?? 0)).slice(0, 15);
     return { weeks: weeks.slice(-4), top, ending, lying };
   }
 
