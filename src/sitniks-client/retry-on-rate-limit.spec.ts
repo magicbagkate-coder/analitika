@@ -75,11 +75,23 @@ describe('retryOnRateLimit', () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 
-  it('does not retry an error that is not an HTTP answer at all (timeout, network)', async () => {
+  it('does not retry a response timeout: Sitniks may have done the work already', async () => {
     const request = jest.fn().mockRejectedValue(new Error('timeout of 30000ms exceeded'));
 
     await expect(retryOnRateLimit(request, { sleep })).rejects.toThrow('timeout');
 
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('repeats a request that never reached Sitniks, twice, then gives up', async () => {
+    const blip = new Error('connect ETIMEDOUT 104.18.4.196:443; connect ENETUNREACH 2606:4700::6812:4c4:443 - Local (:::0)');
+    const recovering = jest.fn().mockRejectedValueOnce(blip).mockResolvedValue('ok');
+
+    await expect(retryOnRateLimit(recovering, { sleep })).resolves.toBe('ok');
+    expect(sleep).toHaveBeenCalledWith(5_000);
+
+    const down = jest.fn().mockRejectedValue(blip);
+    await expect(retryOnRateLimit(down, { sleep })).rejects.toThrow('connect ETIMEDOUT');
+    expect(down).toHaveBeenCalledTimes(3);
   });
 });
