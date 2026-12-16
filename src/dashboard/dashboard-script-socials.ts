@@ -20,6 +20,13 @@ export const SOCIAL_RENDERERS = String.raw`
     dayBox.appendChild(tiles);
     var cell = function (now, prev) { if (now === null) return '—'; if (prev === null || prev === undefined) return fmt(now); var diff = now - prev; return fmt(now) + ' (' + (diff === 0 ? 'так же' : (diff > 0 ? '▲ +' : '▼ ') + Math.abs(diff)) + ')'; };
     table(dayBox, ['Аккаунт', 'Рилсов', 'Постов'], last.accounts.map(function (x) { var prev = before ? before.accounts.filter(function (y) { return y.account === x.account; })[0] : null; return [x.account, cell(x.reels, prev ? prev.reels : null), cell(x.posts, prev ? prev.posts : null)]; }));
+    var short = function (name) { return name.replace('Instagram ', 'Инст ').replace('Facebook ', 'ФБ '); };
+    var daily = card('Рилсы и посты по дням', true, period + '; в скобках — к предыдущему дню; по аккаунтам: рилсы / посты');
+    var rows = m.days.map(function (d, index) {
+      var prev = index > 0 ? m.days[index - 1] : null;
+      return [day(d.date), cell(dayTotal(d, 'reels'), prev ? dayTotal(prev, 'reels') : null), cell(dayTotal(d, 'posts'), prev ? dayTotal(prev, 'posts') : null)].concat(d.accounts.map(function (x) { return (x.reels === null ? '—' : fmt(x.reels)) + ' / ' + (x.posts === null ? '—' : fmt(x.posts)); }));
+    }).reverse();
+    table(daily, ['Дата', 'Рилсов всего', 'Постов всего'].concat(s.accounts.map(function (a) { return short(a.account); })), rows);
     table(card('Рилсы и посты за месяц', false, period), ['Аккаунт', 'Рилсов', 'Постов', 'Всего'], m.totals.map(function (t) { return [t.account, fmt(t.reels), fmt(t.posts), t.reels === null && t.posts === null ? '—' : fmt((t.reels || 0) + (t.posts || 0))]; }));
     var labels = m.days.map(function (d) { return day(d.date); });
     var perDay = function (key) { return s.accounts.map(function (a, index) { return { label: a.account, color: SERIES[index], data: m.days.map(function (d) { var hit = d.accounts.filter(function (x) { return x.account === a.account; })[0]; return hit ? hit[key] : null; }) }; }); };
