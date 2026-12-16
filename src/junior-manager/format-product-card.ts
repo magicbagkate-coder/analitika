@@ -9,6 +9,10 @@ function describeColourName(colour: ProductColour): string {
   return words ? ` [у 1С: ${words}]` : '';
 }
 
+/** Himawari backpacks are water-repellent textile, not plain «текстиль» as 1С names them (owner, 2026-12-16). */
+const HIMAWARI_MATERIAL = 'Матеріал: водовідштовхувальний текстиль (так і кажи клієнтці, не просто «текстиль»)';
+const isHimawari = (product: Product): boolean => [product.title, ...product.names].some((name) => /HIMAWARI/i.test(name));
+
 /** One product as the agent reads it in a search result: only facts from the stock, price and size files. */
 export function formatProductCard(product: Product): string {
   const pricesDiffer = new Set(product.colours.map((colour) => colour.price).filter((price) => price !== undefined)).size > 1;
@@ -22,6 +26,7 @@ export function formatProductCard(product: Product): string {
     product.names.length > 0 ? `З 1С: ${product.names.slice(0, 3).join(' | ')}` : '',
     priceLine,
     product.look ? `Вигляд (з фото): ${product.look}` : '',
+    isHimawari(product) ? HIMAWARI_MATERIAL : '',
     `Розмір: ${product.size ?? 'невідомий — не вигадуй'}`,
     `Кольори в наявності: ${colours}`,
     formatPhotoMenu(product),
