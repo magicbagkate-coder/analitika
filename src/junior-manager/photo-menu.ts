@@ -9,15 +9,25 @@ const compact = (text: string): string => text.toUpperCase().replace(/УЦІНК
 
 type Numbered = { number: number; tag: PhotoTag };
 
-/** The colour word of a variant: "L6137-F D.APRICOT" of model "L6137-F" is "D.APRICOT". */
-function colourOf(product: Product, variant: string): string {
-  return variant.toUpperCase().startsWith(product.key.toUpperCase()) ? variant.slice(product.key.length).trim() : variant;
+/**
+ * The colour word of a variant or a colour the agent asks for: "L6137-F D.APRICOT" → "D.APRICOT", "9001-01 BLACK_АКЦІЯ" → "BLACK_АКЦІЯ"
+ * (the «АКЦІЯ» mark is dropped when comparing; 2026-12-16: a photo key like 9001 holds the models 9001-01, 9001-03 …, so cutting the key off left "-01 BLACK" and no photo matched).
+ */
+export function colourWord(text: string): string {
+  const words = text.trim().split(/\s+/);
+  const colour = words.length > 1 && /\d/.test(words[0]) ? words.slice(1).join(' ') : text.trim();
+  return colour;
+}
+
+/** Whether two colour names mean the same colour, whatever model prefix or «АКЦІЯ» mark they carry. */
+export function sameColour(first: string, second: string): boolean {
+  const wanted = compact(colourWord(first));
+  return wanted.length > 0 && wanted === compact(colourWord(second));
 }
 
 function photosOfColour(photos: Numbered[], colour: string): number[] {
-  const wanted = compact(colour);
   return photos
-    .filter((photo) => wanted.length > 0 && compact(photo.tag.colour) === wanted && VIEW_ORDER.includes(photo.tag.view))
+    .filter((photo) => sameColour(photo.tag.colour, colour) && VIEW_ORDER.includes(photo.tag.view))
     .sort((first, second) => VIEW_ORDER.indexOf(first.tag.view) - VIEW_ORDER.indexOf(second.tag.view))
     .slice(0, PER_COLOUR)
     .map((photo) => photo.number);
@@ -32,7 +42,7 @@ export function formatPhotoMenu(product: Product): string {
   const photos: Numbered[] = (product.photoTags ?? []).flatMap((tag, index) => (tag ? [{ number: index + 1, tag }] : []));
   if (photos.length === 0) return `Фото для клієнтки: ${product.photoIds.length} шт, ще не розмічені — переглянь view_photos перед вибором.`;
   const byColour = product.colours.map((colour) => {
-    const word = colourOf(product, colour.variant);
+    const word = colourWord(colour.variant);
     const numbers = photosOfColour(photos, word);
     return `${word} — ${numbers.length > 0 ? numbers.join(', ') : 'без фото (опиши словами; фото надішле менеджер)'}`;
   });

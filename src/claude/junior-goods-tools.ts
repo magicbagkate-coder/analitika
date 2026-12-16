@@ -1,5 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
+import { sameColour } from '../junior-manager/photo-menu';
+
 export type ProductLookup = (params: { query: string; maxPrice?: number }) => string;
 /** A small preview of one catalogue photo with what it shows (colour and view) once it is tagged. */
 /** Where the picture comes from: a small public copy, or the bytes of an arrival photo (those are only for recognition, never sent). */
@@ -63,13 +65,11 @@ export function runGoodsTool(call: GoodsToolCall, access: GoodsAccess): ResultCo
   return showPhotos({ article, previews, from, colour: typeof input.colour === 'string' ? input.colour : '', view: typeof input.view === 'string' ? input.view : '' });
 }
 
-const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
-
 /** Four photos of the model, optionally only one colour and/or one kind of shot (owner, 2026-12-11: «почему она не нашла сумку раскрытую?»). */
 function showPhotos(params: { article: string; previews: PhotoPreview[]; from: number; colour: string; view: string }): ResultContent {
   const { article, previews, from, colour, view } = params;
   const numbered = previews.map((preview, index) => ({ ...preview, number: index + 1 }));
-  const filtered = numbered.filter((item) => (colour === '' || compact(item.colour ?? '') === compact(colour)) && (view === '' || item.view === view) && !(item.view === 'open' && item.sameModel !== 'yes'));
+  const filtered = numbered.filter((item) => (colour === '' || sameColour(item.colour ?? '', colour)) && (view === '' || item.view === view) && !(item.view === 'open' && item.sameModel !== 'yes'));
   if (filtered.length === 0) return `Фото моделі "${article}" з такими ознаками (колір "${colour}", вид "${view}") немає: такого фото в базі немає. Більше цей колір не шукай і інші фільтри не пробуй: відповідай без фото цього кольору (опиши словами), а менеджер надішле фото.`;
   const shown = filtered.slice(from - 1, from - 1 + PHOTOS_PER_VIEW);
   const label = (item: (typeof numbered)[number]): string => (item.reference ? `Фото з приходу ${item.number} (ТІЛЬКИ для розпізнавання моделі, клієнтці НЕ надсилати; на ньому можуть бути кілька кольорів):` : `Фото ${item.number}${item.colour ? ` (колір ${item.colour}, вид ${item.view})` : ''}:`);

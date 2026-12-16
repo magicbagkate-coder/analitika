@@ -1,6 +1,6 @@
 import type { Product } from './shop-data.types';
 
-import { formatPhotoMenu } from './photo-menu';
+import { colourWord, formatPhotoMenu, sameColour } from './photo-menu';
 
 const product = (overrides: Partial<Product>): Product => ({ key: 'L6137-F', title: '', names: [], price: 2360, size: null, colours: [], photoIds: [], ...overrides });
 
@@ -38,5 +38,21 @@ describe('formatPhotoMenu', () => {
 
   it('tells there is nothing to send when the model has no catalogue photo', () => {
     expect(formatPhotoMenu(product({}))).toContain('жодного');
+  });
+});
+
+describe('colours of a family photo key', () => {
+  it('finds the photos of 9001-01 BLACK_АКЦІЯ under the key 9001', () => {
+    const menu = formatPhotoMenu(product({ key: '9001', colours: [{ variant: '9001-01 BLACK_АКЦІЯ', available: 4 }], photoIds: ['a', 'b'], photoTags: [{ colour: 'BORDO', view: 'front' }, { colour: 'BLACK', view: 'on_model' }] }));
+
+    expect(menu).toContain('BLACK_АКЦІЯ — 2');
+  });
+
+  it('reads the colour word and compares colours whatever the prefix', () => {
+    expect(colourWord('9001-01 BLACK_АКЦІЯ')).toBe('BLACK_АКЦІЯ');
+    expect(colourWord('L6137-F D.APRICOT')).toBe('D.APRICOT');
+    expect(colourWord('D.APRICOT')).toBe('D.APRICOT');
+    expect(sameColour('BLACK', '9001-01 BLACK_АКЦІЯ')).toBe(true);
+    expect(sameColour('BLACK', 'D.BLACK')).toBe(false);
   });
 });
