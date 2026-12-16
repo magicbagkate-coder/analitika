@@ -26,23 +26,28 @@ describe('findPendingTurn', () => {
       messagesNewestFirst: [message({ id: 'c2', minutesAgo: 2, fromClient: true }), message({ id: 'c1', minutesAgo: 3, fromClient: true }), message({ id: 's1', minutesAgo: 10, fromClient: false, text: 'Мене звати Аліна' })],
     });
 
-    expect(turn).toEqual({ due: true, greeted: true, greetedAfterPhoto: false, clientMessages: [expect.objectContaining({ id: 'c1' }), expect.objectContaining({ id: 'c2' })] });
+    expect(turn).toEqual({ due: true, greeted: true, helloPending: false, clientMessages: [expect.objectContaining({ id: 'c1' }), expect.objectContaining({ id: 'c2' })] });
   });
 
   it('waits while the client may still be typing, but already tells whether she was greeted (the greeting must not wait)', () => {
     const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 0.2, fromClient: true })] });
-    expect(turn).toEqual({ due: false, reason: 'client-typing', greeted: false, greetedAfterPhoto: false, clientMessages: [expect.objectContaining({ id: 'c1' })] });
+    expect(turn).toEqual({ due: false, reason: 'client-typing', greeted: false, helloPending: false, clientMessages: [expect.objectContaining({ id: 'c1' })] });
   });
 
-  it('keeps the greeting as done when she writes more after her photo (it must not repeat on every message)', () => {
-    const photo = { ...message({ id: 'c1', minutesAgo: 1, fromClient: true }), messageType: 'image' } as ChatMessage;
-    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c3', minutesAgo: 0.1, fromClient: true, text: 'і чи є фото всередині?' }), message({ id: 'c2', minutesAgo: 0.3, fromClient: true, text: 'ціна?' }), message({ id: 's1', minutesAgo: 0.6, fromClient: false, text: 'Мене звати Аліна' }), photo] });
-    expect(turn).toMatchObject({ due: false, reason: 'client-typing', greeted: true, greetedAfterPhoto: true });
+  it('keeps one conversation while she sends new screenshots without a new hello (owner, 2026-12-16)', () => {
+    const photo = { ...message({ id: 'c3', minutesAgo: 2, fromClient: true, text: '' }), messageType: 'image' } as ChatMessage;
+    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [photo, message({ id: 's2', minutesAgo: 5, fromClient: false, text: 'Це рюкзак Himawari' }), message({ id: 's1', minutesAgo: 9, fromClient: false, text: 'Мене звати Аліна' }), message({ id: 'c1', minutesAgo: 10, fromClient: true, text: 'Добрий день' })] });
+    expect(turn).toMatchObject({ due: true, greeted: true, helloPending: false });
   });
 
-  it('knows a greeting was sent after her newest message', () => {
-    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 's1', minutesAgo: 0.1, fromClient: false, text: 'Мене звати Аліна' }), message({ id: 'c1', minutesAgo: 0.3, fromClient: true })] });
-    expect(turn).toMatchObject({ due: false, reason: 'client-typing', greeted: true, greetedAfterPhoto: true });
+  it('starts a new conversation when she says hello again after the greeting', () => {
+    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c2', minutesAgo: 2, fromClient: true, text: 'Доброго дня! Скільки коштує?' }), message({ id: 's2', minutesAgo: 5, fromClient: false, text: 'Це рюкзак' }), message({ id: 's1', minutesAgo: 9, fromClient: false, text: 'Мене звати Аліна' })] });
+    expect(turn).toMatchObject({ due: true, greeted: true, helloPending: true });
+  });
+
+  it('does not take a hello the greeting already answered for a new one', () => {
+    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 's1', minutesAgo: 0.1, fromClient: false, text: 'Мене звати Аліна' }), message({ id: 'c1', minutesAgo: 0.3, fromClient: true, text: 'Привіт' })] });
+    expect(turn).toMatchObject({ due: false, reason: 'client-typing', greeted: true, helloPending: false });
   });
 
   it('does nothing when the shop spoke last or the Meta window is closed', () => {

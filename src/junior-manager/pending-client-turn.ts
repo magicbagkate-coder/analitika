@@ -2,16 +2,19 @@ import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages
 
 import { ANSWER_WINDOW_MS, CLIENT_QUIET_MS, GREETING_MARKER, LOOKING_TEXT } from './junior-manager.constants';
 
-/** `greeted`: the shop greeted her recently; `greetedAfterPhoto`: that greeting came after her newest photo of this turn (after her newest message when there is no photo), so more messages from her do not call for a new greeting. */
+/** `greeted`: the shop greeted her recently; `helloPending`: she said hello («Добрий день», «Привіт»…) after the shop's last greeting — in the test status that starts a new test conversation. */
 export type PendingTurn =
-  | { due: true; clientMessages: ChatMessage[]; greeted: boolean; greetedAfterPhoto: boolean }
-  | { due: false; reason: 'client-typing'; clientMessages: ChatMessage[]; greeted: boolean; greetedAfterPhoto: boolean }
+  | { due: true; clientMessages: ChatMessage[]; greeted: boolean; helloPending: boolean }
+  | { due: false; reason: 'client-typing'; clientMessages: ChatMessage[]; greeted: boolean; helloPending: boolean }
   | { due: false; reason: 'shop-spoke-last' | 'window-closed' | 'empty' };
 
 /**
  * The greeting, the video card and «Хвилинку, дивлюсь» go out before the real answer. They are not an answer: if the answer
  * then fails, the client is still waiting, and a retry must see that (2026-12-10).
  */
+/** «Добрий день», «Доброго вечора», «Вітаю», «Привіт», «Здравствуйте»…: JS \b does not work with Cyrillic, hence the explicit word ends. */
+const HELLO = /(^|[^а-яіїєґa-z])(добр(ий|ого|ый|ое|ого|ий)\s+(день|дня|вечір|вечора|вечер|ранок|ранку|утро|утра)|вітаю|привіт|привет|здравствуй|здрастуй|здраст|hello|hi)(?=[^а-яіїєґa-z]|$)/i;
+
 function isInterim(message: ChatMessage): boolean {
   const text = (message.text ?? '').trim();
   return text.includes(GREETING_MARKER) || text === LOOKING_TEXT || (message.messageType === 'video' && text.length === 0);
@@ -39,8 +42,8 @@ export function findPendingTurn(params: { messagesNewestFirst: ChatMessage[]; cl
   const sinceAnswer = firstAnswerIndex === -1 ? conversation : conversation.slice(0, firstAnswerIndex);
   const greetings = messagesNewestFirst.filter((message) => !isClient(message) && (message.text ?? '').includes(GREETING_MARKER));
   const greeted = greetings.some((message) => now.getTime() - Date.parse(message.createdAt) < params.greetingFreshMs);
-  const anchor = sinceAnswer.find((message) => message.messageType === 'image') ?? newest;
-  const greetedAfterPhoto = greetings.some((message) => Date.parse(message.createdAt) > Date.parse(anchor.createdAt));
-  const turn = { clientMessages: [...sinceAnswer].reverse(), greeted, greetedAfterPhoto };
+  const lastGreeting = Math.max(0, ...greetings.map((message) => Date.parse(message.createdAt)));
+  const helloPending = sinceAnswer.some((message) => isClient(message) && HELLO.test(message.text ?? '') && Date.parse(message.createdAt) > lastGreeting);
+  const turn = { clientMessages: [...sinceAnswer].reverse(), greeted, helloPending };
   return age < CLIENT_QUIET_MS ? { due: false, reason: 'client-typing', ...turn } : { due: true, ...turn };
 }
