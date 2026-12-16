@@ -1,0 +1,23 @@
+/** Browser code of the «Соцсети» block (owner, 2026-12-16): Instagram 1/2 and Facebook 1/2 from the Meta agent's sheet. Uses the page script's helpers. */
+export const SOCIAL_RENDERERS = String.raw`
+  function socialCell(now, before) {
+    if (now === null || now === undefined) return '—';
+    if (before === null || before === undefined || before === 0) return fmt(now);
+    var change = Math.round(((now - before) / before) * 100);
+    return fmt(now) + ' (' + (change === 0 ? 'так же' : (change > 0 ? '▲ +' : '▼ ') + Math.abs(change) + '%') + ')';
+  }
+  function renderSocials(s) {
+    var box = card('Соцсети — последние 7 дней', true, s && s.window ? 'с ' + day(s.window[0]) + ' по ' + day(s.window[1]) + ' (сутки Meta: 10:00–10:00 по Киеву); таблица «Соцсети MagicBag», заполняет агент Meta; в скобках — к предыдущим 7 дням; охват — сумма дневных охватов' : '');
+    if (failed(box, s)) return;
+    if (!s.accounts || !s.accounts.length) { box.appendChild(el('div', { class: 'muted' }, 'пока нет данных')); return; }
+    table(box, ['Аккаунт', 'Охват', 'Просмотры', 'Взаимодействия', 'Комментарии', 'Визиты профиля', 'Новые подписчики', 'Публикаций', 'Подписчиков сейчас'], s.accounts.map(function (a) {
+      var n = a.this_week; var b = a.last_week;
+      return [a.account, socialCell(n.reach, b.reach), socialCell(n.views, b.views), socialCell(n.interactions, b.interactions), socialCell(n.comments, b.comments), socialCell(n.profile_visits, b.profile_visits), socialCell(n.new_followers, b.new_followers), socialCell(n.posts, b.posts), a.followers === null ? '—' : fmt(a.followers)];
+    }));
+    var labels = s.days.map(function (d) { return day(d.date); });
+    var perAccount = function (key) { return s.accounts.map(function (a, index) { return { label: a.account, color: SERIES[index], data: s.days.map(function (d) { var hit = d.accounts.filter(function (x) { return x.account === a.account; })[0]; return hit ? hit[key] : null; }) }; }).filter(function (set) { return set.data.some(function (v) { return v !== null; }); }); };
+    chart(card('Охват по дням', true, 'последние 30 дней, каждый аккаунт своим цветом'), 'line', labels, perAccount('reach'));
+    chart(card('Комментарии по дням', false, 'Instagram; Facebook комментарии не отдаёт'), 'line', labels, perAccount('comments'));
+    chart(card('Взаимодействия по дням', false, 'лайки, комментарии, сохранения, репосты и т. п.'), 'line', labels, perAccount('interactions'));
+  }
+`;

@@ -11,8 +11,10 @@ import { DashboardPanelsService } from './dashboard-panels.service';
 import { splitManagerScreens } from './manager-screens';
 import { summarizeAds } from './marketing-summary';
 import { summarizeSmmWeeks } from './smm-summary';
+import { summarizeSocials } from './socials-summary';
 import { parseAds, parseSmmOrders, reelDates } from './parse-marketing';
 import { parseProducts } from './parse-products';
+import { parseSocials } from './parse-socials';
 import { parseStatistics, type StatisticsDay } from './parse-statistics';
 
 const DAY_MS = 86_400_000;
@@ -51,8 +53,8 @@ export class DashboardDataService {
       this.safe('managers', () => this.managerTable(now)),
       this.safe('dynamics', () => this.dynamics(now)),
     ]);
-    const [ads, smm] = await Promise.all([this.safe('ads', () => this.ads(now)), this.safe('smm', () => this.smm(now))]);
-    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics, ads, smm, panels: this.panels.list() };
+    const [ads, smm, socials] = await Promise.all([this.safe('ads', () => this.ads(now)), this.safe('smm', () => this.smm(now)), this.safe('socials', () => this.socials())]);
+    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics, ads, smm, socials, panels: this.panels.list() };
   }
 
   private async sales(now: Date): Promise<object> {
@@ -130,6 +132,10 @@ export class DashboardDataService {
     const orders = parseSmmOrders((await this.sheets.readTab({ key: 'smm_orders', tab: 'заказы' })).values);
     const reels = reelDates({ rows: (await this.sheets.readTab({ key: 'products', tab: 'отчет' })).values, today: now });
     return summarizeSmmWeeks({ orders, reels, now });
+  }
+
+  private async socials(): Promise<object> {
+    return summarizeSocials(parseSocials((await this.sheets.readTab({ key: 'socials', tab: 'Соцсети' })).values));
   }
 
   private async safe(block: string, read: () => Promise<object>): Promise<object> {

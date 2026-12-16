@@ -1,0 +1,39 @@
+import { parseSocials } from './parse-socials';
+import { summarizeSocials } from './socials-summary';
+
+const HEADER = ['Дата', 'Аккаунт', 'Площадка', 'Подписчики', 'Прирост подписчиков', 'Охват', 'Просмотры', 'Взаимодействия', 'Лайки', 'Комментарии', 'Сохранения', 'Репосты', 'Ответы на сторис', 'Визиты профиля', 'Клики по ссылке', 'Публикаций', 'Reels', 'Сторис', 'Примечание'];
+const row = (date: string, account: string, cells: { followers?: string; gain?: string; reach: string; comments?: string; note?: string }): string[] =>
+  [date, account, account.startsWith('Instagram') ? 'Instagram' : 'Facebook', cells.followers ?? '', cells.gain ?? '', cells.reach, '10', '5', '', cells.comments ?? '', '', '', '', '3', '', '1', '1', '', cells.note ?? ''];
+
+describe('parseSocials', () => {
+  it('keeps empty cells as null and reads Instagram new follows from the note', () => {
+    const [day] = parseSocials([HEADER, row('13.12.2026', 'Instagram 1', { reach: '106875', comments: '905', note: 'сутки Meta; новых подписок: 117; отписки Meta не отдаёт' })]);
+
+    expect(day).toMatchObject({ date: '2026-12-13', account: 'Instagram 1', reach: 106875, comments: 905, followers: null, followerGain: null, newFollows: 117 });
+  });
+
+  it('skips rows without a proper date', () => {
+    expect(parseSocials([HEADER, row('', 'Instagram 1', { reach: '1' }), row('итого', 'Facebook 1', { reach: '1' })])).toEqual([]);
+  });
+});
+
+describe('summarizeSocials', () => {
+  it('compares the last 7 days in the sheet with the 7 before, per account in a fixed order', () => {
+    const rows = [HEADER];
+    for (let d = 1; d <= 14; d += 1) {
+      const date = `${String(d).padStart(2, '0')}.12.2026`;
+      rows.push(row(date, 'Facebook 1', { followers: String(6000 + d), gain: '2', reach: d > 7 ? '20' : '10' }));
+      rows.push(row(date, 'Instagram 1', { reach: '100', comments: '4', note: 'новых подписок: 3' }));
+    }
+    const result = summarizeSocials(parseSocials(rows)) as { window: string[]; accounts: Array<{ account: string; followers: number | null; this_week: { reach: number; comments: number | null; new_followers: number }; last_week: { reach: number } }> };
+
+    expect(result.window).toEqual(['2026-12-08', '2026-12-14']);
+    expect(result.accounts.map((a) => a.account)).toEqual(['Instagram 1', 'Facebook 1']);
+    expect(result.accounts[1]).toMatchObject({ followers: 6014, this_week: { reach: 140, comments: null, new_followers: 14 }, last_week: { reach: 70 } });
+    expect(result.accounts[0].this_week).toMatchObject({ reach: 700, comments: 28, new_followers: 21 });
+  });
+
+  it('says there is nothing yet for an empty sheet', () => {
+    expect(summarizeSocials([])).toEqual({ accounts: [], days: [], window: null, last_date: null });
+  });
+});

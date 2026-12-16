@@ -1,5 +1,6 @@
 import { SHIFT_RENDERERS } from './dashboard-script-managers';
 import { MARKETING_RENDERERS } from './dashboard-script-marketing';
+import { SOCIAL_RENDERERS } from './dashboard-script-socials';
 
 /** The page's browser code, served as /dashboard/app.js (no inline script: the CSP allows only our own files). */
 export const DASHBOARD_SCRIPT = String.raw`
@@ -74,6 +75,7 @@ export const DASHBOARD_SCRIPT = String.raw`
   }
 
 ${MARKETING_RENDERERS}
+${SOCIAL_RENDERERS}
 ${SHIFT_RENDERERS}
   function renderSales(s) {
     var box = card('Лиды и продажи — последние 7 дней', true, s && s.week_from ? 'с ' + day(s.week_from) + ' по ' + day(s.week_to) + ', по таблице «Статистика»' : '');
@@ -170,6 +172,7 @@ ${SHIFT_RENDERERS}
     renderSales(data.sales);
     renderAds(data.ads);
     renderSmm(data.smm);
+    renderSocials(data.socials);
     var screens = data.dynamics || {};
     renderDynamics(screens.error ? screens : screens.money);
     renderShifts(screens.error ? screens : screens.shifts || []);
