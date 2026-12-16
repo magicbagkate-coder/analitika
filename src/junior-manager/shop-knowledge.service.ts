@@ -9,6 +9,7 @@ import type { Playbook, Product, RealExchange, ShopData, StockItem } from './sho
 import { AppConfigService } from '../config/app-config.service';
 import { buildProducts } from './build-products';
 import { matchArrivalPhotos } from './match-arrival-photos';
+import { isWebPhoto, mergePhotoIndexes, webPhotoUrl, type PhotoIndexFile } from './merge-photo-indexes';
 import { DiscountSheetService } from './discount-sheet.service';
 import { matchDiscountSheet } from './match-discount-sheet';
 import { OneCStockService } from './onec-stock.service';
@@ -18,7 +19,6 @@ const RELOAD_AFTER_MS = 5 * 60 * 1000;
 const STOCK_FILE = /^available_(\d{4}-\d{2}-\d{2})\.json$/;
 const SALE_FILE = /^sale_minus50_(\d{4}-\d{2}-\d{2})\.json$/;
 
-type PhotoIndexFile = { [article: string]: { n: number; id: string }[] };
 type SaleFile ={ items?: { variant: string; salePrice: number }[] };
 type StockFile = { items?: StockItem[] };
 type LessonLine = { groups?: string[]; result?: { moments?: { situation?: string; client?: string; manager?: string; worked?: boolean }[] } };
@@ -60,16 +60,19 @@ export class ShopKnowledgeService {
 
   /** Public Drive photos sent as images: https + inline + a .jpg name (2026-12-08, the only form Instagram shows as a photo). */
   photoUrl(fileId: string): string {
+    if (isWebPhoto(fileId)) return webPhotoUrl(fileId);
     return `https://lh3.googleusercontent.com/d/${fileId}?name=photo.jpg`;
   }
 
   /** A 300-px copy for the agent to look at: a fraction of the tokens of the full photo. */
   previewUrl(fileId: string): string {
+    if (isWebPhoto(fileId)) return webPhotoUrl(fileId);
     return `https://lh3.googleusercontent.com/d/${fileId}=w300`;
   }
 
   /** An 800-px copy for the photo expert: enough to see compartments and pockets. */
   expertPhotoUrl(fileId: string): string {
+    if (isWebPhoto(fileId)) return webPhotoUrl(fileId);
     return `https://lh3.googleusercontent.com/d/${fileId}=w800`;
   }
 
@@ -83,8 +86,11 @@ export class ShopKnowledgeService {
       photoTags: this.readJson(join(stockDir, 'photo_tags.json')) ?? undefined,
       onecPrices: onec ? { ...onec.prices, ...this.readSheetPrices(onec) } : undefined,
       reserved: this.reservedStock.getLines(),
-      // Photoshoot first; the office «рабочая группа» photos only for models the photoshoot has none of (owner, 2026-12-11).
-      photos: { ...(this.readJson<PhotoIndexFile>(join(stockDir, 'work_photo_index.json')) ?? {}), ...(this.readJson<PhotoIndexFile>(join(stockDir, 'bot_photo_index.json')) ?? {}) },
+      photos: mergePhotoIndexes({
+        work: this.readJson<PhotoIndexFile>(join(stockDir, 'work_photo_index.json')) ?? {},
+        studio: this.readJson<PhotoIndexFile>(join(stockDir, 'bot_photo_index.json')) ?? {},
+        site: this.readJson<PhotoIndexFile>(join(stockDir, 'site_photo_index.json')) ?? {},
+      }),
       catalogPrices: this.readJson(join(stockDir, 'catalog.json')) ?? {},
       invoicePrices: this.readInvoicePrices(join(stockDir, 'price_list.json')),
       sizes: this.readJson(join(root, 'bag-sizes', 'bag_sizes.json')) ?? [],
