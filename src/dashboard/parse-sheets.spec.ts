@@ -29,6 +29,16 @@ describe('parseStatistics', () => {
 });
 
 describe('parseProducts', () => {
+  it('reads the arrival date in every way the sheet writes it', () => {
+    const header = ['фото', 'дата прих', '', '', 'Приход '];
+    const arrived = (cell: string): string | null => parseProducts([header, ['', cell, 'name', 'A1']]).products[0].arrived;
+
+    expect(arrived('14.12.2026')).toBe('2026-12-14');
+    expect(arrived('10,12,2026')).toBe('2026-12-10');
+    expect(arrived('17.09.2026 -20%  ПОСТ ')).toBe('2026-09-17');
+    expect(arrived('')).toBeNull();
+  });
+
   it('reads week columns, the stock column and counts reels dates', () => {
     const rows = [
       ['фото', 'дата прих', '', '', 'Приход ', '24,11-01,12', '02-08,12', 'остаток08,12', 'ДАТА ВЫЛОЖЕННОГО КОНТЕНТА ', ''],

@@ -1,9 +1,9 @@
 /** One article of «анализ по товару» → «отчет» (agent Валя): weekly sales, the stock column, reels dates. */
 export type ProductWeekly = { article: string; name: string; arrived: string | null; weeks: Array<{ week: string; sold: number }>; stock: number | null; reels: number };
 
-const ARRIVAL = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+const ARRIVAL = /^(\d{1,2})[./,](\d{1,2})[./,](\d{4})/;
 
-/** «14/12/2026» → «2026-12-14»; anything else → null. */
+/** «14/12/2026», «14.12.2026», «10,12,2026», also with a note after it → «2026-12-14»; anything else → null. */
 function arrivalDate(cell: string | undefined): string | null {
   const match = ARRIVAL.exec((cell ?? '').trim());
   if (!match) return null;
