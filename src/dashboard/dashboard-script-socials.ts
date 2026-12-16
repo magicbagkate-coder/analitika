@@ -10,6 +10,16 @@ export const SOCIAL_RENDERERS = String.raw`
     var m = s.month;
     if (!m || !m.days.length) return;
     var period = 'с ' + day(m.from) + ' по ' + day(m.to) + '; посты — публикации без рилсов; сутки Meta';
+    var last = m.days[m.days.length - 1]; var before = m.days.length > 1 ? m.days[m.days.length - 2] : null;
+    var dayTotal = function (d, key) { if (!d) return null; var known = d.accounts.filter(function (x) { return x[key] !== null; }); return known.length ? known.reduce(function (t, x) { return t + x[key]; }, 0) : null; };
+    var vsDay = function (now, prev) { if (now === null || prev === null) return el('div', { class: 'd muted' }, 'нет сравнения'); var diff = now - prev; return el('div', { class: 'd ' + (diff === 0 ? 'muted' : diff > 0 ? 'up' : 'down') }, diff === 0 ? 'так же, как ' + day(before.date) : (diff > 0 ? '▲ +' : '▼ ') + Math.abs(diff) + ' к ' + day(before.date)); };
+    var dayBox = card('Рилсы и посты за ' + day(last.date), true, 'последний день, который Meta уже закрыла (агент вносит его в 10:30 следующего дня); в скобках — к предыдущему дню');
+    var tiles = el('div', { class: 'tiles' });
+    tile(tiles, 'Рилсов за день', fmt(dayTotal(last, 'reels')), vsDay(dayTotal(last, 'reels'), dayTotal(before, 'reels')));
+    tile(tiles, 'Постов за день', fmt(dayTotal(last, 'posts')), vsDay(dayTotal(last, 'posts'), dayTotal(before, 'posts')));
+    dayBox.appendChild(tiles);
+    var cell = function (now, prev) { if (now === null) return '—'; if (prev === null || prev === undefined) return fmt(now); var diff = now - prev; return fmt(now) + ' (' + (diff === 0 ? 'так же' : (diff > 0 ? '▲ +' : '▼ ') + Math.abs(diff)) + ')'; };
+    table(dayBox, ['Аккаунт', 'Рилсов', 'Постов'], last.accounts.map(function (x) { var prev = before ? before.accounts.filter(function (y) { return y.account === x.account; })[0] : null; return [x.account, cell(x.reels, prev ? prev.reels : null), cell(x.posts, prev ? prev.posts : null)]; }));
     table(card('Рилсы и посты за месяц', false, period), ['Аккаунт', 'Рилсов', 'Постов', 'Всего'], m.totals.map(function (t) { return [t.account, fmt(t.reels), fmt(t.posts), t.reels === null && t.posts === null ? '—' : fmt((t.reels || 0) + (t.posts || 0))]; }));
     var labels = m.days.map(function (d) { return day(d.date); });
     var perDay = function (key) { return s.accounts.map(function (a, index) { return { label: a.account, color: SERIES[index], data: m.days.map(function (d) { var hit = d.accounts.filter(function (x) { return x.account === a.account; })[0]; return hit ? hit[key] : null; }) }; }); };
