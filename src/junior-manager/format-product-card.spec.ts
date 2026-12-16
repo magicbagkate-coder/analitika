@@ -12,4 +12,8 @@ describe('formatProductCard', () => {
   it('adds nothing about the material for other brands', () => {
     expect(formatProductCard(product(['BALINA клатч чорний шкіра L6135 BLACK']))).not.toContain('водовідштовхувальний');
   });
+
+  it('shows what the model is for, from the shop site', () => {
+    expect(formatProductCard({ ...product(['HIMAWARI рюкзак']), features: 'Є кріплення на ручку валізи' })).toContain('Особливості (з сайту магазину): Є кріплення на ручку валізи');
+  });
 });

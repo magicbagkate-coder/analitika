@@ -123,8 +123,10 @@ export class ShopKnowledgeService {
   /** The «Вигляд» text of each model (model_descriptions.json): what makes search by looks work. */
   private attachLooks(products: Product[], stockDir: string): Product[] {
     const looks = this.readJson<{ [model: string]: string }>(join(stockDir, 'model_descriptions.json')) ?? {};
+    const features = this.readJson<{ [model: string]: string }>(join(stockDir, 'model_features.json')) ?? {};
     products.forEach((product) => {
       product.look = looks[product.key];
+      product.features = features[product.key];
     });
     return products;
   }

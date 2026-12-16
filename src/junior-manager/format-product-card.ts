@@ -26,6 +26,7 @@ export function formatProductCard(product: Product): string {
     product.names.length > 0 ? `З 1С: ${product.names.slice(0, 3).join(' | ')}` : '',
     priceLine,
     product.look ? `Вигляд (з фото): ${product.look}` : '',
+    product.features ? `Особливості (з сайту магазину): ${product.features}` : '',
     isHimawari(product) ? HIMAWARI_MATERIAL : '',
     `Розмір: ${product.size ?? 'невідомий — не вигадуй'}`,
     `Кольори в наявності: ${colours}`,

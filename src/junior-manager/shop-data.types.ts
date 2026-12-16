@@ -24,6 +24,8 @@ export type Product = {
   recognitionFiles?: string[];
   /** How the model looks (silhouette, handles, texture, synonyms), made once from its photos: the 1С name often says nothing of it (a drawstring bag is «планшет»). */
   look?: string;
+  /** What the model is for and what it has (a luggage-handle strap, a laptop pocket…), from the shop site (owner, 2026-12-16): «model_features.json». */
+  features?: string;
 };
 
 /** One situation of the dialog library (library/<situation>.json on the server). */
