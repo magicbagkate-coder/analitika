@@ -9,11 +9,13 @@ import { SheetReaderService } from '../mcp/sheets/sheet-reader.service';
 import { DYNAMICS_TAB } from '../manager-dynamics/dynamics-sheet.writer';
 import { DashboardPanelsService } from './dashboard-panels.service';
 import { splitManagerScreens } from './manager-screens';
-import { summarizeAds } from './marketing-summary';
+import { summarizeAds, weekWindows } from './marketing-summary';
+import { summarizeReturns } from './returns-summary';
 import { summarizeSmmWeeks } from './smm-summary';
 import { summarizeSocials } from './socials-summary';
 import { parseAds, parseSmmOrders, reelDates } from './parse-marketing';
 import { parseProducts } from './parse-products';
+import { parseReturns } from './parse-returns';
 import { parseSocials } from './parse-socials';
 import { parseStatistics, type StatisticsDay } from './parse-statistics';
 
@@ -53,8 +55,8 @@ export class DashboardDataService {
       this.safe('managers', () => this.managerTable(now)),
       this.safe('dynamics', () => this.dynamics(now)),
     ]);
-    const [ads, smm, socials] = await Promise.all([this.safe('ads', () => this.ads(now)), this.safe('smm', () => this.smm(now)), this.safe('socials', () => this.socials())]);
-    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics, ads, smm, socials, panels: this.panels.list() };
+    const [ads, smm, socials, returns] = await Promise.all([this.safe('ads', () => this.ads(now)), this.safe('smm', () => this.smm(now)), this.safe('socials', () => this.socials()), this.safe('returns', () => this.returns(now))]);
+    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics, ads, smm, socials, returns, panels: this.panels.list() };
   }
 
   private async sales(now: Date): Promise<object> {
@@ -136,6 +138,15 @@ export class DashboardDataService {
 
   private async socials(): Promise<object> {
     return summarizeSocials(parseSocials((await this.sheets.readTab({ key: 'socials', tab: 'Соцсети' })).values));
+  }
+
+  /** Orders of each 7-day window come from «Статистика», so the share of refusals and returns is against real orders. */
+  private async returns(now: Date): Promise<object> {
+    const cases = parseReturns((await this.sheets.readTab({ key: 'returns', tab: 'Сервісне звернення' })).values);
+    const days = parseStatistics({ rows: (await this.sheets.readTab({ key: 'statistics', tab: 'октябрь' })).values, today: now });
+    const { current, previous } = weekWindows(now);
+    const orders = (window: [string, string]): number | null => { const inside = days.filter((day) => day.date >= window[0] && day.date <= window[1]); return inside.length ? inside.reduce((sum, day) => sum + day.sold, 0) : null; };
+    return summarizeReturns({ cases, now, orders: { current: orders(current), previous: orders(previous) } });
   }
 
   private async safe(block: string, read: () => Promise<object>): Promise<object> {

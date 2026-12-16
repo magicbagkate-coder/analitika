@@ -15,7 +15,7 @@ const PAGE = 'https://trendmagic.duckdns.org/dashboard';
 export const DASHBOARD_TOOLS: ToolDefinition[] = [
   {
     name: 'get_dashboard',
-    description: `Everything the director's page ${PAGE} shows, as data: sales (last 7 days vs previous 7, 14 days by day, by source), money per manager (latest screenshot), manager speed and scores, bot touches by week, products (top, ending, lying) with live 1С stock, Instagram 1/2 and Facebook 1/2 stats by Meta day (reach, views, interactions, comments, new followers), and every panel added with save_dashboard_panel. In ChatGPT the dashboard is shown to the user as a widget, so do not redraw it; answer questions about it. Takes up to ~20 s the first time.`,
+    description: `Everything the director's page ${PAGE} shows, as data: sales (last 7 days vs previous 7, 14 days by day, by source), money per manager (latest screenshot), manager speed and scores, bot touches by week, products (top, ending, lying) with live 1С stock, Instagram 1/2 and Facebook 1/2 stats by Meta day (reach, views, interactions, comments, new followers), refusals / returns / exchanges from the service manager (week, share of orders, reasons, models, managers), and every panel added with save_dashboard_panel. In ChatGPT the dashboard is shown to the user as a widget, so do not redraw it; answer questions about it. Takes up to ~20 s the first time.`,
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: READS,
     _meta: { ...AUTH, ...WIDGET_TOOL_META },
