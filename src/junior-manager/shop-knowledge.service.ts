@@ -90,6 +90,7 @@ export class ShopKnowledgeService {
         work: this.readJson<PhotoIndexFile>(join(stockDir, 'work_photo_index.json')) ?? {},
         studio: this.readJson<PhotoIndexFile>(join(stockDir, 'bot_photo_index.json')) ?? {},
         site: this.readJson<PhotoIndexFile>(join(stockDir, 'site_photo_index.json')) ?? {},
+        tags: this.readJson(join(stockDir, 'photo_tags.json')) ?? undefined,
       }),
       catalogPrices: this.readJson(join(stockDir, 'catalog.json')) ?? {},
       invoicePrices: this.readInvoicePrices(join(stockDir, 'price_list.json')),
