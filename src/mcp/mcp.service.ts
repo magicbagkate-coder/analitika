@@ -62,7 +62,7 @@ export class McpService {
       protocolVersion: version,
       capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
       serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
-      instructions: 'MagicBag business data: live prices and stock from BAS (1С, read-only), the business Google Sheets (statistics, products, touches, SMM orders, shift schedule), manager quality (reply speed, dialog scores) and the director\'s dashboard (get_dashboard). The only writes are panels on that dashboard (save_dashboard_panel, add_dashboard_rows, delete_dashboard_panel), e.g. ad figures the director gives. No purchase prices, no customer personal data.',
+      instructions: 'MagicBag business data: live prices and stock from BAS (1С, read-only), the business Google Sheets (statistics, products, touches, SMM orders, shift schedule), manager quality (reply speed, dialog scores) and the director\'s dashboard (get_dashboard). The only writes are on that dashboard: panels (save_dashboard_panel, add_dashboard_rows, delete_dashboard_panel), e.g. ad figures the director gives, and the page arrangement — which live blocks and panels sit on which tab, in what order, which are hidden (get_dashboard_layout, set_dashboard_layout, reset_dashboard_layout). No purchase prices, no customer personal data.',
     };
   }
 

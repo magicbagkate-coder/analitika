@@ -29,7 +29,7 @@ describe('McpService', () => {
   it('lists the data tools and the dashboard tools', async () => {
     const answer = await build().service.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
 
-    expect((answer?.result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)).toEqual(['check_bas_availability', 'find_price_stock', 'list_products', 'get_last_update', 'list_sheets', 'read_sheet', 'manager_metrics', 'get_dashboard', 'save_dashboard_panel', 'add_dashboard_rows', 'delete_dashboard_panel']);
+    expect((answer?.result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)).toEqual(['check_bas_availability', 'find_price_stock', 'list_products', 'get_last_update', 'list_sheets', 'read_sheet', 'manager_metrics', 'get_dashboard', 'save_dashboard_panel', 'add_dashboard_rows', 'get_dashboard_layout', 'set_dashboard_layout', 'reset_dashboard_layout', 'delete_dashboard_panel']);
   });
 
   it('gives a notification no answer, and refuses batches', async () => {

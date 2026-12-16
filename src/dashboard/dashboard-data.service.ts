@@ -56,7 +56,7 @@ export class DashboardDataService {
       this.safe('dynamics', () => this.dynamics(now)),
     ]);
     const [ads, smm, socials, returns] = await Promise.all([this.safe('ads', () => this.ads(now)), this.safe('smm', () => this.smm(now)), this.safe('socials', () => this.socials()), this.safe('returns', () => this.returns(now))]);
-    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics, ads, smm, socials, returns, panels: this.panels.list() };
+    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics, ads, smm, socials, returns, panels: this.panels.list(), layout: this.panels.layout() };
   }
 
   private async sales(now: Date): Promise<object> {

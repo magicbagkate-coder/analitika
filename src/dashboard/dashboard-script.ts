@@ -1,3 +1,4 @@
+import { LAYOUT_RENDERERS } from './dashboard-script-layout';
 import { SHIFT_RENDERERS } from './dashboard-script-managers';
 import { MARKETING_RENDERERS } from './dashboard-script-marketing';
 import { RETURN_RENDERERS } from './dashboard-script-returns';
@@ -151,40 +152,7 @@ ${SHIFT_RENDERERS}
       return { label: column, color: SERIES[index], data: panel.rows.map(function (row) { var value = Number(String(row[index + 1]).replace(/\s/g, '').replace(',', '.')); return isFinite(value) ? value : null; }) };
     }));
   }
-  function renderTabs(panels) {
-    var nav = document.getElementById('tabs');
-    nav.textContent = '';
-    var names = ['Главная'];
-    panels.forEach(function (panel) { if (names.indexOf(panel.tab) < 0) names.push(panel.tab); });
-    if (names.indexOf(activeTab) < 0) activeTab = 'Главная';
-    if (names.length === 1) return;
-    names.forEach(function (name) {
-      var button = el('button', { class: name === activeTab ? 'on' : '' }, name);
-      button.addEventListener('click', function () { activeTab = name; render(); });
-      nav.appendChild(button);
-    });
-  }
-  function render() {
-    var data = lastData;
-    charts.forEach(function (c) { c.destroy(); });
-    charts = [];
-    main.textContent = '';
-    var panels = data.panels || [];
-    renderTabs(panels);
-    if (activeTab !== 'Главная') { panels.filter(function (panel) { return panel.tab === activeTab; }).forEach(renderPanel); return; }
-    renderSales(data.sales);
-    renderAds(data.ads);
-    renderSmm(data.smm);
-    renderSocials(data.socials);
-    renderReturns(data.returns);
-    var screens = data.dynamics || {};
-    renderDynamics(screens.error ? screens : screens.money);
-    renderShifts(screens.error ? screens : screens.shifts || []);
-    renderManagers(data.managers);
-    renderTouches(data.touches);
-    renderProducts(data.products);
-    panels.filter(function (panel) { return panel.tab === 'Главная'; }).forEach(renderPanel);
-  }
+${LAYOUT_RENDERERS}
   function show(data) {
     lastData = data;
     render();

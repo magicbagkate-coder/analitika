@@ -1,6 +1,7 @@
 import type { ToolDefinition, ToolResult } from '../mcp/mcp.types';
 
 import { DashboardDataService } from './dashboard-data.service';
+import { checkLayout, DASHBOARD_BLOCKS, LAYOUT_LIMITS, PANEL_PREFIX } from './dashboard-layout';
 import { checkPanel, checkRows, DashboardPanelsService, PANEL_LIMITS } from './dashboard-panels.service';
 import { WIDGET_TOOL_META } from './dashboard-widget';
 
@@ -11,6 +12,7 @@ const READS = { readOnlyHint: true, destructiveHint: false, openWorldHint: false
 const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const CELLS = { type: 'array', items: { type: 'array', items: { type: ['string', 'number'] } } };
 const PAGE = 'https://trendmagic.duckdns.org/dashboard';
+const PREFIX_EXAMPLE = `${PANEL_PREFIX}ads-daily`;
 
 export const DASHBOARD_TOOLS: ToolDefinition[] = [
   {
@@ -48,6 +50,39 @@ export const DASHBOARD_TOOLS: ToolDefinition[] = [
     _meta: AUTH,
   },
   {
+    name: 'get_dashboard_layout',
+    description: 'How the director\'s page is arranged right now: the tabs in order and what each shows, the list of live built-in blocks (id and title) and the panels added with save_dashboard_panel. Fast; call it before set_dashboard_layout.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: READS,
+    _meta: AUTH,
+  },
+  {
+    name: 'set_dashboard_layout',
+    description: `Arrange the director's page (${PAGE}): the whole list of tabs in the order of their buttons, each with what it shows, top to bottom. An item is a live built-in block id (${DASHBOARD_BLOCKS.map((block) => `${block.id} = «${block.title}»`).join(', ')}) or "${PREFIX_EXAMPLE}" for a panel made with save_dashboard_panel. The built-in blocks stay live (their figures update themselves) wherever they are put. A block left out of every tab is hidden (put it back any time); renaming or removing a tab is just sending the new list. A panel not placed anywhere shows at the end of the tab named in its own "tab". Up to ${LAYOUT_LIMITS.tabs} tabs, ${LAYOUT_LIMITS.items} items per tab. Example: {"tabs":[{"name":"Главная","items":["sales","money"]},{"name":"Маркетинг","items":["ads","smm","socials"]},{"name":"Отдел продаж","items":["shifts","managers","returns","touches"]},{"name":"Товары","items":["products"]}]}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabs: {
+          type: 'array',
+          minItems: 1,
+          maxItems: LAYOUT_LIMITS.tabs,
+          items: { type: 'object', properties: { name: { type: 'string', maxLength: LAYOUT_LIMITS.name }, items: { type: 'array', items: { type: 'string', maxLength: 50 }, maxItems: LAYOUT_LIMITS.items } }, required: ['name', 'items'], additionalProperties: false },
+        },
+      },
+      required: ['tabs'],
+      additionalProperties: false,
+    },
+    annotations: WRITES,
+    _meta: AUTH,
+  },
+  {
+    name: 'reset_dashboard_layout',
+    description: 'Put the director\'s page back as it was built: every live block on one «Главная» tab (panels keep their own tabs). Use when the director asks to undo the arrangement.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: WRITES,
+    _meta: AUTH,
+  },
+  {
     name: 'delete_dashboard_panel',
     description: 'Remove a panel added with save_dashboard_panel (the built-in blocks cannot be removed).',
     inputSchema: { type: 'object', properties: { id: { type: 'string', maxLength: 40 } }, required: ['id'], additionalProperties: false },
@@ -76,6 +111,12 @@ export async function runDashboardTool(params: { name: string; input: ToolInput;
     const rows = checkRows({ rows: input.rows, width: panel.columns.length });
     return outcome(typeof rows === 'string' ? rows : panels.addRows({ id: panel.id, rows }));
   }
+  if (name === 'get_dashboard_layout') return asResult({ page: PAGE, layout: panels.layout(), blocks: DASHBOARD_BLOCKS, panels: panels.list().map((panel) => ({ item: PANEL_PREFIX + panel.id, tab: panel.tab, title: panel.title })) });
+  if (name === 'set_dashboard_layout') {
+    const layout = checkLayout({ raw: input, panelIds: panels.list().map((panel) => panel.id) });
+    return typeof layout === 'string' ? asResult({ error: layout }, true) : asResult({ saved: panels.saveLayout(layout), page: PAGE });
+  }
+  if (name === 'reset_dashboard_layout') return asResult({ saved: panels.resetLayout(), page: PAGE });
   if (name === 'delete_dashboard_panel') return panels.remove(String(input.id)) ? asResult({ deleted: input.id }) : asResult({ error: `no panel "${String(input.id)}"` }, true);
   return null;
 }

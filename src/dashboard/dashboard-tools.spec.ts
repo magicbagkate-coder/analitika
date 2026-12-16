@@ -43,6 +43,30 @@ describe('dashboard tools', () => {
     expect((await run('get_dashboard', {})).body).toMatchObject({ page: expect.stringContaining('/dashboard'), sales: { days: [] } });
     expect(await runDashboardTool({ name: 'find_price_stock', input: {}, data: data as never, panels })).toBeNull();
   });
+
+  it('arranges the page: live blocks and a panel on named tabs, hidden blocks left out, then back to the start', async () => {
+    await run('save_dashboard_panel', { id: 'ads-daily', tab: 'Реклама', title: 'Расход', chart: 'table', columns: ['Дата'], rows: [['2026-12-15']] });
+    const layout = { tabs: [{ name: 'Главная', items: ['sales', 'money'] }, { name: 'Маркетинг', items: ['ads', 'panel:ads-daily', 'smm', 'socials'] }] };
+
+    expect((await run('set_dashboard_layout', layout)).error).toBe(false);
+    expect(panels.layout()).toEqual(layout);
+    const read = await run('get_dashboard_layout', {});
+    expect(read.body.layout).toEqual(layout);
+    expect(read.body.panels).toEqual([{ item: 'panel:ads-daily', tab: 'Реклама', title: 'Расход' }]);
+
+    expect((await run('reset_dashboard_layout', {})).error).toBe(false);
+    expect(panels.layout().tabs).toHaveLength(1);
+    expect(panels.layout().tabs[0].items).toContain('returns');
+  });
+
+  it('refuses a layout with unknown blocks, unknown panels, twin tab names or no tabs', async () => {
+    expect((await run('set_dashboard_layout', { tabs: [{ name: 'А', items: ['sales', 'weather'] }] })).body.error).toContain('weather');
+    expect((await run('set_dashboard_layout', { tabs: [{ name: 'А', items: ['panel:nope'] }] })).error).toBe(true);
+    expect((await run('set_dashboard_layout', { tabs: [{ name: 'А', items: [] }, { name: 'А', items: [] }] })).error).toBe(true);
+    expect((await run('set_dashboard_layout', { tabs: [] })).error).toBe(true);
+    expect((await run('set_dashboard_layout', { tabs: [{ name: 'А', items: ['sales', 'sales'] }] })).error).toBe(true);
+    expect(panels.layout().tabs[0].name).toBe('Главная');
+  });
 });
 
 describe('dashboard widget for ChatGPT', () => {
@@ -60,4 +84,5 @@ describe('dashboard widget for ChatGPT', () => {
     expect(widget.contents[0].text).toContain('window.openai');
     expect(widget.contents[0].text).not.toContain('src="/dashboard');
   });
+
 });

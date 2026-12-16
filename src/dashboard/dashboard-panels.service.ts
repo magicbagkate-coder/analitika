@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { DashboardPanel } from './dashboard-panel.types';
+import type { DashboardLayout } from './dashboard-layout';
 
 import { AppConfigService } from '../config/app-config.service';
+import { DEFAULT_LAYOUT } from './dashboard-layout';
 
 export const PANEL_LIMITS = { panels: 60, columns: 12, rows: 1000, text: 120, note: 500, id: /^[a-z0-9][a-z0-9-]{0,39}$/ };
 const CHARTS = ['table', 'line', 'bar'];
@@ -34,8 +36,9 @@ export function checkRows(params: { rows: unknown; width: number }): string | Da
 }
 
 /**
- * Panels added through ChatGPT (2026-12-15: the director talks to ChatGPT and wants it to add ad figures and new tabs).
- * Kept as one JSON file in the bot data folder; only this store writes, never 1С or the business sheets.
+ * Panels added through ChatGPT (2026-12-15: the director talks to ChatGPT and wants it to add ad figures and new tabs) and
+ * the page's tab layout (2026-12-16: the director's assistant arranges the tabs itself). Two JSON files in the bot data
+ * folder; only this store writes, never 1С or the business sheets.
  */
 @Injectable()
 export class DashboardPanelsService {
@@ -73,14 +76,35 @@ export class DashboardPanelsService {
     return true;
   }
 
+  /** The saved tab layout, or everything on «Главная» when none is saved. */
+  layout(): DashboardLayout {
+    const file = this.file('layout.json');
+    return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as DashboardLayout) : DEFAULT_LAYOUT;
+  }
+
+  /** Saves a layout already checked with checkLayout. */
+  saveLayout(layout: DashboardLayout): DashboardLayout {
+    this.writeJson('layout.json', layout);
+    return layout;
+  }
+
+  resetLayout(): DashboardLayout {
+    rmSync(this.file('layout.json'), { force: true });
+    return DEFAULT_LAYOUT;
+  }
+
   private write(panels: DashboardPanel[]): void {
-    const file = this.file();
+    this.writeJson('panels.json', panels);
+  }
+
+  private writeJson(name: string, value: unknown): void {
+    const file = this.file(name);
     mkdirSync(join(this.appConfig.getBotDataDir(), 'dashboard'), { recursive: true });
-    writeFileSync(`${file}.tmp`, JSON.stringify(panels, null, 1));
+    writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 1));
     renameSync(`${file}.tmp`, file);
   }
 
-  private file(): string {
-    return join(this.appConfig.getBotDataDir(), 'dashboard', 'panels.json');
+  private file(name = 'panels.json'): string {
+    return join(this.appConfig.getBotDataDir(), 'dashboard', name);
   }
 }
