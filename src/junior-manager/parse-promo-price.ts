@@ -9,7 +9,8 @@ type Mention = { value: number; minus: boolean; percent: boolean };
 function readMentions(text: string): Mention[] {
   return [...text.matchAll(NUMBER)].map((match) => {
     const before = text.charAt((match.index ?? 0) - 1);
-    const after = text.charAt((match.index ?? 0) + match[0].length);
+    // «3800-20 %»: the owner's sheet sometimes has a space before the percent sign (2026-12-16, M1439 D.GREEN).
+    const after = text.slice((match.index ?? 0) + match[0].length).trimStart().charAt(0);
     return { value: Number(match[0].replace(',', '.')), minus: before === '-' || before === '−', percent: after === '%' };
   });
 }

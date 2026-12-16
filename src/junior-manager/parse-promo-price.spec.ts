@@ -30,3 +30,9 @@ describe('parsePromoPrice', () => {
     expect(parsePromoPrice('✅ 234 грн')).toBeNull();
   });
 });
+
+describe('a percent written with a space', () => {
+  it('reads «3800-20 %» as 3040', () => {
+    expect(parsePromoPrice('3800-20 % ')).toBe(3040);
+  });
+});
