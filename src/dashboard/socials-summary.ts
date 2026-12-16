@@ -6,6 +6,9 @@ const ACCOUNT_ORDER = ['Instagram 1', 'Instagram 2', 'Facebook 1', 'Facebook 2']
 
 type SocialTotals = { reach: number | null; views: number | null; interactions: number | null; comments: number | null; profile_visits: number | null; new_followers: number | null; posts: number | null; reels: number | null };
 
+/** Posts other than Reels: Meta counts a Reel as a publication too (owner, 2026-12-16: «количество рилсов … и количество постов»). */
+const postsOnly = (day: SocialDay | undefined): number | null => (day?.posts === null || day?.posts === undefined ? null : Math.max(0, day.posts - (day.reels ?? 0)));
+
 const shift = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
 /** A sum that stays null when Meta gave none of the days, so «no data» never shows as 0. */
@@ -34,7 +37,7 @@ function socialTotals(days: SocialDay[]): SocialTotals {
  */
 export function summarizeSocials(days: SocialDay[]): object {
   const lastDate = days.map((day) => day.date).sort().pop();
-  if (!lastDate) return { accounts: [], days: [], window: null, last_date: null };
+  if (!lastDate) return { accounts: [], days: [], window: null, last_date: null, month: null };
   const current: [string, string] = [shift(lastDate, -6), lastDate];
   const previous: [string, string] = [shift(lastDate, -13), shift(lastDate, -7)];
   const inside = (day: SocialDay, window: [string, string]): boolean => day.date >= window[0] && day.date <= window[1];
@@ -42,7 +45,15 @@ export function summarizeSocials(days: SocialDay[]): object {
   const accounts = [...ACCOUNT_ORDER.filter((name) => known.includes(name)), ...known.filter((name) => !ACCOUNT_ORDER.includes(name)).sort()];
   const mine = (account: string): SocialDay[] => days.filter((day) => day.account === account);
   const dates = [...new Set(days.map((day) => day.date))].sort().slice(-CHART_DAYS);
+  const monthDates = [...new Set(days.map((day) => day.date))].filter((date) => date.slice(0, 7) === lastDate.slice(0, 7)).sort();
+  const inMonth = (account: string): SocialDay[] => mine(account).filter((day) => day.date.slice(0, 7) === lastDate.slice(0, 7));
   return {
+    month: {
+      from: monthDates[0],
+      to: lastDate,
+      totals: accounts.map((account) => ({ account, reels: sumOf(inMonth(account), (day) => day.reels), posts: sumOf(inMonth(account), postsOnly) })),
+      days: monthDates.map((date) => ({ date, accounts: accounts.map((account) => { const hit = days.find((day) => day.date === date && day.account === account); return { account, reels: hit?.reels ?? null, posts: postsOnly(hit) }; }) })),
+    },
     window: current,
     last_date: lastDate,
     accounts: accounts.map((account) => ({

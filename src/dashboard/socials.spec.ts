@@ -34,6 +34,18 @@ describe('summarizeSocials', () => {
   });
 
   it('says there is nothing yet for an empty sheet', () => {
-    expect(summarizeSocials([])).toEqual({ accounts: [], days: [], window: null, last_date: null });
+    expect(summarizeSocials([])).toEqual({ accounts: [], days: [], window: null, last_date: null, month: null });
+  });
+});
+
+describe('Reels and posts of the month', () => {
+  it('counts Reels and the posts that are not Reels, per account and day, from the 1st of the month', () => {
+    const rows = [HEADER, row('30.11.2026', 'Instagram 1', { reach: '1' }), row('01.12.2026', 'Instagram 1', { reach: '1' }), row('02.12.2026', 'Instagram 1', { reach: '1' })];
+    rows[2][15] = '20'; rows[2][16] = '18'; rows[3][15] = '5'; rows[3][16] = '7';
+    const result = summarizeSocials(parseSocials(rows)) as { month: { from: string; totals: Array<{ reels: number; posts: number }>; days: Array<{ date: string; accounts: Array<{ reels: number; posts: number }> }> } };
+
+    expect(result.month.from).toBe('2026-12-01');
+    expect(result.month.days.map((d) => d.accounts[0])).toEqual([{ account: 'Instagram 1', reels: 18, posts: 2 }, { account: 'Instagram 1', reels: 7, posts: 0 }]);
+    expect(result.month.totals[0]).toMatchObject({ reels: 25, posts: 2 });
   });
 });
