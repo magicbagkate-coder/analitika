@@ -59,11 +59,22 @@ export class TouchSchedulerService implements OnModuleInit {
     }, CLOCK_CHECK_MS);
   }
 
+  /** The «Вибір товару» check always comes before the new-bot touches (owner, 2026-12-19). */
   private async checkClock(): Promise<void> {
     if (this.running) return;
     if (await this.runDailyJob()) return;
-    if (await this.runNewBotPass()) return;
-    if (Date.now() - this.lastTickAt < TICK_INTERVAL_MS) return;
+    if (this.isTickDue()) {
+      await this.runTick();
+      return;
+    }
+    await this.runNewBotPass();
+  }
+
+  private isTickDue(): boolean {
+    return Date.now() - this.lastTickAt >= TICK_INTERVAL_MS;
+  }
+
+  private async runTick(): Promise<void> {
     if (this.reportRunStatusService.isBusy()) {
       this.logger.log('Skipping the touch check — the twice-daily report is running');
       return;
@@ -91,15 +102,17 @@ export class TouchSchedulerService implements OnModuleInit {
     return true;
   }
 
-  /** The new-bot text touch (owner, 2026-12-03): every 20 minutes inside the touch window, while its status is a target one. True when it ran. */
-  private async runNewBotPass(): Promise<boolean> {
-    if (!this.appConfig.getTouchTargetStatuses().includes(NEW_BOT_STATUS)) return false;
-    if (Date.now() - this.lastNewBotAt < NEW_BOT_INTERVAL_MS) return false;
-    if (!isInsideTouchWindow({ now: new Date(), window: this.appConfig.getTouchWindow() }) || this.reportRunStatusService.isBusy()) return false;
+  /**
+   * The new-bot text touch (owner, 2026-12-03): every 20 minutes inside the touch window, while its status is a target
+   * one, only between two «Вибір товару» checks. A pass stopped for that check goes on from where it stopped.
+   */
+  private async runNewBotPass(): Promise<void> {
+    if (!this.appConfig.getTouchTargetStatuses().includes(NEW_BOT_STATUS)) return;
+    if (!this.touchNewBotService.hasLeftOver() && Date.now() - this.lastNewBotAt < NEW_BOT_INTERVAL_MS) return;
+    if (!isInsideTouchWindow({ now: new Date(), window: this.appConfig.getTouchWindow() }) || this.reportRunStatusService.isBusy()) return;
 
-    this.lastNewBotAt = Date.now();
-    await this.runGuarded('Касания «Новий БОТ»', () => this.touchNewBotService.runPass({ shouldStop: () => this.reportRunStatusService.isBusy() }));
-    return true;
+    if (!this.touchNewBotService.hasLeftOver()) this.lastNewBotAt = Date.now();
+    await this.runGuarded('Касания «Новий БОТ»', () => this.touchNewBotService.runPass({ shouldStop: () => this.reportRunStatusService.isBusy() || this.isTickDue() }));
   }
 
   /** A failed run must not stop the clock, and the owner should hear about it. */

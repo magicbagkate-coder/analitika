@@ -231,4 +231,20 @@ describe('TouchChatService', () => {
     expect(log.createWatching).not.toHaveBeenCalled();
     expect(log.savePlan).not.toHaveBeenCalled();
   });
+
+  it('marks a chat settled when nothing but a change of it can make it due', async () => {
+    const unanswered = build({ messages: [managerMessage({ viewed: true, minutesAgo: 120 })], attempt: READ_LONG_AGO, madeTouch: { touchedAt: new Date(Date.now() - 30 * 60_000) } });
+    expect((await unanswered.service.processChat({ chat: CHAT, pass: 'regular' })).settled).toBe(true);
+
+    const clientLast = build({ messages: [{ ...managerMessage({ viewed: true, minutesAgo: 5 }), managerName: undefined, sentBy: 'client' }] });
+    expect((await clientLast.service.processChat({ chat: { ...CHAT, userId: 'client' }, pass: 'regular' })).settled).toBe(true);
+  });
+
+  it('keeps reading a chat whose message the client has not read yet, or whose hour is running', async () => {
+    const unread = build({ messages: [managerMessage({ viewed: false, minutesAgo: 5 })], attempt: null });
+    expect((await unread.service.processChat({ chat: CHAT, pass: 'regular' })).settled).toBe(false);
+
+    const waiting = build({ messages: [managerMessage({ viewed: true, minutesAgo: 5 })], attempt: { readSeenAt: new Date() } });
+    expect((await waiting.service.processChat({ chat: CHAT, pass: 'regular' })).settled).toBe(false);
+  });
 });

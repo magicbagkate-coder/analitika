@@ -5,7 +5,7 @@ function chat(id: string): ChatListItem {
   return { id, status: 'Вибір товару', tags: [], lastMessageCreatedAt: new Date().toISOString(), userName: `client-${id}` };
 }
 
-type Result = { hasUnansweredTouch: boolean; touched: boolean; noArticle: boolean; noVideo: { chatId: string; clientName: string; article: string }[]; skipped: { chatId: string; clientName: string; reason: string; attemptId: string } | null };
+type Result = { settled?: boolean; hasUnansweredTouch: boolean; touched: boolean; noArticle: boolean; noVideo: { chatId: string; clientName: string; article: string }[]; skipped: { chatId: string; clientName: string; reason: string; attemptId: string } | null };
 
 const NOTHING: Result = { hasUnansweredTouch: false, touched: false, noArticle: false, noVideo: [], skipped: null };
 
@@ -74,5 +74,13 @@ describe('TouchTickService', () => {
 
     expect(processChat).toHaveBeenCalledTimes(2);
     expect(ownerBot.sendWithButtons).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not read a settled chat again until it changes, and keeps reading the others', async () => {
+    const { service, processChat } = build([{ ...NOTHING, settled: true }, NOTHING]);
+    processChat.mockResolvedValue(NOTHING);
+    await runTick(service);
+    await runTick(service);
+    expect(processChat.mock.calls.map((call) => (call[0] as { chat: ChatListItem }).chat.id)).toEqual(['1', '2', '2']);
   });
 });

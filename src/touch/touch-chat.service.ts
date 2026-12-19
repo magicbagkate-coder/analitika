@@ -34,6 +34,8 @@ export type ProcessChatResult = {
   noVideo: MissingVideoChat[];
   /** A touch the dialog itself ruled out — set only while the owner still checks such decisions. */
   skipped: SkippedChat | null;
+  /** Nothing but a change of the chat (a new message or tag) can make it due: the 10-minute check need not read it again (2026-12-19). */
+  settled?: boolean;
 };
 
 const NO_ARTICLE_KEY = 'no-article:';
@@ -62,12 +64,13 @@ export class TouchChatService {
     const facts = readChatTouchFacts(response.data, { clientId: params.chat.userId === undefined ? undefined : String(params.chat.userId), botSpeaksForShop: params.chat.status === NEW_BOT_STATUS });
     const hasUnansweredTouch = await this.hasUnansweredTouch({ chatId: params.chat.id, facts });
     await this.retireOutdatedAttempts({ chatId: params.chat.id, currentAnchor: facts.anchorMessageId });
-    if (facts.anchorMessageId === null) return { hasUnansweredTouch, ...NOTHING_HAPPENED };
+    if (facts.anchorMessageId === null) return { hasUnansweredTouch, settled: true, ...NOTHING_HAPPENED };
     const anchor = response.data.find((message) => message.id === facts.anchorMessageId);
     // A toucher's message is a touch already (owner, 2026-12-02): the bot must not add a second one after it.
-    if (anchor?.managerName && HUMAN_TOUCHER_NAMES.includes(anchor.managerName)) return { hasUnansweredTouch, ...NOTHING_HAPPENED };
+    if (anchor?.managerName && HUMAN_TOUCHER_NAMES.includes(anchor.managerName)) return { hasUnansweredTouch, settled: true, ...NOTHING_HAPPENED };
 
     const attempt = await this.touchLogService.findForAnchor({ chatId: params.chat.id, anchorMessageId: facts.anchorMessageId });
+    const unanswered = hasUnansweredTouch && params.chat.status !== TEST_STATUS;
     const decision = decideTouch({
       facts,
       pass: params.pass,
@@ -76,12 +79,14 @@ export class TouchChatService {
       readSeenAt: attempt?.readSeenAt ?? null,
       // The "client has not answered the last touch" rule is for real chats only; in the test status the staff
       // set the chats up again on purpose (owner, 2026-11-26). The morning pass still gets the real answer below.
-      hasUnansweredTouch: hasUnansweredTouch && params.chat.status !== TEST_STATUS,
+      hasUnansweredTouch: unanswered,
       initialSource: params.chat.initialSource,
       touchWindow: this.appConfig.getTouchWindow(),
     });
     const outcome = await this.act({ decision, chat: params.chat, anchorMessageId: facts.anchorMessageId, attempt, messages: response.data, force: params.force === true, textOnly: params.textOnly === true });
-    return { hasUnansweredTouch, ...outcome };
+    // A «no» that only the client's reading could change is looked at again; the others wait for a change of the chat.
+    const settled = decision === 'ignore' && (unanswered || facts.anchorIsRead);
+    return { hasUnansweredTouch, settled, ...outcome };
   }
 
   private async act(params: ActParams): Promise<Omit<ProcessChatResult, 'hasUnansweredTouch'>> {

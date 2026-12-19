@@ -4,6 +4,7 @@ import { SitniksChatListService } from '../sitniks-chat-list/sitniks-chat-list.s
 import { TelegramOwnerBotService } from '../telegram/telegram-owner-bot.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { listChatsInStatus } from './list-chats-in-status';
+import { ChatReadMemo } from './chat-read-memo';
 import { DELAY_BETWEEN_REQUESTS_MS, MAX_TOUCH_AGE_HOURS, NEW_BOT_STATUS } from './touch.constants';
 import { TouchChatService } from './touch-chat.service';
 import { sendMissingMediaReport } from './send-missing-media-report';
@@ -19,6 +20,8 @@ const HOUR_MS = 60 * 60 * 1000;
 @Injectable()
 export class TouchTickService {
   private readonly logger = new Logger(TouchTickService.name);
+  /** Chats a look settled: not read again until they change (2026-12-19, Sitniks rate limit). */
+  private readonly memo = new ChatReadMemo();
 
   constructor(
     private readonly appConfig: AppConfigService,
@@ -38,9 +41,14 @@ export class TouchTickService {
 
     const missing = emptyMissingMedia();
     let failed = 0;
+    let readCount = 0;
     for (const chat of chats) {
+      if (this.memo.isSettled(chat, Date.now())) continue;
+      readCount++;
       try {
         const result = await this.touchChatService.processChat({ chat, pass: 'regular' });
+        if (result.settled) this.memo.settle(chat);
+        else this.memo.forget(chat);
         recordMissingMedia({ missing, chat, result });
       } catch (error) {
         failed += 1;
@@ -49,7 +57,7 @@ export class TouchTickService {
       await this.pause(DELAY_BETWEEN_REQUESTS_MS);
     }
 
-    this.logger.log(`Touch check done: ${chats.length} chats, ${failed} failed`);
+    this.logger.log(`Touch check done: ${chats.length} chats, ${readCount} read, ${failed} failed`);
     if (hasMissingMedia(missing)) await sendMissingMediaReport({ missing, telegramService: this.telegramService, ownerBot: this.ownerBot });
   }
 

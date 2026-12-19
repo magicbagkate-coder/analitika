@@ -26,7 +26,7 @@ function build(params: { approval?: boolean; clientTouched?: boolean } = {}) {
   const sender = { sendTouch: jest.fn().mockResolvedValue(undefined) };
   const telegram = { sendOwnerMessage: jest.fn().mockResolvedValue(undefined) };
   const service = new TouchNewBotService(config as never, chatList as never, messages as never, log as never, approval as never, sender as never, telegram as never);
-  return { service, log, approval, sender, telegram };
+  return { service, log, approval, sender, telegram, chatList, messages };
 }
 
 describe('TouchNewBotService.runPass', () => {
@@ -60,5 +60,37 @@ describe('TouchNewBotService.runPass', () => {
     const { service, log } = build();
     await service.runPass({ shouldStop: () => true });
     expect(log.createWatching).not.toHaveBeenCalled();
+  });
+
+  it('goes on from the chat it stopped at, without listing the status again', async () => {
+    const { service, chatList, sender } = build();
+    await service.runPass({ shouldStop: () => true });
+    expect(service.hasLeftOver()).toBe(true);
+
+    await service.runPass({ shouldStop: () => false });
+    expect(chatList.listChats).toHaveBeenCalledTimes(1);
+    expect(sender.sendTouch).toHaveBeenCalledTimes(1);
+    expect(service.hasLeftOver()).toBe(false);
+  });
+
+  it('does not read an unchanged chat again, and reads it once it changes', async () => {
+    const { service, chatList, messages } = build({ clientTouched: true });
+    await service.runPass({ shouldStop: () => false });
+    await service.runPass({ shouldStop: () => false });
+    expect(messages.listMessages).toHaveBeenCalledTimes(1);
+
+    chatList.listChats.mockResolvedValue({ data: [{ ...CHAT, lastMessageCreatedAt: at(5) }], count: 1 });
+    await service.runPass({ shouldStop: () => false });
+    expect(messages.listMessages).toHaveBeenCalledTimes(2);
+  });
+
+  it('looks at a chat with a fresh price again later', async () => {
+    const fresh = [{ ...MESSAGES[0], createdAt: at(10) }, { ...MESSAGES[1], createdAt: at(11) }];
+    const { service, messages } = build();
+    messages.listMessages.mockResolvedValue({ data: fresh });
+    await service.runPass({ shouldStop: () => false });
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + 16 * 60_000);
+    await service.runPass({ shouldStop: () => false });
+    expect(messages.listMessages).toHaveBeenCalledTimes(2);
   });
 });
