@@ -1,54 +1,81 @@
 import { HttpService } from '@nestjs/axios';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { firstValueFrom } from 'rxjs';
+import type { AxiosResponse } from 'axios';
+
 import { AppConfigService } from '../config/app-config.service';
+import { isProxyFailure } from './proxy-failure';
 import { retryOnRateLimit } from './retry-on-rate-limit';
+import { SitniksEgressService, type SitniksEgress } from './sitniks-egress.service';
+import { currentSitniksLane } from './sitniks-lane';
 
 type QueryParams = Record<string, string | number | boolean | string[] | undefined>;
+/** The axios options that send one request through a proxy; empty = straight from the server. */
+type Route = { httpsAgent?: SitniksEgress['agent']; proxy?: false };
+type SendParams<Response> = { method: string; path: string; makeRequest: (route: Route) => Promise<AxiosResponse<Response>> };
 
 // axios has no timeout by default (waits forever) — a single hung Sitniks request once stalled
 // an entire report run with no error, no log, nothing (2026-09-14). Every request needs a bound.
 const REQUEST_TIMEOUT_MS = 30_000;
+const STRAIGHT: Route = {};
 
 /**
  * Low-level HTTP client for the Sitniks CRM open API: base URL and Bearer auth
  * in one place so every per-node module (chats, messages, notes, ...) stays
- * about its own endpoint, not about auth headers.
+ * about its own endpoint, not about auth headers. Each request leaves through the proxy of the lane it runs in
+ * (see runInSitniksLane), under that proxy's rate limit; a proxy that fails is replaced by a straight request.
  */
 @Injectable()
 export class SitniksClientService {
+  private readonly logger = new Logger(SitniksClientService.name);
+
   constructor(
     private readonly httpService: HttpService,
     private readonly appConfig: AppConfigService,
+    private readonly egressService: SitniksEgressService,
   ) {}
 
   async get<Response>(path: string, params?: QueryParams): Promise<Response> {
-    const response = await retryOnRateLimit(() =>
-      firstValueFrom(this.httpService.get<Response>(this.buildUrl(path), { headers: this.buildHeaders(), params, timeout: REQUEST_TIMEOUT_MS })),
-    );
-    return response.data;
+    const url = this.buildUrl(path);
+    return this.send({ method: 'GET', path, makeRequest: (route) => firstValueFrom(this.httpService.get<Response>(url, { headers: this.buildHeaders(), params, timeout: REQUEST_TIMEOUT_MS, ...route })) });
   }
 
   /** `timeoutMs` shortens the wait for one call (a video send: see SitniksChatSendService). */
   async post<Response, Body>(path: string, body: Body, options?: { timeoutMs?: number }): Promise<Response> {
-    const response = await retryOnRateLimit(() =>
-      firstValueFrom(this.httpService.post<Response>(this.buildUrl(path), body, { headers: this.buildHeaders(), timeout: options?.timeoutMs ?? REQUEST_TIMEOUT_MS })),
-    );
-    return response.data;
+    const url = this.buildUrl(path);
+    return this.send({ method: 'POST', path, makeRequest: (route) => firstValueFrom(this.httpService.post<Response>(url, body, { headers: this.buildHeaders(), timeout: options?.timeoutMs ?? REQUEST_TIMEOUT_MS, ...route })) });
   }
 
   async put<Response, Body>(path: string, body: Body): Promise<Response> {
-    const response = await retryOnRateLimit(() =>
-      firstValueFrom(this.httpService.put<Response>(this.buildUrl(path), body, { headers: this.buildHeaders(), timeout: REQUEST_TIMEOUT_MS })),
-    );
-    return response.data;
+    const url = this.buildUrl(path);
+    return this.send({ method: 'PUT', path, makeRequest: (route) => firstValueFrom(this.httpService.put<Response>(url, body, { headers: this.buildHeaders(), timeout: REQUEST_TIMEOUT_MS, ...route })) });
   }
 
   async patch<Response, Body>(path: string, body: Body): Promise<Response> {
-    const response = await retryOnRateLimit(() =>
-      firstValueFrom(this.httpService.patch<Response>(this.buildUrl(path), body, { headers: this.buildHeaders(), timeout: REQUEST_TIMEOUT_MS })),
-    );
+    const url = this.buildUrl(path);
+    return this.send({ method: 'PATCH', path, makeRequest: (route) => firstValueFrom(this.httpService.patch<Response>(url, body, { headers: this.buildHeaders(), timeout: REQUEST_TIMEOUT_MS, ...route })) });
+  }
+
+  private async send<Response>(params: SendParams<Response>): Promise<Response> {
+    const egress = this.egressService.forLane(currentSitniksLane());
+    const via = egress.agent ? 'proxy' : 'server';
+    const response = await retryOnRateLimit(() => this.attempt({ params, egress }), {
+      onRateLimited: (attempt) => this.logger.warn(`Sitniks 429 for "${egress.lane}" (${via}): ${params.method} ${params.path}, try ${attempt}`),
+    });
     return response.data;
+  }
+
+  private async attempt<Response>(input: { params: SendParams<Response>; egress: SitniksEgress }): Promise<AxiosResponse<Response>> {
+    const { params, egress } = input;
+    await egress.limiter?.acquire();
+    if (!egress.agent) return params.makeRequest(STRAIGHT);
+    try {
+      return await params.makeRequest({ httpsAgent: egress.agent, proxy: false });
+    } catch (error) {
+      if (!isProxyFailure({ error, method: params.method })) throw error;
+      this.logger.warn(`Sitniks proxy of "${egress.lane}" failed (${(error as Error).message}): ${params.method} ${params.path} repeated straight from the server`);
+      return params.makeRequest(STRAIGHT);
+    }
   }
 
   private buildUrl(path: string): string {

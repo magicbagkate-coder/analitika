@@ -1,10 +1,11 @@
 import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
 import { SitniksClientService } from './sitniks-client.service';
+import { SitniksEgressService } from './sitniks-egress.service';
 
 @Module({
   imports: [HttpModule],
-  providers: [SitniksClientService],
+  providers: [SitniksClientService, SitniksEgressService],
   exports: [SitniksClientService],
 })
 export class SitniksClientModule {}

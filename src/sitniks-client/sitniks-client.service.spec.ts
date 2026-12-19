@@ -3,6 +3,8 @@ import { Test } from '@nestjs/testing';
 import { of, throwError } from 'rxjs';
 import { AppConfigService } from '../config/app-config.service';
 import { SitniksClientService } from './sitniks-client.service';
+import { SitniksEgressService, type SitniksEgress } from './sitniks-egress.service';
+import { runInSitniksLane, type SitniksLane } from './sitniks-lane';
 
 function rateLimited(): Error {
   return Object.assign(new Error('Request failed with status code 429'), { response: { status: 429, headers: {} } });
@@ -11,16 +13,21 @@ function rateLimited(): Error {
 describe('SitniksClientService', () => {
   let service: SitniksClientService;
   let httpService: { get: jest.Mock; post: jest.Mock; put: jest.Mock };
+  let egressByLane: Map<SitniksLane, SitniksEgress>;
+  const proxyAgent = { proxy: 'agent' };
 
   beforeEach(async () => {
     jest.useFakeTimers();
     httpService = { get: jest.fn(), post: jest.fn(), put: jest.fn() };
+    egressByLane = new Map([['touch-new-bot', { lane: 'touch-new-bot', agent: proxyAgent as never, limiter: null }]]);
+    const egress = { forLane: (lane: SitniksLane) => egressByLane.get(lane) ?? { lane, agent: null, limiter: null } };
 
     const module = await Test.createTestingModule({
       providers: [
         SitniksClientService,
         { provide: HttpService, useValue: httpService },
         { provide: AppConfigService, useValue: { getSitniksApiUrl: () => 'https://sitniks.test', getSitniksApiKey: () => 'secret' } },
+        { provide: SitniksEgressService, useValue: egress },
       ],
     }).compile();
     service = module.get(SitniksClientService);
@@ -56,5 +63,46 @@ describe('SitniksClientService', () => {
 
     await expect(pending).resolves.toBeUndefined();
     expect(httpService.put).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends a request straight from the server outside any proxied lane, as before', async () => {
+    httpService.get.mockReturnValue(of({ data: 1 }));
+    await service.get('/open-api/chats');
+    expect(httpService.get.mock.calls[0][1]).not.toHaveProperty('httpsAgent');
+  });
+
+  it('sends the requests of a proxied lane through its proxy', async () => {
+    httpService.get.mockReturnValue(of({ data: 1 }));
+    await runInSitniksLane('touch-new-bot', () => service.get('/open-api/chats'));
+    expect(httpService.get.mock.calls[0][1]).toEqual(expect.objectContaining({ httpsAgent: proxyAgent, proxy: false }));
+  });
+
+  it('repeats a read straight from the server when the proxy does not answer', async () => {
+    const timeout = Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' });
+    httpService.get.mockReturnValueOnce(throwError(() => timeout)).mockReturnValue(of({ data: 'ok' }));
+    await expect(runInSitniksLane('touch-new-bot', () => service.get('/open-api/chats'))).resolves.toBe('ok');
+    expect(httpService.get.mock.calls[1][1]).not.toHaveProperty('httpsAgent');
+  });
+
+  it('never repeats a message send straight after a proxy timeout, so the client cannot get it twice', async () => {
+    const timeout = Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' });
+    httpService.post.mockReturnValue(throwError(() => timeout));
+    await expect(runInSitniksLane('touch-new-bot', () => service.post('/open-api/chats/1/messages', { text: 'x' }))).rejects.toThrow('timeout');
+    expect(httpService.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a message straight when the proxy could not be reached at all', async () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+    httpService.post.mockReturnValueOnce(throwError(() => refused)).mockReturnValue(of({ data: 'sent' }));
+    await expect(runInSitniksLane('touch-new-bot', () => service.post('/open-api/chats/1/messages', { text: 'x' }))).resolves.toBe('sent');
+  });
+
+  it('logs every 429 with the lane it hit', async () => {
+    const warn = jest.spyOn((service as unknown as { logger: { warn: (text: string) => void } }).logger, 'warn').mockImplementation(() => undefined);
+    httpService.get.mockReturnValueOnce(throwError(() => rateLimited())).mockReturnValue(of({ data: 'ok' }));
+    const pending = runInSitniksLane('touch-new-bot', () => service.get('/open-api/chats'));
+    await jest.advanceTimersByTimeAsync(2_000);
+    await pending;
+    expect(warn).toHaveBeenCalledWith('Sitniks 429 for "touch-new-bot" (proxy): GET /open-api/chats, try 1');
   });
 });

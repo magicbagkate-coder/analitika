@@ -6,7 +6,8 @@ const CONNECT_RETRIES = 2;
 const CONNECT_DELAYS_MS = [5_000, 15_000];
 
 type HttpFailure = { response?: { status?: number; headers?: Record<string, unknown> }; message?: string; code?: string };
-type RetryOptions = { sleep?: (milliseconds: number) => Promise<void> };
+/** `onRateLimited` hears every 429 (try counted from 1), before the wait. */
+type RetryOptions = { sleep?: (milliseconds: number) => Promise<void>; onRateLimited?: (attempt: number) => void };
 
 function sleepFor(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -52,7 +53,9 @@ export async function retryOnRateLimit<Result>(request: () => Promise<Result>, o
         connectFailures += 1;
         continue;
       }
-      if (!isRateLimited(error) || attempt === MAX_RETRIES) throw error;
+      if (!isRateLimited(error)) throw error;
+      options.onRateLimited?.(attempt + 1);
+      if (attempt === MAX_RETRIES) throw error;
       await sleep(Math.min(readRetryAfterMs(error) ?? BASE_DELAY_MS * 2 ** attempt, MAX_DELAY_MS));
     }
   }

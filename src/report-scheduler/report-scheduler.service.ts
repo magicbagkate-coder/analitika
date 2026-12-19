@@ -14,6 +14,7 @@ import { REPORT_TIMES } from '../status-report/status-report.constants';
 import { StatusReportService } from '../status-report/status-report.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { TrashStoriesService } from '../trash-stories/trash-stories.service';
+import { runInSitniksLane } from '../sitniks-client/sitniks-lane';
 
 const CHECK_INTERVAL_MS = 60 * 1000;
 const PROGRESS_PING_INTERVAL_MS = 60 * 60 * 1000;
@@ -51,7 +52,7 @@ export class ReportSchedulerService implements OnModuleInit {
 
   onModuleInit(): void {
     setInterval(() => {
-      this.checkAndRun().catch((error) => this.logger.error(`Scheduled reports failed: ${(error as Error).message}`));
+      runInSitniksLane('reports', () => this.checkAndRun()).catch((error) => this.logger.error(`Scheduled reports failed: ${(error as Error).message}`));
     }, CHECK_INTERVAL_MS);
   }
 

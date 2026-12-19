@@ -13,6 +13,7 @@ import { TouchApprovalService } from './touch-approval.service';
 import { TouchForceService } from './touch-force.service';
 import { TouchMorningService } from './touch-morning.service';
 import { TouchTickService } from './touch-tick.service';
+import { runInSitniksLane } from '../sitniks-client/sitniks-lane';
 
 /**
  * The only clock of the touch bot. With TOUCH_MODE unset ("off") it starts nothing at all. Otherwise: the 08:00
@@ -50,9 +51,9 @@ export class TouchSchedulerService implements OnModuleInit {
     }
     this.logger.log(`Touch bot starts in "${mode}" mode, target statuses "${this.appConfig.getTouchTargetStatuses().join(', ')}"`);
     this.touchApprovalService.startListening({
-      onForce: (attemptId) => this.touchForceService.forceTouch(attemptId),
-      onRetry: (chatId) => this.touchForceService.retryTouch(chatId),
-      onTextOnly: (chatId) => this.touchForceService.textOnlyTouch(chatId),
+      onForce: (attemptId) => runInSitniksLane('touch-vybir', () => this.touchForceService.forceTouch(attemptId)),
+      onRetry: (chatId) => runInSitniksLane('touch-vybir', () => this.touchForceService.retryTouch(chatId)),
+      onTextOnly: (chatId) => runInSitniksLane('touch-vybir', () => this.touchForceService.textOnlyTouch(chatId)),
     });
     setInterval(() => {
       this.checkClock().catch((error) => this.logger.error(`Touch clock failed: ${(error as Error).message}`));
@@ -80,7 +81,7 @@ export class TouchSchedulerService implements OnModuleInit {
       return;
     }
     // Counted from the end of the check: a long check must still leave the new-bot touches their turn.
-    await this.runGuarded('Проверка касаний', () => this.touchTickService.runTick());
+    await this.runGuarded('Проверка касаний', () => runInSitniksLane('touch-vybir', () => this.touchTickService.runTick()));
     this.lastTickAt = Date.now();
   }
 
@@ -90,7 +91,7 @@ export class TouchSchedulerService implements OnModuleInit {
     const { hour, minute } = getKyivHourMinute();
     if (hour === MORNING_PASS_HOUR && this.lastMorningDay !== dayKey) {
       this.lastMorningDay = dayKey;
-      await this.runGuarded('Утренний разбор', () => this.touchMorningService.runMorningPass());
+      await this.runGuarded('Утренний разбор', () => runInSitniksLane('touch-vybir', () => this.touchMorningService.runMorningPass()));
       return true;
     }
     const clock = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
@@ -99,7 +100,7 @@ export class TouchSchedulerService implements OnModuleInit {
     if (!statsTime || this.lastStatsRun === `${dayKey} ${statsTime}`) return false;
 
     this.lastStatsRun = `${dayKey} ${statsTime}`;
-    await this.runGuarded('Статистика касаний', () => this.touchStatsService.refresh({ shouldStop: () => this.reportRunStatusService.isBusy() }));
+    await this.runGuarded('Статистика касаний', () => runInSitniksLane('reports', () => this.touchStatsService.refresh({ shouldStop: () => this.reportRunStatusService.isBusy() })));
     return true;
   }
 
@@ -113,7 +114,7 @@ export class TouchSchedulerService implements OnModuleInit {
     if (!isInsideTouchWindow({ now: new Date(), window: this.appConfig.getTouchWindow() }) || this.reportRunStatusService.isBusy()) return;
 
     if (!this.touchNewBotService.hasLeftOver()) this.lastNewBotAt = Date.now();
-    await this.runGuarded('Касания «Новий БОТ»', () => this.touchNewBotService.runPass({ shouldStop: () => this.reportRunStatusService.isBusy() || this.isTickDue() }));
+    await this.runGuarded('Касания «Новий БОТ»', () => runInSitniksLane('touch-new-bot', () => this.touchNewBotService.runPass({ shouldStop: () => this.reportRunStatusService.isBusy() || this.isTickDue() })));
   }
 
   /** A failed run must not stop the clock, and the owner should hear about it. */

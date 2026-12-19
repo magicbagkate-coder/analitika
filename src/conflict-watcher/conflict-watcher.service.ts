@@ -9,6 +9,7 @@ import { TelegramService } from '../telegram/telegram.service';
 import { formatConflictAlert } from './conflict-watcher-formatter';
 import { buildConflictAlertTag, hasConflictSignal, needsConflictAlert, withoutConflictAlertTags } from './conflict-watcher.constants';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
+import { runInSitniksLane } from '../sitniks-client/sitniks-lane';
 
 const POLL_INTERVAL_MS = 10 * 60 * 1000;
 // Wider than POLL_INTERVAL_MS so a slow cycle (rate limits, a hung request) can't skip a chat.
@@ -41,7 +42,7 @@ export class ConflictWatcherService implements OnModuleInit {
 
   onModuleInit(): void {
     setInterval(() => {
-      this.pollAndAlert().catch((error) => this.logger.error(`Conflict watch failed: ${(error as Error).message}`));
+      runInSitniksLane('reports', () => this.pollAndAlert()).catch((error) => this.logger.error(`Conflict watch failed: ${(error as Error).message}`));
     }, POLL_INTERVAL_MS);
   }
 

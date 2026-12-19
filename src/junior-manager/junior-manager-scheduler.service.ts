@@ -14,6 +14,7 @@ import { DiscountSheetService } from './discount-sheet.service';
 import { OneCStockService } from './onec-stock.service';
 import { ReservedStockService } from './reserved-stock.service';
 import { ShopKnowledgeService } from './shop-knowledge.service';
+import { runInSitniksLane } from '../sitniks-client/sitniks-lane';
 
 /**
  * The agent's clock (owner, 2026-12-10): once a minute it looks at the chats of its statuses (the test status first)
@@ -48,7 +49,7 @@ export class JuniorManagerSchedulerService implements OnModuleInit {
     }
     this.logger.log(`Junior manager starts in "${mode}" mode for "${this.appConfig.getJuniorManagerStatuses().join(', ')}"`);
     setInterval(() => {
-      this.tick().catch((error) => this.logger.error(`Junior manager tick failed: ${(error as Error).message}`));
+      runInSitniksLane('junior', () => this.tick()).catch((error) => this.logger.error(`Junior manager tick failed: ${(error as Error).message}`));
     }, JUNIOR_TICK_MS);
   }
 
