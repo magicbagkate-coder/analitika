@@ -79,8 +79,9 @@ export class TouchSchedulerService implements OnModuleInit {
       this.logger.log('Skipping the touch check — the twice-daily report is running');
       return;
     }
-    this.lastTickAt = Date.now();
+    // Counted from the end of the check: a long check must still leave the new-bot touches their turn.
     await this.runGuarded('Проверка касаний', () => this.touchTickService.runTick());
+    this.lastTickAt = Date.now();
   }
 
   /** The daily jobs: the 08:00 morning pass and the touch statistics at 06:00 and 15:30. True when one of them ran. */

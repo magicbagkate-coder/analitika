@@ -240,11 +240,13 @@ describe('TouchChatService', () => {
     expect((await clientLast.service.processChat({ chat: { ...CHAT, userId: 'client' }, pass: 'regular' })).settled).toBe(true);
   });
 
-  it('keeps reading a chat whose message the client has not read yet, or whose hour is running', async () => {
+  it('keeps reading a chat whose message the client has not read yet, and looks again when the hour ends', async () => {
     const unread = build({ messages: [managerMessage({ viewed: false, minutesAgo: 5 })], attempt: null });
     expect((await unread.service.processChat({ chat: CHAT, pass: 'regular' })).settled).toBe(false);
 
-    const waiting = build({ messages: [managerMessage({ viewed: true, minutesAgo: 5 })], attempt: { readSeenAt: new Date() } });
-    expect((await waiting.service.processChat({ chat: CHAT, pass: 'regular' })).settled).toBe(false);
+    const readSeenAt = new Date();
+    const waiting = build({ messages: [managerMessage({ viewed: true, minutesAgo: 5 })], attempt: { readSeenAt } });
+    const result = await waiting.service.processChat({ chat: CHAT, pass: 'regular' });
+    expect(result).toEqual(expect.objectContaining({ settled: true, recheckAt: readSeenAt.getTime() + 60 * 60_000 }));
   });
 });

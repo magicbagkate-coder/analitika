@@ -47,7 +47,7 @@ export class TouchTickService {
       readCount++;
       try {
         const result = await this.touchChatService.processChat({ chat, pass: 'regular' });
-        if (result.settled) this.memo.settle(chat);
+        if (result.settled) this.memo.settle(chat, result.recheckAt ?? null);
         else this.memo.forget(chat);
         recordMissingMedia({ missing, chat, result });
       } catch (error) {

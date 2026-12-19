@@ -6,6 +6,8 @@ import { TouchLogService } from '../touch-log/touch-log.service';
 import { HUMAN_TOUCHER_NAMES, MESSAGES_TO_READ, NEW_BOT_STATUS, TEST_STATUS } from './touch.constants';
 import { readChatTouchFacts, type ChatTouchFacts } from './touch-chat-facts';
 import { decideTouch, type TouchDecision } from './touch-decision';
+import { whenToLookAgain } from './touch-recheck';
+import { isInsideTouchWindow } from './touch-time';
 import { formatDryRunTouch, type MissingVideoChat, type SkippedChat } from './touch-messages';
 import { TouchApprovalService } from './touch-approval.service';
 import { TouchPlannerService, type TouchPlanResult } from './touch-planner.service';
@@ -36,6 +38,8 @@ export type ProcessChatResult = {
   skipped: SkippedChat | null;
   /** Nothing but a change of the chat (a new message or tag) can make it due: the 10-minute check need not read it again (2026-12-19). */
   settled?: boolean;
+  /** With `settled`: the moment only time could make the chat due (the hour of waiting ends). */
+  recheckAt?: number | null;
 };
 
 const NO_ARTICLE_KEY = 'no-article:';
@@ -84,9 +88,9 @@ export class TouchChatService {
       touchWindow: this.appConfig.getTouchWindow(),
     });
     const outcome = await this.act({ decision, chat: params.chat, anchorMessageId: facts.anchorMessageId, attempt, messages: response.data, force: params.force === true, textOnly: params.textOnly === true });
-    // A «no» that only the client's reading could change is looked at again; the others wait for a change of the chat.
-    const settled = decision === 'ignore' && (unanswered || facts.anchorIsRead);
-    return { hasUnansweredTouch, settled, ...outcome };
+    const now = new Date();
+    const recheck = whenToLookAgain({ decision, unanswered, anchorIsRead: facts.anchorIsRead, touched: outcome.touched, readSeenAt: attempt?.readSeenAt ?? null, waitMinutes: this.appConfig.getTouchWaitMinutes(), insideTouchWindow: isInsideTouchWindow({ now, window: this.appConfig.getTouchWindow() }), now });
+    return { hasUnansweredTouch, ...recheck, ...outcome };
   }
 
   private async act(params: ActParams): Promise<Omit<ProcessChatResult, 'hasUnansweredTouch'>> {
