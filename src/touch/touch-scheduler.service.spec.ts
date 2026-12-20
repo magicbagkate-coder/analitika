@@ -2,8 +2,8 @@ import { TouchSchedulerService } from './touch-scheduler.service';
 
 type Clock = { checkClock: () => Promise<void>; runDailyJob: () => Promise<boolean> };
 
-function build(params: { leftOver?: boolean } = {}) {
-  const config = { getTouchTargetStatuses: () => ['Вибір товару', 'Новий БОТ'], getTouchWindow: () => ({ startHour: 0, endHour: 24 }) };
+function build(params: { leftOver?: boolean; window?: { startHour: number; endHour: number } } = {}) {
+  const config = { getTouchTargetStatuses: () => ['Вибір товару', 'Новий БОТ'], getTouchWindow: () => params.window ?? { startHour: 0, endHour: 24 } };
   const reportStatus = { isBusy: () => false };
   const tick = { runTick: jest.fn().mockResolvedValue(undefined) };
   const newBot = { hasLeftOver: jest.fn().mockReturnValue(params.leftOver === true), runPass: jest.fn().mockResolvedValue(undefined) };
@@ -43,5 +43,12 @@ describe('TouchSchedulerService priority', () => {
     await clock.checkClock();
     await clock.checkClock();
     expect(newBot.runPass).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads no chats outside the touch window', async () => {
+    const { clock, tick, newBot } = build({ window: { startHour: 0, endHour: 0 } });
+    await clock.checkClock();
+    expect(tick.runTick).not.toHaveBeenCalled();
+    expect(newBot.runPass).not.toHaveBeenCalled();
   });
 });

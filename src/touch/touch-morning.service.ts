@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppConfigService } from '../config/app-config.service';
 import { SitniksChatListService } from '../sitniks-chat-list/sitniks-chat-list.service';
 import { SitniksChatStatusService } from '../sitniks-chat-status/sitniks-chat-status.service';
+import { SitniksEgressService } from '../sitniks-client/sitniks-egress.service';
+import { currentSitniksLane } from '../sitniks-client/sitniks-lane';
 import { TelegramOwnerBotService } from '../telegram/telegram-owner-bot.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { listChatsInStatus } from './list-chats-in-status';
@@ -11,6 +13,8 @@ import { sendMissingMediaReport } from './send-missing-media-report';
 import { formatMorningSummary, type MorningSummary } from './touch-messages';
 import { emptyMissingMedia, hasMissingMedia, recordMissingMedia } from './touch-missing';
 import { getClosingCutoff } from './touch-time';
+import { pickTouchPacing } from './touch-pacing';
+import { runInPool } from './run-in-pool';
 import { startOfKyivDayUtc } from '../kyiv-time';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
 
@@ -36,6 +40,7 @@ export class TouchMorningService {
     private readonly touchChatService: TouchChatService,
     private readonly telegramService: TelegramService,
     private readonly ownerBot: TelegramOwnerBotService,
+    private readonly egressService: SitniksEgressService,
   ) {}
 
   async runMorningPass(): Promise<void> {
@@ -59,7 +64,10 @@ export class TouchMorningService {
     const closes = params.status !== NEW_BOT_STATUS;
 
     if (closes) for (const chat of chats.filter(isOld)) await this.closeChat({ chat, summary: params.summary });
-    for (const chat of chats.filter((item) => !isOld(item))) await this.handleRecentChat({ chat, summary: params.summary, missing: params.missing, closes });
+    // Three at a time behind the lane's proxy limit, one by one straight from the server (owner, 2026-12-20).
+    const { workers } = pickTouchPacing(this.egressService.hasOwnLimit(currentSitniksLane()));
+    const recent = chats.filter((item) => !isOld(item));
+    await runInPool({ items: recent, workers, job: (chat) => this.handleRecentChat({ chat, summary: params.summary, missing: params.missing, closes }) });
   }
 
   /** Chats of the status from the previous days are closed; today's stay. */

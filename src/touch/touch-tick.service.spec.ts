@@ -17,7 +17,8 @@ function build(results: Result[]) {
   const telegram = { sendOwnerMessage: jest.fn().mockResolvedValue(undefined) };
   const config = { getTouchTargetStatuses: () => ['Вибір товару'] };
   const ownerBot = { sendWithButtons: jest.fn().mockResolvedValue(1) };
-  const service = new TouchTickService(config as never, list as never, { processChat } as never, telegram as never, ownerBot as never);
+  const egress = { hasOwnLimit: () => false };
+  const service = new TouchTickService(config as never, list as never, { processChat } as never, telegram as never, ownerBot as never, egress as never);
   return { service, telegram, processChat, ownerBot };
 }
 

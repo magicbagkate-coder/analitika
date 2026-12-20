@@ -1,11 +1,17 @@
 import { whenToLookAgain, type TouchRecheckInput } from './touch-recheck';
 
 const NOW = new Date('2026-12-19T12:00:00Z');
-const input = (over: Partial<TouchRecheckInput>): TouchRecheckInput => ({ decision: 'ignore', unanswered: false, anchorIsRead: true, touched: false, readSeenAt: null, waitMinutes: 60, insideTouchWindow: true, now: NOW, ...over });
+const input = (over: Partial<TouchRecheckInput>): TouchRecheckInput => ({ decision: 'ignore', unanswered: false, anchorIsRead: true, anchorAt: null, touched: false, readSeenAt: null, waitMinutes: 60, insideTouchWindow: true, now: NOW, ...over });
 
 describe('whenToLookAgain', () => {
-  it('reads an unread message again every time', () => {
+  it('reads a fresh unread message again every time', () => {
     expect(whenToLookAgain(input({ anchorIsRead: false }))).toEqual({ settled: false, recheckAt: null });
+    expect(whenToLookAgain(input({ anchorIsRead: false, anchorAt: new Date(NOW.getTime() - 59 * 60 * 1000) }))).toEqual({ settled: false, recheckAt: null });
+  });
+
+  it('reads a message unread for an hour again in 30 minutes', () => {
+    const anchorAt = new Date(NOW.getTime() - 61 * 60 * 1000);
+    expect(whenToLookAgain(input({ anchorIsRead: false, anchorAt }))).toEqual({ settled: true, recheckAt: NOW.getTime() + 30 * 60 * 1000 });
   });
 
   it('waits for a change of the chat after a read «no» or an unanswered touch', () => {

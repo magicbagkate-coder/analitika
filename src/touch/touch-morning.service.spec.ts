@@ -16,7 +16,8 @@ function build(params: { chats: ChatListItem[]; mode: 'live' | 'dry-run'; proces
   const telegram = { sendOwnerMessage: jest.fn().mockResolvedValue(undefined) };
   const config = { getTouchMode: () => params.mode, getTouchTargetStatuses: () => params.statuses ?? ['Вибір товару'], getTouchClosedStatus: () => 'Завершено' };
   const ownerBot = { sendWithButtons: jest.fn().mockResolvedValue(1) };
-  const service = new TouchMorningService(config as never, list as never, status as never, chatService as never, telegram as never, ownerBot as never);
+  const egress = { hasOwnLimit: () => false };
+  const service = new TouchMorningService(config as never, list as never, status as never, chatService as never, telegram as never, ownerBot as never, egress as never);
   return { service, status, chatService, telegram };
 }
 

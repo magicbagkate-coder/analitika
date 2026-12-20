@@ -6,6 +6,6 @@ import { SitniksEgressService } from './sitniks-egress.service';
 @Module({
   imports: [HttpModule],
   providers: [SitniksClientService, SitniksEgressService],
-  exports: [SitniksClientService],
+  exports: [SitniksClientService, SitniksEgressService],
 })
 export class SitniksClientModule {}

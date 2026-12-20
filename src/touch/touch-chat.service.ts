@@ -89,7 +89,7 @@ export class TouchChatService {
     });
     const outcome = await this.act({ decision, chat: params.chat, anchorMessageId: facts.anchorMessageId, attempt, messages: response.data, force: params.force === true, textOnly: params.textOnly === true });
     const now = new Date();
-    const recheck = whenToLookAgain({ decision, unanswered, anchorIsRead: facts.anchorIsRead, touched: outcome.touched, readSeenAt: attempt?.readSeenAt ?? null, waitMinutes: this.appConfig.getTouchWaitMinutes(), insideTouchWindow: isInsideTouchWindow({ now, window: this.appConfig.getTouchWindow() }), now });
+    const recheck = whenToLookAgain({ decision, unanswered, anchorIsRead: facts.anchorIsRead, anchorAt: facts.lastParty === 'manager' ? facts.lastMessageAt : null, touched: outcome.touched, readSeenAt: attempt?.readSeenAt ?? null, waitMinutes: this.appConfig.getTouchWaitMinutes(), insideTouchWindow: isInsideTouchWindow({ now, window: this.appConfig.getTouchWindow() }), now });
     return { hasUnansweredTouch, ...recheck, ...outcome };
   }
 

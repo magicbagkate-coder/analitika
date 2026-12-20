@@ -40,4 +40,9 @@ export class SitniksEgressService {
   forLane(lane: SitniksLane): SitniksEgress {
     return this.egressByLane.get(lane) ?? { lane, agent: null, limiter: null };
   }
+
+  /** True when the lane leaves through a proxy with its own rate limit, so callers need no pause of their own. */
+  hasOwnLimit(lane: SitniksLane): boolean {
+    return this.forLane(lane).limiter !== null;
+  }
 }

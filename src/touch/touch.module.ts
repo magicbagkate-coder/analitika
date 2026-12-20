@@ -7,6 +7,7 @@ import { SitniksChatMessagesModule } from '../sitniks-chat-messages/sitniks-chat
 import { SitniksChatSendModule } from '../sitniks-chat-send/sitniks-chat-send.module';
 import { SitniksChatStatusModule } from '../sitniks-chat-status/sitniks-chat-status.module';
 import { SitniksChatUpdateModule } from '../sitniks-chat-update/sitniks-chat-update.module';
+import { SitniksClientModule } from '../sitniks-client/sitniks-client.module';
 import { TelegramModule } from '../telegram/telegram.module';
 import { TouchLogModule } from '../touch-log/touch-log.module';
 import { TouchStatsModule } from '../touch-stats/touch-stats.module';
@@ -33,6 +34,7 @@ import { TouchTickService } from './touch-tick.service';
     SitniksChatSendModule,
     SitniksChatStatusModule,
     SitniksChatUpdateModule,
+    SitniksClientModule,
     TelegramModule,
     TouchLogModule,
     TouchStatsModule,

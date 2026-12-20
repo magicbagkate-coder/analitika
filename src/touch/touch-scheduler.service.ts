@@ -71,7 +71,9 @@ export class TouchSchedulerService implements OnModuleInit {
     await this.runNewBotPass();
   }
 
+  /** Not at night: nothing is sent then, and the 08:00 morning pass reads every chat anyway (owner, 2026-12-20). */
   private isTickDue(): boolean {
+    if (!isInsideTouchWindow({ now: new Date(), window: this.appConfig.getTouchWindow() })) return false;
     return Date.now() - this.lastTickAt >= TICK_INTERVAL_MS;
   }
 
