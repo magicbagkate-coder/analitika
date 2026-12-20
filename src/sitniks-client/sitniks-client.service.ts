@@ -18,6 +18,8 @@ type SendParams<Response> = { method: string; path: string; makeRequest: (route:
 // an entire report run with no error, no log, nothing (2026-09-14). Every request needs a bound.
 const REQUEST_TIMEOUT_MS = 30_000;
 const STRAIGHT: Route = {};
+/** A proxy that failed is left alone this long: a dead one cost about 2 minutes on every request (2026-12-20). */
+const PROXY_REST_MS = 10 * 60 * 1000;
 
 /**
  * Low-level HTTP client for the Sitniks CRM open API: base URL and Bearer auth
@@ -28,6 +30,7 @@ const STRAIGHT: Route = {};
 @Injectable()
 export class SitniksClientService {
   private readonly logger = new Logger(SitniksClientService.name);
+  private readonly proxyRestUntil = new Map<string, number>();
 
   constructor(
     private readonly httpService: HttpService,
@@ -68,12 +71,15 @@ export class SitniksClientService {
   private async attempt<Response>(input: { params: SendParams<Response>; egress: SitniksEgress }): Promise<AxiosResponse<Response>> {
     const { params, egress } = input;
     await egress.limiter?.acquire();
-    if (!egress.agent) return params.makeRequest(STRAIGHT);
+    if (!egress.agent || (this.proxyRestUntil.get(egress.lane) ?? 0) > Date.now()) return params.makeRequest(STRAIGHT);
     try {
       return await params.makeRequest({ httpsAgent: egress.agent, proxy: false });
     } catch (error) {
       if (!isProxyFailure({ error, method: params.method })) throw error;
-      this.logger.warn(`Sitniks proxy of "${egress.lane}" failed (${(error as Error).message}): ${params.method} ${params.path} repeated straight from the server`);
+      this.proxyRestUntil.set(egress.lane, Date.now() + PROXY_REST_MS);
+      // The code only: the error message holds the proxy's address.
+      const code = (error as { code?: string }).code ?? 'no answer';
+      this.logger.warn(`Sitniks proxy of "${egress.lane}" failed (${code}): ${params.method} ${params.path} repeated straight, the lane goes straight for 10 minutes`);
       return params.makeRequest(STRAIGHT);
     }
   }

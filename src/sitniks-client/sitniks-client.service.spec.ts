@@ -84,6 +84,19 @@ describe('SitniksClientService', () => {
     expect(httpService.get.mock.calls[1][1]).not.toHaveProperty('httpsAgent');
   });
 
+  it('leaves a failed proxy alone for 10 minutes, then tries it again', async () => {
+    const refused = Object.assign(new Error('connect ETIMEDOUT 10.0.0.1:1'), { code: 'ETIMEDOUT' });
+    httpService.get.mockReturnValueOnce(throwError(() => refused)).mockReturnValue(of({ data: 'ok' }));
+    await runInSitniksLane('touch-new-bot', () => service.get('/open-api/chats'));
+    await runInSitniksLane('touch-new-bot', () => service.get('/open-api/chats'));
+    expect(httpService.get.mock.calls[2][1]).not.toHaveProperty('httpsAgent');
+
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60 * 1000);
+    await runInSitniksLane('touch-new-bot', () => service.get('/open-api/chats'));
+    expect(httpService.get.mock.calls[3][1]).toEqual(expect.objectContaining({ httpsAgent: proxyAgent }));
+    jest.restoreAllMocks();
+  });
+
   it('never repeats a message send straight after a proxy timeout, so the client cannot get it twice', async () => {
     const timeout = Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' });
     httpService.post.mockReturnValue(throwError(() => timeout));
