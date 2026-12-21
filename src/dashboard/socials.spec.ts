@@ -33,6 +33,17 @@ describe('summarizeSocials', () => {
     expect(result.accounts[0].this_week).toMatchObject({ reach: 700, comments: 28, new_followers: 21 });
   });
 
+  it('ends the 7 days at the last day with reach: a day written with followers only does not count yet', () => {
+    const rows = [HEADER];
+    for (let d = 1; d <= 14; d += 1) rows.push(row(`${String(d).padStart(2, '0')}.12.2026`, 'Instagram 1', { reach: '100' }));
+    rows.push(row('15.12.2026', 'Instagram 1', { followers: '270000', reach: '' }));
+    const result = summarizeSocials(parseSocials(rows)) as { window: string[]; last_date: string; accounts: Array<{ followers: number | null; this_week: { reach: number } }> };
+
+    expect(result.window).toEqual(['2026-12-08', '2026-12-14']);
+    expect(result.last_date).toBe('2026-12-15');
+    expect(result.accounts[0]).toMatchObject({ followers: 270000, this_week: { reach: 700 } });
+  });
+
   it('says there is nothing yet for an empty sheet', () => {
     expect(summarizeSocials([])).toEqual({ accounts: [], days: [], window: null, last_date: null, month: null });
   });

@@ -38,8 +38,11 @@ function socialTotals(days: SocialDay[]): SocialTotals {
 export function summarizeSocials(days: SocialDay[]): object {
   const lastDate = days.map((day) => day.date).sort().pop();
   if (!lastDate) return { accounts: [], days: [], window: null, last_date: null, month: null };
-  const current: [string, string] = [shift(lastDate, -6), lastDate];
-  const previous: [string, string] = [shift(lastDate, -13), shift(lastDate, -7)];
+  // The agent writes a closed day first with followers and posts only, reach and the rest the next morning (2026-12-21):
+  // the 7-day comparison ends at the last day with reach, so a half-written day does not show as a fall.
+  const measured = days.filter((day) => day.reach !== null).map((day) => day.date).sort().pop() ?? lastDate;
+  const current: [string, string] = [shift(measured, -6), measured];
+  const previous: [string, string] = [shift(measured, -13), shift(measured, -7)];
   const inside = (day: SocialDay, window: [string, string]): boolean => day.date >= window[0] && day.date <= window[1];
   const known = [...new Set(days.map((day) => day.account))];
   const accounts = [...ACCOUNT_ORDER.filter((name) => known.includes(name)), ...known.filter((name) => !ACCOUNT_ORDER.includes(name)).sort()];
