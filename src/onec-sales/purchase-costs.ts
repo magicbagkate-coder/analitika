@@ -27,6 +27,12 @@ export function buildPurchaseCosts(lines: ReceiptLine[]): PurchaseCosts {
   return costs;
 }
 
+/** Date of the latest receipt invoice of an article (or of one of its barcodes); null when none came in. */
+export function lastReceiptDate(params: { costs: PurchaseCosts; article: string; barcodes: string[] }): string | null {
+  const keys = [articleKey(params.article), ...params.barcodes.map(barcodeKey)];
+  return keys.map((key) => params.costs.get(key)?.at(-1)?.date ?? '').sort().pop() || null;
+}
+
 /**
  * Purchase price per unit of a sold item: from the last receipt invoice on or before the sale day (the merchandiser's rule,
  * 2026-12-21), looked up by barcode, then by article, then by the article without its markdown suffix. Null when no invoice has it.

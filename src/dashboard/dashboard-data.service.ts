@@ -1,8 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 
-import { AppConfigService } from '../config/app-config.service';
 import { BasReadClient } from '../mcp/bas-read-client.service';
 import { ManagerMetricsService } from '../mcp/manager-metrics.service';
 import { SheetReaderService } from '../mcp/sheets/sheet-reader.service';
@@ -18,17 +15,15 @@ import { summarizeSmmWeeks } from './smm-summary';
 import { summarizeSocials } from './socials-summary';
 import { parseAds, parseSmmOrders, reelDates } from './parse-marketing';
 import { parseProducts } from './parse-products';
+import { productKey, productsPeriod, summarizeProducts } from './products-summary';
 import { parseReturns } from './parse-returns';
 import { parseSocials } from './parse-socials';
 import { parseStatistics, type StatisticsDay } from './parse-statistics';
 
 const DAY_MS = 86_400_000;
-const LYING_DAYS = 28;
 const CHARTED_SOURCES = ['Instagram 1', 'Instagram 2'];
 const kyivDate = (date: Date): string => date.toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
 const pct = (part: number, total: number): number | null => (total > 0 ? Math.round((part / total) * 1000) / 10 : null);
-
-const articleKey = (article: string): string => article.toUpperCase().replace(/\s+/g, ' ').trim();
 
 type Totals = { leads: number; target: number; sold: number; conversion: number | null };
 
@@ -46,7 +41,6 @@ export class DashboardDataService {
     private readonly managers: ManagerMetricsService,
     private readonly bas: BasReadClient,
     private readonly panels: DashboardPanelsService,
-    private readonly appConfig: AppConfigService,
     private readonly onecDocuments: OneCDocumentsClient,
     private readonly purchaseCosts: OneCPurchaseCostsService,
   ) {}
@@ -55,7 +49,7 @@ export class DashboardDataService {
     const now = new Date();
     const [sales, products, touches, managers, dynamics] = await Promise.all([
       this.safe('sales', () => this.sales(now)),
-      this.safe('products', () => this.products()),
+      this.safe('products', () => this.products(now)),
       this.safe('touches', () => this.touches()),
       this.safe('managers', () => this.managerTable(now)),
       this.safe('dynamics', () => this.dynamics(now)),
@@ -87,29 +81,19 @@ export class DashboardDataService {
     };
   }
 
-  private async products(): Promise<object> {
-    const { weeks, products } = parseProducts((await this.sheets.readTab({ key: 'products', tab: 'отчет' })).values);
-    const recent = (product: (typeof products)[number], count: number): number => product.weeks.slice(-count).reduce((sum, week) => sum + week.sold, 0);
-    const live = new Map((await this.bas.listAll()).rows.map((row) => [row.article.toUpperCase().replace(/\s+/g, ' '), row.stock_sale_warehouses]));
-    const stockOf = (article: string): number | null => live.get(article.toUpperCase().replace(/\s+/g, ' ')) ?? null;
-    const invoiced = this.lastInvoiceDates();
-    const latest = (a: string | null, b: string | undefined): string | null => [a, b ?? null].filter((date): date is string => date !== null).sort().pop() ?? null;
-    const sellers = products.map((product) => ({ article: product.article, name: product.name, arrived: latest(product.arrived, invoiced.get(articleKey(product.article))), sold_2w: recent(product, 2), sold_4w: recent(product, 4), stock: stockOf(product.article), reels: product.reels }));
-    const top = [...sellers].sort((a, b) => b.sold_2w - a.sold_2w).filter((row) => row.sold_2w > 0).slice(0, 10);
-    const ending = sellers.filter((row) => row.sold_2w >= 2 && row.stock !== null && row.stock <= Math.max(2, Math.round(row.sold_2w / 2))).sort((a, b) => b.sold_2w - a.sold_2w).slice(0, 15);
-    // Only goods that were already here 4 weeks ago: a fresh arrival has not had the time to sell (owner, 2026-12-16).
-    const settled = kyivDate(new Date(Date.now() - LYING_DAYS * DAY_MS));
-    const lying = sellers.filter((row) => row.sold_4w === 0 && (row.stock ?? 0) >= 5 && (row.arrived === null || row.arrived <= settled)).sort((a, b) => (b.stock ?? 0) - (a.stock ?? 0)).slice(0, 15);
-    return { weeks: weeks.slice(-4), top, ending, lying };
+  /** Top / ending / lying from 1С sales and stock of every warehouse; reels from «анализ по товару». */
+  private async products(now: Date): Promise<object> {
+    const [sales, stock, costs, reels] = await Promise.all([this.onecDocuments.documents({ ...productsPeriod(now), kind: 'sales' }), this.bas.listAll(), this.purchaseCosts.costs(), this.reelsByArticle()]);
+    return summarizeProducts({ sales, stock: stock.rows, costs, reels, now });
   }
 
-  /** The latest arrival invoice date of every article (price_list.json from the arrivals group): fills the sheet's empty «дата прих». */
-  private lastInvoiceDates(): Map<string, string> {
+  /** Reels per article from Валя's sheet: the tables still show without them if the sheet cannot be read. */
+  private async reelsByArticle(): Promise<Map<string, number>> {
     try {
-      const rows = JSON.parse(readFileSync(join(this.appConfig.getBotDataDir(), 'stock', 'price_list.json'), 'utf8')) as Array<{ art: string; last?: string }>;
-      return new Map(rows.filter((row) => row.last).map((row) => [articleKey(row.art), String(row.last)]));
+      const { products } = parseProducts((await this.sheets.readTab({ key: 'products', tab: 'отчет' })).values);
+      return new Map(products.map((product) => [productKey(product.article), product.reels]));
     } catch (error) {
-      this.logger.warn(`No arrival invoice dates: ${String(error)}`);
+      this.logger.warn(`No reels for the products block: ${String(error)}`);
       return new Map();
     }
   }

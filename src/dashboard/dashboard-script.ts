@@ -140,13 +140,13 @@ ${SHIFT_RENDERERS}
     table(box, ['Неделя', 'Отправлено', 'Ответили', 'Заказали'], t.weeks.map(function (w) { return [w.week + (w.status && w.status !== 'итог' ? ' (идёт)' : ''), fmt(w.sent), fmt(w.replied), fmt(w.ordered)]; }));
   }
   function renderProducts(p) {
-    var note = 'продажи — таблица «анализ по товару», остаток — живой из 1С (склады продаж)';
-    var top = card('Топ продаж за 2 недели', false, note);
+    var note = 'продажи и остаток — 1С, все склады; рилсы — «анализ по товару»';
+    var top = card('Топ продаж за 2 недели', false, (p && p.window_2w ? 'с ' + day(p.window_2w[0]) + ' по ' + day(p.window_2w[1]) + '; ' : '') + note);
     if (failed(top, p)) return;
     var row = function (r) { return [r.article, fmt(r.sold_2w), fmt(r.stock), fmt(r.reels)]; };
     table(top, ['Модель', 'Продано', 'Остаток', 'Рилсов'], p.top.map(row));
-    table(card('Заканчивается (продаётся, остатка мало)', false, note), ['Модель', 'Продано', 'Остаток', 'Рилсов'], p.ending.map(row));
-    table(card('Лежит без продаж 4 недели (остаток ≥5)', false, note + '; только товар, пришедший больше 4 недель назад'), ['Модель', 'Продано 4 нед.', 'Остаток', 'Рилсов'], p.lying.map(function (r) { return [r.article, fmt(r.sold_4w), fmt(r.stock), fmt(r.reels)]; }));
+    table(card('Заканчивается (продаётся, остатка мало)', false, 'за те же 2 недели; ' + note), ['Модель', 'Продано', 'Остаток', 'Рилсов'], p.ending.map(row));
+    table(card('Лежит без продаж 4 недели (остаток ≥5)', false, 'с ' + day(p.window_4w[0]) + ' по ' + day(p.window_4w[1]) + '; ' + note + '; только товар, последняя накладная которого старше 4 недель'), ['Модель', 'Продано 4 нед.', 'Остаток', 'Рилсов'], p.lying.map(function (r) { return [r.article, fmt(r.sold_4w), fmt(r.stock), fmt(r.reels)]; }));
   }
 
   function renderPanel(panel) {
