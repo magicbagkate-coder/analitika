@@ -5,7 +5,7 @@ import { TelegramService } from '../telegram/telegram.service';
 import { TouchLogService } from '../touch-log/touch-log.service';
 import { TouchVideoStoreService } from '../touch-video-library/touch-video-store.service';
 import { DOUBLE_TOUCH_WINDOW_HOURS, MESSAGE_GAP_MS, NEW_BOT_STATUS, NEW_BOT_TAG_SUFFIX, TEST_STATUS, VIDEO_CONFIRM_INTERVAL_MS, VIDEO_CONFIRM_MS } from './touch.constants';
-import { formatDoubleTouchRefused, formatSendTrouble, formatTouchSent } from './touch-messages';
+import { formatSendTrouble, formatTouchSent } from './touch-messages';
 import { getTouchTag } from './touch-time';
 import { TouchTaggerService } from './touch-tagger.service';
 import { hasAccountVideoSince } from './touch-video-confirm';
@@ -74,7 +74,7 @@ export class TouchSenderService {
     if (params.announce) await this.tryTell(formatTouchSent({ chatId: attempt.chatId, clientName: attempt.clientName, videoFileNames: videos.map((video) => video.fileName) }));
   }
 
-  /** The last guard against a second touch to one chat: whatever led here, the chat that got a touch lately gets none. */
+  /** The last guard against a second touch to one chat: whatever led here, the chat that got a touch lately gets none. Logged only: the owner asked for no Telegram message about it (2026-12-21). */
   private async refuseDoubleTouch(attempt: TouchAttemptEntity): Promise<boolean> {
     if (attempt.sourceStatus === TEST_STATUS) return false; // the staff set test chats up again on purpose
     const earlier = await this.touchLogService.findLatestMadeTouch(attempt.chatId);
@@ -82,7 +82,7 @@ export class TouchSenderService {
     if (Date.now() - earlier.touchedAt.getTime() > DOUBLE_TOUCH_WINDOW_HOURS * 60 * 60 * 1000) return false;
 
     await this.touchLogService.setState({ id: attempt.id, state: 'stale' });
-    await this.tryTell(formatDoubleTouchRefused({ chatId: attempt.chatId, clientName: attempt.clientName, earlierAt: earlier.touchedAt }));
+    this.logger.log(`Second touch refused for chat ${attempt.chatId}: touched at ${earlier.touchedAt.toISOString()}`);
     return true;
   }
 

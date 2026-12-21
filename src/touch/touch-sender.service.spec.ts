@@ -58,14 +58,14 @@ describe('TouchSenderService', () => {
   });
 
 
-  it('does not send a second touch to a chat that got one within a day, and tells the owner', async () => {
+  it('does not send a second touch to a chat that got one within a day, and does not message the owner about it', async () => {
     const { service, send, log, telegram } = build(['sent', 'sent']);
     log.findLatestMadeTouch.mockResolvedValue({ id: 'other', touchedAt: new Date(Date.now() - 3 * 60 * 60 * 1000) });
     await service.sendTouch({ attempt: ATTEMPT, announce: false });
 
     expect(send).not.toHaveBeenCalled();
     expect(log.setState).toHaveBeenCalledWith({ id: 'a1', state: 'stale' });
-    expect(telegram.sendOwnerMessage).toHaveBeenCalledWith(expect.stringContaining('Второе касание не отправлено'));
+    expect(telegram.sendOwnerMessage).not.toHaveBeenCalled();
   });
 
   it('sends when the earlier touch to the chat is older than a day', async () => {
