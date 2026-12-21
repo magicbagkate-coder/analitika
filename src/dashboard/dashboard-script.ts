@@ -50,6 +50,12 @@ export const DASHBOARD_SCRIPT = String.raw`
     if (rows.length === 0) { var empty = el('tr'); empty.appendChild(el('td', { colspan: head.length }, 'пока пусто')); t.appendChild(empty); }
     box.appendChild(t);
   }
+  // Chart.js thins the date labels from the left, so the last day often lost its label and the chart looked days behind:
+  // every n-th label is counted from the right instead, n by the chart's width.
+  function tickFromEnd(value, index, ticks) {
+    var step = Math.max(1, Math.ceil((ticks.length * 44) / Math.max(this.chart.width, 1)));
+    return (ticks.length - 1 - index) % step === 0 ? this.getLabelForValue(value) : null;
+  }
   function chart(box, type, labels, series, unit) {
     var wrap = el('div', { class: 'chart' });
     var canvas = el('canvas', { role: 'img', 'aria-label': series.map(function (s) { return s.label; }).join(', ') });
@@ -64,7 +70,7 @@ export const DASHBOARD_SCRIPT = String.raw`
         maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
         plugins: { legend: { display: series.length > 1, labels: { color: color('--ink'), boxWidth: 12 } },
           tooltip: { callbacks: { label: function (c) { return c.dataset.label + ': ' + (unit === '%' ? pct(c.parsed.y) : fmt(c.parsed.y)); } } } },
-        scales: { x: { ticks: { color: color('--ink2') }, grid: { display: false } },
+        scales: { x: { ticks: { color: color('--ink2'), autoSkip: false, maxRotation: 0, callback: tickFromEnd }, grid: { display: false } },
           y: { beginAtZero: true, ticks: { color: color('--ink2') }, grid: { color: color('--line') } } }
       }
     }));
