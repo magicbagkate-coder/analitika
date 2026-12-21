@@ -28,6 +28,12 @@ describe('margin summary', () => {
     expect(summary.warehouses.map((row) => [row.warehouse, row.net, row.margin])).toEqual([['Сайт', 1500, 600], ['INSTAGRAM', 0, 0]]);
   });
 
+  it('leaves the «D-» line out of revenue and cost', () => {
+    const notGoods = { date: '2026-12-20', warehouse: 'INSTAGRAM', lines: [{ article: 'D- 2002634705328', barcode: '2002634705328', qty: 1, sum: 1080 }] };
+    const withIt = summarizeMargin({ sales: [notGoods], returns: [{ ...notGoods, lines: [{ ...notGoods.lines[0], barcode: null }] }], costs, now: NOW }) as Summary;
+    expect(withIt.this_week).toMatchObject({ revenue: 0, returns: 0, cost: 0, units: 0 });
+  });
+
   it('asks 1С for exactly those 14 days', () => {
     expect(marginPeriod(NOW)).toEqual({ from: '2026-12-07', to: '2026-12-20' });
   });

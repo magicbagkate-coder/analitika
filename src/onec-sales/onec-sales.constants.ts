@@ -9,3 +9,6 @@ export const ONEC_DOCUMENTS_TIMEOUT_MS = 60_000;
 
 /** 1С refuses a period longer than 31 days per request. */
 export const ONEC_MAX_PERIOD_DAYS = 31;
+
+/** «D- 2002634705328» on the INSTAGRAM warehouse is not a bag: the owner left it out of revenue and cost (2026-12-21). */
+export const NOT_GOODS_BARCODES = ['2002634705328'];

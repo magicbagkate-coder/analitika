@@ -1,4 +1,5 @@
-import type { OneCDocument } from '../onec-sales/onec-sales.types';
+import type { OneCDocument, OneCSaleLine } from '../onec-sales/onec-sales.types';
+import { NOT_GOODS_BARCODES } from '../onec-sales/onec-sales.constants';
 import { findPurchaseCost, type PurchaseCosts } from '../onec-sales/purchase-costs';
 import { weekWindows } from './marketing-summary';
 
@@ -12,10 +13,12 @@ type Costed = { date: string; warehouse: string; sign: 1 | -1; qty: number; sum:
 const DAY_MS = 86_400_000;
 const shift = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 const inside = (line: Costed, window: Window): boolean => line.date >= window[0] && line.date <= window[1];
+// Returns come without a barcode, but the barcode is part of this item's article.
+const isGoods = (line: OneCSaleLine): boolean => !NOT_GOODS_BARCODES.some((barcode) => line.barcode === barcode || line.article.includes(barcode));
 
 function costLines(params: { docs: OneCDocument[]; sign: 1 | -1; costs: PurchaseCosts }): Costed[] {
   return params.docs.flatMap((doc) =>
-    doc.lines.map((line) => {
+    doc.lines.filter(isGoods).map((line) => {
       const unit = findPurchaseCost({ costs: params.costs, article: line.article, barcode: line.barcode, date: doc.date });
       return { date: doc.date, warehouse: doc.warehouse, sign: params.sign, qty: line.qty, sum: line.sum, cost: unit === null ? null : unit * line.qty };
     }),
