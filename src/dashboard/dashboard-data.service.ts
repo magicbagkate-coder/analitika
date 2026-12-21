@@ -6,9 +6,12 @@ import { AppConfigService } from '../config/app-config.service';
 import { BasReadClient } from '../mcp/bas-read-client.service';
 import { ManagerMetricsService } from '../mcp/manager-metrics.service';
 import { SheetReaderService } from '../mcp/sheets/sheet-reader.service';
+import { OneCDocumentsClient } from '../onec-sales/onec-documents.client';
+import { OneCPurchaseCostsService } from '../onec-sales/onec-purchase-costs.service';
 import { DYNAMICS_TAB } from '../manager-dynamics/dynamics-sheet.writer';
 import { DashboardPanelsService } from './dashboard-panels.service';
 import { splitManagerScreens } from './manager-screens';
+import { marginPeriod, summarizeMargin } from './margin-summary';
 import { summarizeAds, weekWindows } from './marketing-summary';
 import { summarizeReturns } from './returns-summary';
 import { summarizeSmmWeeks } from './smm-summary';
@@ -44,6 +47,8 @@ export class DashboardDataService {
     private readonly bas: BasReadClient,
     private readonly panels: DashboardPanelsService,
     private readonly appConfig: AppConfigService,
+    private readonly onecDocuments: OneCDocumentsClient,
+    private readonly purchaseCosts: OneCPurchaseCostsService,
   ) {}
 
   async build(): Promise<object> {
@@ -55,8 +60,8 @@ export class DashboardDataService {
       this.safe('managers', () => this.managerTable(now)),
       this.safe('dynamics', () => this.dynamics(now)),
     ]);
-    const [ads, smm, socials, returns] = await Promise.all([this.safe('ads', () => this.ads(now)), this.safe('smm', () => this.smm(now)), this.safe('socials', () => this.socials()), this.safe('returns', () => this.returns(now))]);
-    return { updated_at: now.toISOString(), sales, products, touches, managers, dynamics, ads, smm, socials, returns, panels: this.panels.list(), layout: this.panels.layout() };
+    const [ads, smm, socials, returns, margin] = await Promise.all([this.safe('ads', () => this.ads(now)), this.safe('smm', () => this.smm(now)), this.safe('socials', () => this.socials()), this.safe('returns', () => this.returns(now)), this.safe('margin', () => this.margin(now))]);
+    return { updated_at: now.toISOString(), sales, margin, products, touches, managers, dynamics, ads, smm, socials, returns, panels: this.panels.list(), layout: this.panels.layout() };
   }
 
   private async sales(now: Date): Promise<object> {
@@ -147,6 +152,13 @@ export class DashboardDataService {
     const { current, previous } = weekWindows(now);
     const orders = (window: [string, string]): number | null => { const inside = days.filter((day) => day.date >= window[0] && day.date <= window[1]); return inside.length ? inside.reduce((sum, day) => sum + day.sold, 0) : null; };
     return summarizeReturns({ cases, now, orders: { current: orders(current), previous: orders(previous) } });
+  }
+
+  /** Sales, returns and margin from 1С: cost from the last receipt invoice before each sale. */
+  private async margin(now: Date): Promise<object> {
+    const period = marginPeriod(now);
+    const [sales, returns, costs] = await Promise.all([this.onecDocuments.documents({ ...period, kind: 'sales' }), this.onecDocuments.documents({ ...period, kind: 'returns' }), this.purchaseCosts.costs()]);
+    return summarizeMargin({ sales, returns, costs, now });
   }
 
   private async safe(block: string, read: () => Promise<object>): Promise<object> {

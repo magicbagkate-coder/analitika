@@ -6,6 +6,7 @@
 export const LAYOUT_RENDERERS = String.raw`
   var BLOCKS = {
     sales: function (d) { renderSales(d.sales); },
+    margin: function (d) { renderMargin(d.margin); },
     ads: function (d) { renderAds(d.ads); },
     smm: function (d) { renderSmm(d.smm); },
     socials: function (d) { renderSocials(d.socials); },

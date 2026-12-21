@@ -1,6 +1,7 @@
 import { LAYOUT_RENDERERS } from './dashboard-script-layout';
 import { SHIFT_RENDERERS } from './dashboard-script-managers';
 import { MARKETING_RENDERERS } from './dashboard-script-marketing';
+import { MARGIN_RENDERERS } from './dashboard-script-margin';
 import { RETURN_RENDERERS } from './dashboard-script-returns';
 import { SOCIAL_RENDERERS } from './dashboard-script-socials';
 
@@ -80,6 +81,7 @@ export const DASHBOARD_SCRIPT = String.raw`
 ${MARKETING_RENDERERS}
 ${SOCIAL_RENDERERS}
 ${RETURN_RENDERERS}
+${MARGIN_RENDERERS}
 ${SHIFT_RENDERERS}
   function renderSales(s) {
     var box = card('Лиды и продажи — последние 7 дней', true, s && s.week_from ? 'с ' + day(s.week_from) + ' по ' + day(s.week_to) + ', по таблице «Статистика»' : '');
