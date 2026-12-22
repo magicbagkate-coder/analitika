@@ -10,8 +10,8 @@ const stock = (article: string, warehouses: Array<[string, number]>, barcodes: s
   stock_by_warehouse: warehouses.map(([warehouse, qty]) => ({ warehouse, qty })), stock_sale_warehouses: 0, updated_at: null,
 });
 
-type Row = { article: string; sold_2w: number; sold_4w: number; stock: number | null; reels: number };
-type Summary = { window_2w: string[]; window_4w: string[]; top: Row[]; ending: Row[]; lying: Row[] };
+type Row = { article: string; photo_link?: string; sold_month: number; sold_day: number; sold_2w: number; sold_4w: number; stock: number | null; reels: number };
+type Summary = { window_2w: string[]; window_4w: string[]; top: Row[]; top_day: Row[]; ending: Row[]; lying: Row[] };
 
 describe('products summary from 1С', () => {
   const summary = summarizeProducts({
@@ -38,16 +38,19 @@ describe('products summary from 1С', () => {
       { date: '2026-12-10', article: 'OTHER NAME', barcode: '111', price: 300 },
     ]),
     reels: new Map([['1881-05 BLACK', 3]]),
+    photoOf: ({ article }) => (article === '1881-05 BLACK' ? { photo: 'p', photo_link: 'l', colour: 'same' } : null),
     now: NOW,
   }) as Summary;
 
-  it('takes 4 finished weeks in one 1С request', () => {
+  it('takes 4 finished weeks, or the whole month when it is longer, in one 1С request', () => {
     expect(productsPeriod(NOW)).toEqual({ from: '2026-11-23', to: '2026-12-20' });
+    expect(productsPeriod(new Date('2027-01-01T10:00:00Z'))).toEqual({ from: '2026-12-01', to: '2026-12-31' });
     expect(summary.window_2w).toEqual(['2026-12-07', '2026-12-20']);
   });
 
   it('sums every warehouse for sales and stock and keeps only bags and backpacks of the 1С catalog', () => {
-    expect(summary.top.map((row) => [row.article, row.sold_2w, row.stock, row.reels])).toEqual([['1881-05 BLACK', 8, 3, 3], ['Y2116F COFFEE', 2, 40, 0]]);
+    expect(summary.top.map((row) => [row.article, row.sold_month, row.sold_day, row.stock, row.reels, row.photo_link])).toEqual([['1881-05 BLACK', 8, 5, 3, 3, 'l'], ['Y2116F COFFEE', 2, 0, 40, 0, undefined]]);
+    expect(summary.top_day.map((row) => row.article)).toEqual(['1881-05 BLACK']);
   });
 
   it('lists a selling item with little stock as ending', () => {

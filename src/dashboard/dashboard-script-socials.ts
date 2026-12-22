@@ -7,7 +7,7 @@ export const SOCIAL_RENDERERS = String.raw`
     return fmt(now) + ' (' + (change === 0 ? 'так же' : (change > 0 ? '▲ +' : '▼ ') + Math.abs(change) + '%') + ')';
   }
   function renderPublishing(s) {
-    var m = s.month;
+    var m = s.publishing;
     if (!m || !m.days.length) return;
     var period = 'с ' + day(m.from) + ' по ' + day(m.to) + '; посты — публикации без рилсов; сутки Meta';
     var dayTotal = function (d, key) { var known = d.accounts.filter(function (x) { return x[key] !== null; }); return known.length ? known.reduce(function (t, x) { return t + x[key]; }, 0) : null; };
@@ -26,13 +26,13 @@ export const SOCIAL_RENDERERS = String.raw`
     chart(card('Посты по дням (без рилсов)', true, period), 'bar', labels, perDay('posts'));
   }
   function renderSocials(s) {
-    var box = card('Соцсети — последние 7 дней', true, s && s.window ? 'с ' + day(s.window[0]) + ' по ' + day(s.window[1]) + ' (сутки Meta: 10:00–10:00 по Киеву); таблица «Соцсети MagicBag», заполняет агент Meta; в скобках — к предыдущим 7 дням; охват — сумма дневных охватов' : '');
+    var box = card('Соцсети — за день', true, s && s.windows ? span(s.windows.day) + ', последние сутки, которые закрыла Meta (10:00–10:00 по Киеву); таблица «Соцсети MagicBag», заполняет агент Meta; в скобках — к ' + day(s.windows.previous_day[0]) : '');
     if (failed(box, s)) return;
     if (!s.accounts || !s.accounts.length) { box.appendChild(el('div', { class: 'muted' }, 'пока нет данных')); return; }
-    table(box, ['Аккаунт', 'Охват', 'Просмотры', 'Взаимодействия', 'Комментарии', 'Визиты профиля', 'Новые подписчики', 'Публикаций', 'Подписчиков сейчас'], s.accounts.map(function (a) {
-      var n = a.this_week; var b = a.last_week;
-      return [a.account, socialCell(n.reach, b.reach), socialCell(n.views, b.views), socialCell(n.interactions, b.interactions), socialCell(n.comments, b.comments), socialCell(n.profile_visits, b.profile_visits), socialCell(n.new_followers, b.new_followers), socialCell(n.posts, b.posts), a.followers === null ? '—' : fmt(a.followers)];
-    }));
+    var head = ['Аккаунт', 'Охват', 'Просмотры', 'Взаимодействия', 'Комментарии', 'Визиты профиля', 'Новые подписчики', 'Публикаций'];
+    var row = function (a, now, before) { return [a.account].concat(['reach', 'views', 'interactions', 'comments', 'profile_visits', 'new_followers', 'posts'].map(function (key) { return socialCell(a[now][key], a[before][key]); })); };
+    table(box, head.concat('Подписчиков сейчас'), s.accounts.map(function (a) { return row(a, 'day', 'previous_day').concat(a.followers === null ? '—' : fmt(a.followers)); }));
+    table(card('Соцсети — с начала месяца', true, span(s.windows.month) + '; в скобках — к прошлому месяцу, ' + span(s.windows.previous_month) + '; охват — сумма дневных охватов'), head, s.accounts.map(function (a) { return row(a, 'month', 'previous_month'); }));
     var labels = s.days.map(function (d) { return day(d.date); });
     var perAccount = function (key) { return s.accounts.map(function (a, index) { return { label: a.account, color: SERIES[index], data: s.days.map(function (d) { var hit = d.accounts.filter(function (x) { return x.account === a.account; })[0]; return hit ? hit[key] : null; }) }; }).filter(function (set) { return set.data.some(function (v) { return v !== null; }); }); };
     chart(card('Охват по дням', true, 'последние 30 дней, каждый аккаунт своим цветом'), 'line', labels, perAccount('reach'));

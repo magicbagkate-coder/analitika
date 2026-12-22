@@ -9,6 +9,7 @@ import { AccessLimiter } from '../mcp/mcp-access';
 import { passwordMatches } from '../mcp/oauth/oauth-crypto';
 import { DASHBOARD_SCRIPT, dashboardPage, loginPage } from './dashboard-page';
 import { DashboardDataService } from './dashboard-data.service';
+import { PHOTO_HOSTS } from './pick-product-photo';
 import { createSession, SESSION_COOKIE, SESSION_DAYS, sessionSecret, sessionValid } from './dashboard-session';
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -17,7 +18,7 @@ const SECURITY_HEADERS = {
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'",
+  'Content-Security-Policy': `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: ${PHOTO_HOSTS.join(' ')}; form-action 'self'; frame-ancestors 'none'`,
 };
 
 /**

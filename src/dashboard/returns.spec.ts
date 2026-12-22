@@ -35,28 +35,31 @@ describe('reasonGroup', () => {
 });
 
 describe('parseReturns and summarizeReturns', () => {
-  it('reads requests without client data and counts the week, the reasons and the models', () => {
+  it('reads requests without client data and counts the month, the day, the reasons and the models', () => {
     const cases = parseReturns([
       HEADER,
       row('14.12.2026', 'Отказ', 'Y2876 COFFEE', 'замаленька'),
       row('13.12.2026', 'автоповернення', 'Y2876 COFFEE', 'не сподобалась', 'Оля'),
       row('12.12.2026', 'Обмен', 'M1309 D.GRAY', 'обмін на іншу модель'),
+      row('05.11.2026', 'Отказ', 'M1309 D.GRAY', 'мала'),
       row('05.12.2026', 'Отказ', 'M1309 D.GRAY', 'мала'),
       row('', 'Отказ', 'X', 'y'),
     ]);
 
-    expect(cases).toHaveLength(4);
+    expect(cases).toHaveLength(5);
     expect(JSON.stringify(cases)).not.toContain('Клієнт');
-    const result = summarizeReturns({ cases, now: new Date('2026-12-15T10:00:00Z'), orders: { current: 200, previous: 100 } }) as {
-      this_week: { refusals: number; returns: number; exchanges: number; lost_sum: number; lost_rate: number };
-      last_week: { refusals: number; lost_rate: number };
+    const result = summarizeReturns({ cases, now: new Date('2026-12-15T10:00:00Z'), ordersIn: (window) => (window[0] < '2026-12-01' ? 100 : 200), photoOf: ({ article }) => (article === 'M1309' ? { photo: 'p', photo_link: 'l', colour: 'same' } : null) }) as {
+      month: { refusals: number; returns: number; exchanges: number; lost_sum: number; lost_rate: number };
+      day: { refusals: number; returns: number };
+      previous_month: { refusals: number; lost_rate: number };
       models: Array<{ model: string; lost: number; exchanges: number }>;
       reasons: Array<{ group: string; count: number }>;
     };
 
-    expect(result.this_week).toMatchObject({ refusals: 1, returns: 1, exchanges: 1, lost_sum: 5900, lost_rate: 1 });
-    expect(result.last_week).toMatchObject({ refusals: 1, lost_rate: 1 });
-    expect(result.models).toEqual([{ model: 'Y2876', lost: 2, exchanges: 0, reason: 'Размер (мала, велика)' }, { model: 'M1309', lost: 1, exchanges: 1, reason: 'Обмен на другую модель' }]);
+    expect(result.month).toMatchObject({ refusals: 2, returns: 1, exchanges: 1, lost_sum: 8850, lost_rate: 1.5 });
+    expect(result.day).toMatchObject({ refusals: 1, returns: 0 });
+    expect(result.previous_month).toMatchObject({ refusals: 1, lost_rate: 1 });
+    expect(result.models).toEqual([{ model: 'Y2876', lost: 2, exchanges: 0, reason: 'Размер (мала, велика)' }, { model: 'M1309', lost: 1, exchanges: 1, reason: 'Обмен на другую модель', photo: 'p', photo_link: 'l', colour: 'same' }]);
     expect(result.reasons[0]).toEqual({ group: 'Размер (мала, велика)', count: 2 });
   });
 });

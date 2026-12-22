@@ -1,4 +1,6 @@
 import { LAYOUT_RENDERERS } from './dashboard-script-layout';
+import { PERIOD_RENDERERS } from './dashboard-script-periods';
+import { PRODUCT_RENDERERS } from './dashboard-script-products';
 import { SHIFT_RENDERERS } from './dashboard-script-managers';
 import { MARKETING_RENDERERS } from './dashboard-script-marketing';
 import { MARGIN_RENDERERS } from './dashboard-script-margin';
@@ -44,7 +46,7 @@ export const DASHBOARD_SCRIPT = String.raw`
     t.appendChild(tr);
     rows.forEach(function (row) {
       var line = el('tr');
-      row.forEach(function (cell) { line.appendChild(el('td', {}, cell)); });
+      row.forEach(function (cell) { var box = el('td', {}, cell instanceof Node ? undefined : cell); if (cell instanceof Node) box.appendChild(cell); line.appendChild(box); });
       t.appendChild(line);
     });
     if (rows.length === 0) { var empty = el('tr'); empty.appendChild(el('td', { colspan: head.length }, 'пока пусто')); t.appendChild(empty); }
@@ -75,46 +77,38 @@ export const DASHBOARD_SCRIPT = String.raw`
       }
     }));
   }
-  // invert: for costs a rise is bad news, so it is painted red.
-  function delta(now, before, isPct, invert) {
-    if (now === null || before === null || before === undefined || before === 0) return el('div', { class: 'd muted' }, 'нет сравнения');
-    var diff = isPct ? Math.round((now - before) * 10) / 10 : Math.round(((now - before) / before) * 1000) / 10;
-    if (diff === 0) return el('div', { class: 'd muted' }, 'так же, как предыдущие 7 дней');
-    var text = (diff >= 0 ? '▲ +' : '▼ ') + String(diff).replace('.', ',') + (isPct ? ' п.п.' : '%') + ' к предыдущим 7 дням';
-    return el('div', { class: 'd ' + ((diff >= 0) !== Boolean(invert) ? 'up' : 'down') }, text);
-  }
-
+${PERIOD_RENDERERS}
 ${MARKETING_RENDERERS}
 ${SOCIAL_RENDERERS}
 ${RETURN_RENDERERS}
 ${MARGIN_RENDERERS}
 ${SHIFT_RENDERERS}
+${PRODUCT_RENDERERS}
   function renderSales(s) {
-    var box = card('Лиды и продажи — последние 7 дней', true, s && s.week_from ? 'с ' + day(s.week_from) + ' по ' + day(s.week_to) + ', по таблице «Статистика»' : '');
+    var box = card('Лиды и продажи — за день и с начала месяца', true, 'по таблице «Статистика»');
     if (failed(box, s)) return;
-    var tiles = el('div', { class: 'tiles' });
-    [['Лиды (все)', 'leads'], ['Целевые лиды', 'target'], ['Заказы', 'sold'], ['Конверсия из целевых', 'conversion']].forEach(function (item) {
-      var tile = el('div', { class: 'tile' });
-      tile.appendChild(el('div', { class: 'muted' }, item[0]));
-      var isPct = item[1] === 'conversion';
-      tile.appendChild(el('div', { class: 'v' }, isPct ? pct(s.this_week[item[1]]) : fmt(s.this_week[item[1]])));
-      tile.appendChild(delta(s.this_week[item[1]], s.last_week[item[1]], isPct));
-      tiles.appendChild(tile);
-    });
-    box.appendChild(tiles);
+    periodTiles(box, s, [
+      { label: 'Лиды (все)', key: 'leads' },
+      { label: 'Целевые лиды', key: 'target' },
+      { label: 'Заказы', key: 'sold' },
+      { label: 'Конверсия из целевых', key: 'conversion', format: pct, points: true },
+    ]);
     var labels = s.days.map(function (d) { return day(d.date); });
-    chart(card('Лиды по дням', false, '14 дней'), 'line', labels, [
+    var note = daysNote(s.days);
+    chart(card('Лиды по дням', false, note), 'line', labels, [
       { label: 'Все лиды', data: s.days.map(function (d) { return d.leads; }), color: '--s1' },
       { label: 'Целевые', data: s.days.map(function (d) { return d.target; }), color: '--s2' }]);
     (s.by_source_days || []).forEach(function (src) {
-      chart(card('Лиды по дням — ' + src.source, false, '14 дней'), 'line', labels, [
+      chart(card('Лиды по дням — ' + src.source, false, note), 'line', labels, [
         { label: 'Все лиды', data: src.days.map(function (d) { return d.leads; }), color: '--s1' },
         { label: 'Целевые', data: src.days.map(function (d) { return d.target; }), color: '--s2' }]);
     });
-    chart(card('Заказы по дням', false, '14 дней'), 'bar', labels, [{ label: 'Заказы', data: s.days.map(function (d) { return d.sold; }), color: '--s1' }]);
-    chart(card('Конверсия по дням', false, 'заказы / целевые лиды, %'), 'line', labels, [{ label: 'Конверсия', data: s.days.map(function (d) { return d.conversion; }), color: '--s3' }], '%');
-    table(card('Источники — последние 7 дней'), ['Источник', 'Лиды', 'Целевые', 'Заказы', 'Конверсия'],
-      s.by_source.map(function (r) { return [r.source, fmt(r.leads), fmt(r.target), fmt(r.orders), pct(r.conversion)]; }));
+    chart(card('Заказы по дням', false, note), 'bar', labels, [{ label: 'Заказы', data: s.days.map(function (d) { return d.sold; }), color: '--s1' }]);
+    chart(card('Конверсия по дням', false, 'заказы / целевые лиды, %; ' + note), 'line', labels, [{ label: 'Конверсия', data: s.days.map(function (d) { return d.conversion; }), color: '--s3' }], '%');
+    var sources = function (rows) { return rows.map(function (r) { return [r.source, fmt(r.leads), fmt(r.target), fmt(r.orders), pct(r.conversion)]; }); };
+    var head = ['Источник', 'Лиды', 'Целевые', 'Заказы', 'Конверсия'];
+    table(card('Источники — за день', false, span(s.windows.day)), head, sources(s.by_source.day));
+    table(card('Источники — с начала месяца', false, span(s.windows.month)), head, sources(s.by_source.month));
   }
   function renderDynamics(d) {
     var box = card('Деньги по менеджерам — месяц', true, d && d.period ? 'на ' + d.period + ' (скрин от ' + d.received + ')' : 'присылайте скрин боту @MagicBag_analis_bot');
@@ -129,26 +123,19 @@ ${SHIFT_RENDERERS}
     table(box, ['Показатель'].concat(managers), metrics.map(function (m, i) { return [m].concat(managers.map(function (name) { return values[name][i] || '—'; })); }));
   }
   function renderManagers(m) {
-    var box = card('Менеджеры — качество за неделю', true, m && m.from ? 'с ' + day(m.from) + ' по ' + day(m.to) + '; скорость — медиана ответа клиенту, оценка — разбор диалогов «Вибір товару» (1–5)' : '');
+    var about = '; скорость — медиана ответа клиенту, оценка — разбор диалогов «Вибір товару» (1–5)';
+    var box = card('Менеджеры — качество за день', true, m && m.windows ? span(m.windows.day) + about : '');
     if (failed(box, m)) return;
-    table(box, ['Менеджер', 'Ответов', 'Медиана ответа, мин', 'Диалогов оценено', 'Средняя оценка', 'Слабых (≤3)'],
-      m.rows.map(function (r) { return [r.manager, fmt(r.replies), fmt(r.median_minutes), fmt(r.dialogs), r.avg_score === null ? '—' : String(r.avg_score).replace('.', ','), fmt(r.weak_dialogs)]; }));
+    var head = ['Менеджер', 'Ответов', 'Медиана ответа, мин', 'Диалогов оценено', 'Средняя оценка', 'Слабых (≤3)'];
+    var rows = function (list) { return list.map(function (r) { return [r.manager, fmt(r.replies), fmt(r.median_minutes), fmt(r.dialogs), r.avg_score === null ? '—' : String(r.avg_score).replace('.', ','), fmt(r.weak_dialogs)]; }); };
+    table(box, head, rows(m.day));
+    table(card('Менеджеры — качество с начала месяца', true, span(m.windows.month) + about), head, rows(m.month));
   }
   function renderTouches(t) {
     var box = card('Касания ботом по неделям', false, 'неделя вт–пн');
     if (failed(box, t)) return;
     table(box, ['Неделя', 'Отправлено', 'Ответили', 'Заказали'], t.weeks.map(function (w) { return [w.week + (w.status && w.status !== 'итог' ? ' (идёт)' : ''), fmt(w.sent), fmt(w.replied), fmt(w.ordered)]; }));
   }
-  function renderProducts(p) {
-    var note = 'продажи и остаток — 1С, все склады; рилсы — «анализ по товару»';
-    var top = card('Топ продаж за 2 недели', false, (p && p.window_2w ? 'с ' + day(p.window_2w[0]) + ' по ' + day(p.window_2w[1]) + '; ' : '') + note);
-    if (failed(top, p)) return;
-    var row = function (r) { return [r.article, fmt(r.sold_2w), fmt(r.stock), fmt(r.reels)]; };
-    table(top, ['Модель', 'Продано', 'Остаток', 'Рилсов'], p.top.map(row));
-    table(card('Заканчивается (продаётся, остатка мало)', false, 'за те же 2 недели; ' + note), ['Модель', 'Продано', 'Остаток', 'Рилсов'], p.ending.map(row));
-    table(card('Лежит без продаж 4 недели (остаток ≥5)', false, 'с ' + day(p.window_4w[0]) + ' по ' + day(p.window_4w[1]) + '; ' + note + '; только товар, последняя накладная которого старше 4 недель'), ['Модель', 'Продано 4 нед.', 'Остаток', 'Рилсов'], p.lying.map(function (r) { return [r.article, fmt(r.sold_4w), fmt(r.stock), fmt(r.reels)]; }));
-  }
-
   function renderPanel(panel) {
     var box = card(panel.title, panel.chart === 'table', (panel.note ? panel.note + ' · ' : '') + 'обновлено ' + new Date(panel.updatedAt).toLocaleString('ru-RU'));
     if (panel.chart === 'table') {

@@ -1,18 +1,15 @@
 import type { OneCDocument, OneCSaleLine } from '../onec-sales/onec-sales.types';
 import { NOT_GOODS_BARCODES } from '../onec-sales/onec-sales.constants';
 import { findPurchaseCost, type PurchaseCosts } from '../onec-sales/purchase-costs';
-import { weekWindows } from './marketing-summary';
-
-type Window = [string, string];
+import { byPeriod, chartWindow, datesOf, isInside, monthWindows, shiftDate, yesterdayOf, type Window } from './periods';
 
 /** Money of a group of documents. margin and margin_pct count only lines whose purchase price is known. */
 type MarginTotals = { revenue: number; returns: number; net: number; cost: number; margin: number; margin_pct: number | null; units: number; no_cost_sum: number };
 
+type WarehouseTotals = { warehouse: string; net: number };
+
 type Costed = { date: string; warehouse: string; sign: 1 | -1; qty: number; sum: number; cost: number | null };
 
-const DAY_MS = 86_400_000;
-const shift = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-const inside = (line: Costed, window: Window): boolean => line.date >= window[0] && line.date <= window[1];
 // Returns come without a barcode, but the barcode is part of this item's article.
 const isGoods = (line: OneCSaleLine): boolean => !NOT_GOODS_BARCODES.some((barcode) => line.barcode === barcode || line.article.includes(barcode));
 
@@ -46,27 +43,29 @@ function totals(lines: Costed[]): MarginTotals {
 
 /**
  * Sales, returns, purchase cost and margin from 1С for the director's page (owner, 2026-12-17; rules from the merchandiser,
- * 2026-12-21): the last 7 finished days against the 7 before, each of the 14 days, and every warehouse over the last 7 days.
- * A returned item takes its revenue and its cost back on the day of the return. Lines with no receipt invoice count in the
- * revenue but not in the margin, and their sum is shown apart.
+ * 2026-12-21; by month since 2026-12-22): the month against the same days of the month before, yesterday against the day
+ * before, each day, and every warehouse for the month and for yesterday. A returned item takes its revenue and its cost back
+ * on the day of the return. Lines with no receipt invoice count in the revenue but not in the margin, their sum is shown apart.
  */
 export function summarizeMargin(params: { sales: OneCDocument[]; returns: OneCDocument[]; costs: PurchaseCosts; now: Date }): object {
-  const { current, previous } = weekWindows(params.now);
+  const windows = monthWindows(yesterdayOf(params.now));
   const lines = [...costLines({ docs: params.sales, sign: 1, costs: params.costs }), ...costLines({ docs: params.returns, sign: -1, costs: params.costs })];
-  const week = lines.filter((line) => inside(line, current));
-  const warehouses = [...new Set(week.map((line) => line.warehouse))];
+  const within = (window: Window): Costed[] => lines.filter((line) => isInside(line.date, window));
   return {
-    window: current,
-    previous_window: previous,
-    this_week: totals(week),
-    last_week: totals(lines.filter((line) => inside(line, previous))),
-    days: Array.from({ length: 14 }, (_, index) => shift(previous[0], index)).map((date) => ({ date, ...totals(lines.filter((line) => line.date === date)) })),
-    warehouses: warehouses.map((warehouse) => ({ warehouse, ...totals(week.filter((line) => line.warehouse === warehouse)) })).sort((a, b) => b.net - a.net),
+    windows,
+    ...byPeriod(windows, (window) => totals(within(window))),
+    days: datesOf(chartWindow(windows.day[1])).map((date) => ({ date, ...totals(within([date, date])) })),
+    warehouses: { month: byWarehouse(within(windows.month)), day: byWarehouse(within(windows.day)) },
   };
 }
 
-/** The 14 finished days the summary needs, as one 1С period. */
-export function marginPeriod(now: Date): { from: string; to: string } {
-  const { current, previous } = weekWindows(now);
-  return { from: previous[0], to: current[1] };
+function byWarehouse(lines: Costed[]): WarehouseTotals[] {
+  const names = [...new Set(lines.map((line) => line.warehouse))];
+  return names.map((warehouse) => ({ warehouse, ...totals(lines.filter((line) => line.warehouse === warehouse)) })).sort((a, b) => b.net - a.net);
+}
+
+/** The two calendar months the summary needs, each as one 1С period (1С refuses more than 31 days per request). */
+export function marginPeriods(now: Date): Array<{ from: string; to: string }> {
+  const { month, previous_month } = monthWindows(yesterdayOf(now));
+  return [{ from: previous_month[0], to: shiftDate(month[0], -1) }, { from: month[0], to: month[1] }];
 }

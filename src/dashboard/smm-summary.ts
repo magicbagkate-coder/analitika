@@ -1,40 +1,50 @@
 import type { SmmOrder } from './parse-marketing';
 
-import { weekWindows } from './marketing-summary';
+import { byPeriod, chartWindow, datesOf, isInside, monthWindows, ownerWeeks, yesterdayOf, type Window } from './periods';
 
-const DAY_MS = 86_400_000;
 const UNMARKED = 'СММ не отмечена';
 const MAX_WEEKS = 8;
-
-type Window = [string, string];
-
-const inside = (date: string, window: Window): boolean => date >= window[0] && date <= window[1];
-const shift = (iso: string, days: number): string => new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+const SETTLED_ORDERS = 5;
 
 /**
- * Orders per SMM by 7-day windows ending yesterday (owner, 2026-12-15: only the SMMs, this week against the last, and a
- * chart with one line per Reels maker). A window the sheet does not fully cover yet is left out, so the first
- * comparison is not a half week against a full one.
+ * Orders per SMM for the month and for yesterday (owner, 2026-12-15: only the SMMs; 2026-12-22: the month instead of 7 days),
+ * and two charts with one line per Reels maker: by the owner's weeks (Tuesday to Monday) and by day. The month before is compared only when the
+ * sheet covers it from the start; a week the sheet does not cover from its start is left out.
  */
-export function summarizeSmmWeeks(params: { orders: SmmOrder[]; reels: string[]; now: Date }): object {
-  const { current, previous } = weekWindows(params.now);
+export function summarizeSmm(params: { orders: SmmOrder[]; reels: string[]; now: Date }): object {
+  const end = yesterdayOf(params.now);
+  const windows = monthWindows(end);
   const orders = params.orders.filter((order) => order.smm !== UNMARKED);
-  const firstDate = params.orders.map((order) => order.date).sort()[0] ?? current[1];
-  const windows = Array.from({ length: MAX_WEEKS }, (_, back): Window => [shift(current[0], -7 * back), shift(current[1], -7 * back)])
-    .filter((window) => window[0] >= firstDate)
-    .reverse();
-  const covered = (window: Window): boolean => window[0] >= firstDate;
-  const names = [...new Set(orders.filter((order) => windows.some((window) => inside(order.date, window))).map((order) => order.smm))];
-  const count = (smm: string, window: Window): number => orders.filter((order) => order.smm === smm && inside(order.date, window)).length;
+  const firstDate = firstSettledDate(params.orders) ?? end;
+  const reelsTo = params.reels.filter((date) => date <= end).sort().pop() ?? null;
+  const comparable = windows.previous_month[0] >= firstDate;
+  const weeks = ownerWeeks(end, MAX_WEEKS).filter((window) => window[0] >= firstDate);
+  const days = datesOf(chartWindow(end)).filter((date) => date >= firstDate);
+  const shown = [windows.month, windows.previous_day, ...(comparable ? [windows.previous_month] : []), ...weeks, ...(days.length ? [[days[0], end] as Window] : [])];
+  const names = [...new Set(orders.filter((order) => shown.some((window) => isInside(order.date, window))).map((order) => order.smm))];
+  const count = (smm: string, window: Window): number => orders.filter((order) => order.smm === smm && isInside(order.date, window)).length;
   const rows = names
-    .map((smm) => ({ smm, this_week: count(smm, current), last_week: covered(previous) ? count(smm, previous) : null }))
-    .sort((a, b) => b.this_week - a.this_week);
+    .map((smm) => {
+      const counts = byPeriod(windows, (window) => count(smm, window));
+      return { smm, ...counts, previous_month: comparable ? counts.previous_month : null };
+    })
+    .sort((a, b) => b.month - a.month);
   return {
-    window: current,
-    compare_from: covered(previous) ? null : shift(firstDate, 14),
+    windows,
+    orders_from: firstDate,
+    comparable,
     rows,
-    weeks: windows.map((window) => ({ from: window[0], to: window[1], orders: names.map((smm) => ({ smm, count: count(smm, window) })) })),
-    reels_this_week: params.reels.filter((date) => inside(date, current)).length,
-    reels_last_week: params.reels.filter((date) => inside(date, previous)).length,
+    weeks: weeks.map((window) => ({ from: window[0], to: window[1], orders: names.map((smm) => ({ smm, count: count(smm, window) })) })),
+    days: days.map((date) => ({ date, orders: names.map((smm) => ({ smm, count: count(smm, [date, date]) })) })),
+    // The dates are written days later: a day after the last one is not known yet, not zero.
+    reels_to: reelsTo,
+    reels: byPeriod(windows, (window) => (reelsTo && window[0] <= reelsTo ? params.reels.filter((date) => isInside(date, window)).length : null)),
   };
+}
+
+/** The day the sheet began to be kept: the first with several orders, so one mistyped date («17.10» for «17.12») does not move it months back. */
+function firstSettledDate(orders: SmmOrder[]): string | null {
+  const counts = new Map<string, number>();
+  orders.forEach((order) => counts.set(order.date, (counts.get(order.date) ?? 0) + 1));
+  return [...counts].filter(([, count]) => count >= SETTLED_ORDERS).map(([date]) => date).sort()[0] ?? null;
 }

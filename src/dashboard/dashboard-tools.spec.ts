@@ -83,6 +83,8 @@ describe('dashboard widget for ChatGPT', () => {
     expect(widget.contents[0]).toMatchObject({ uri: WIDGET_URI, mimeType: 'text/html+skybridge' });
     expect(widget.contents[0].text).toContain('window.openai');
     expect(widget.contents[0].text).not.toContain('src="/dashboard');
+    expect(widget.contents[0]).toMatchObject({ _meta: { 'openai/widgetCSP': { resource_domains: expect.arrayContaining(['https://lh3.googleusercontent.com']), redirect_domains: expect.arrayContaining(['https://drive.google.com']) } } });
+    expect(readWidget('ui://widget/magicbag-dashboard-v1.html')).toMatchObject({ contents: [{ uri: 'ui://widget/magicbag-dashboard-v1.html' }] });
   });
 
 });

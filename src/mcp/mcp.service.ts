@@ -10,7 +10,7 @@ import { MCP_TOOLS, runTool } from './mcp-tools';
 import { DashboardDataService } from '../dashboard/dashboard-data.service';
 import { DashboardPanelsService } from '../dashboard/dashboard-panels.service';
 import { DASHBOARD_TOOLS, runDashboardTool } from '../dashboard/dashboard-tools';
-import { readWidget, WIDGET_RESOURCE, WIDGET_URI } from '../dashboard/dashboard-widget';
+import { isWidgetUri, readWidget, WIDGET_RESOURCE } from '../dashboard/dashboard-widget';
 
 const INVALID_REQUEST = -32600;
 const METHOD_NOT_FOUND = -32601;
@@ -51,8 +51,13 @@ export class McpService {
     if (method === 'tools/call') return this.callTool(request);
     if (method === 'resources/list') return reply(id, { resources: [WIDGET_RESOURCE] });
     if (method === 'resources/templates/list') return reply(id, { resourceTemplates: [] });
-    if (method === 'resources/read') return (request.params as { uri?: unknown } | undefined)?.uri === WIDGET_URI ? reply(id, readWidget()) : fail(id, INVALID_PARAMS, 'unknown resource');
+    if (method === 'resources/read') return this.readResource(request);
     return fail(id, METHOD_NOT_FOUND, `unknown method "${method}"`);
+  }
+
+  private readResource(request: RpcRequest): RpcResponse {
+    const uri = (request.params as { uri?: unknown } | undefined)?.uri;
+    return isWidgetUri(uri) ? reply(request.id, readWidget(uri)) : fail(request.id, INVALID_PARAMS, 'unknown resource');
   }
 
   private initializeResult(params: unknown): unknown {
