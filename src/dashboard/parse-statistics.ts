@@ -11,6 +11,8 @@ const SOURCES: Array<{ name: string; at: number; width: 3 | 5 }> = [
   { name: 'FB 2', at: 22, width: 5 },
   { name: 'Telegram', at: 27, width: 3 },
   { name: 'Viber', at: 30, width: 3 },
+  // «Прямой эфир (лиды)» / «(заказы)»: the same leads + orders layout as Telegram (owner, 2026-12-22).
+  { name: 'Прямой эфир', at: 33, width: 3 },
 ];
 const LIVE_ORDERS = 34;
 const EXCHANGES = 35;

@@ -77,7 +77,7 @@ export class DashboardDataService {
       last_week: totals(previous),
       week_from: week[0]?.date ?? null,
       week_to: week[week.length - 1]?.date ?? null,
-      by_source: [...sources.entries()].map(([source, sum]) => ({ source, ...sum, conversion: pct(sum.orders, sum.target) })).filter((row) => row.leads > 0 || row.orders > 0),
+      by_source: [...sources.entries()].map(([source, sum]) => ({ source, ...sum, conversion: pct(sum.orders, sum.target || sum.leads) })).filter((row) => row.leads > 0 || row.orders > 0),
     };
   }
 
