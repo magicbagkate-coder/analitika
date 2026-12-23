@@ -8,7 +8,7 @@ const SESSION_COOKIE = DASHBOARD_VIEWS.director.cookieName;
 const salt = Buffer.from('fixed-salt-for-test');
 const hashOf = (password: string): string => `scrypt:1024:8:1:${salt.toString('base64url')}:${scryptSync(password, salt, 32, { N: 1024, r: 8, p: 1 }).toString('base64url')}`;
 const stored = hashOf('right-password');
-const pagePasswords = { goods: hashOf('goods-password'), sales: hashOf('sales-password') };
+const pagePasswords = { goods: hashOf('goods-password'), sales: hashOf('sales-password'), marketing: hashOf('marketing-password') };
 
 type Captured = { status: number; body: unknown; cookie?: { name: string; value: string; options: { [key: string]: unknown } }; redirect?: string };
 
@@ -29,12 +29,12 @@ const request = (params: { https?: boolean; cookie?: string; address?: string })
   ({ headers: { 'x-forwarded-proto': params.https === false ? 'http' : 'https', 'x-forwarded-for': params.address ?? '1.2.3.4', cookie: params.cookie }, socket: { remoteAddress: '172.20.0.5' } }) as never;
 
 describe('DashboardController', () => {
-  const data = { build: jest.fn().mockResolvedValue({ sales: {} }), buildGoods: jest.fn().mockResolvedValue({ products: {} }), buildSales: jest.fn().mockResolvedValue({ managers: {} }) };
+  const data = { build: jest.fn().mockResolvedValue({ sales: {} }), buildGoods: jest.fn().mockResolvedValue({ products: {} }), buildSales: jest.fn().mockResolvedValue({ managers: {} }), buildMarketing: jest.fn().mockResolvedValue({ smm: {} }) };
   let controller: DashboardController;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    controller = new DashboardController({ getMcpOAuthPasswordHash: () => stored, getDashboardPasswordHash: (page: 'goods' | 'sales') => pagePasswords[page] } as never, data as never);
+    controller = new DashboardController({ getMcpOAuthPasswordHash: () => stored, getDashboardPasswordHash: (page: 'goods' | 'sales' | 'marketing') => pagePasswords[page] } as never, data as never);
   });
 
   it('shows the login form, not the data, without a session', async () => {
@@ -81,8 +81,8 @@ describe('DashboardController', () => {
     expect(json.body).toEqual({ products: {} });
   });
 
-  it.each(['goods', 'sales'] as const)('opens only its own page with the password of %s', async (view) => {
-    const readers = { director: 'dashboardData', goods: 'goodsData', sales: 'salesData' } as const;
+  it.each(['goods', 'sales', 'marketing'] as const)('opens only its own page with the password of %s', async (view) => {
+    const readers = { director: 'dashboardData', goods: 'goodsData', sales: 'salesData', marketing: 'marketingData' } as const;
     const { path, cookieName } = DASHBOARD_VIEWS[view];
     const login: Captured = { status: 200, body: null };
     controller.login(request({}), fakeResponse(login), { password: `${view}-password`, view });
@@ -94,7 +94,7 @@ describe('DashboardController', () => {
     expect(allowed.status).toBe(200);
 
     // Neither as it is nor renamed to another page's cookie does this session open anything else.
-    const foreign = (['director', 'goods', 'sales'] as const).filter((other) => other !== view);
+    const foreign = (['director', 'goods', 'sales', 'marketing'] as const).filter((other) => other !== view);
     for (const other of foreign) {
       for (const name of [cookieName, DASHBOARD_VIEWS[other].cookieName]) {
         const refused: Captured = { status: 200, body: null };

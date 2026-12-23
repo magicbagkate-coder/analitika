@@ -187,8 +187,8 @@ export class AppConfigService {
   }
 
   /** The own password of a shared dashboard page (set_page_password.sh, 2026-12-23); null = only the director's password opens it. */
-  getDashboardPasswordHash(page: 'goods' | 'sales'): string | null {
-    const value = this.configService.get<string>(page === 'goods' ? 'DASHBOARD_GOODS_PASSWORD_HASH' : 'DASHBOARD_SALES_PASSWORD_HASH')?.trim();
+  getDashboardPasswordHash(page: 'goods' | 'sales' | 'marketing'): string | null {
+    const value = this.configService.get<string>(`DASHBOARD_${page.toUpperCase()}_PASSWORD_HASH`)?.trim();
     return value && value.startsWith('scrypt:') ? value : null;
   }
 

@@ -17,6 +17,8 @@ export const DASHBOARD_SCRIPT = String.raw`
   var charts = [];
   var lastData = null;
   var activeTab = 'Главная';
+  // A shared page may leave out some cards of a block: the server names them in "hide".
+  var hidden = function (part) { return (lastData.hide || []).indexOf(part) >= 0; };
   var SERIES = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7', '--s8'];
   var fmt = function (n) { return n === null || n === undefined ? '—' : Number(n).toLocaleString('ru-RU'); };
   var pct = function (n) { return n === null || n === undefined ? '—' : String(n).replace('.', ',') + '%'; };
@@ -106,14 +108,16 @@ ${PRODUCT_RENDERERS}
     (s.by_source_days || []).forEach(function (src) {
       chart(card('Лиды по дням — ' + src.source, false, note), 'line', labels, leadLines(src.days));
     });
-    chart(card('Заказы по дням', false, note), 'line', labels, [series(s.days, 'За день', 'sold', '--s1')].concat(shiftSeries(s.days, '_sold')));
-    chart(card('Конверсия по дням', false, 'заказы / целевые лиды, %; ' + note), 'line', labels, [series(s.days, 'За день', 'conversion', '--s1')].concat(shiftSeries(s.days, '_conversion')), '%');
+    if (!hidden('orders_by_day')) {
+      chart(card('Заказы по дням', false, note), 'line', labels, [series(s.days, 'За день', 'sold', '--s1')].concat(shiftSeries(s.days, '_sold')));
+      chart(card('Конверсия по дням', false, 'заказы / целевые лиды, %; ' + note), 'line', labels, [series(s.days, 'За день', 'conversion', '--s1')].concat(shiftSeries(s.days, '_conversion')), '%');
+    }
     var sources = function (rows) { return rows.map(function (r) { return [r.source, fmt(r.leads), fmt(r.target), fmt(r.orders), pct(r.conversion)]; }); };
     var head = ['Источник', 'Лиды', 'Целевые', 'Заказы', 'Конверсия'];
     table(card('Источники — первая смена', false, span(s.windows.day)), head, sources(s.by_source.shift_1));
     table(card('Источники — вторая смена', false, span(s.windows.day)), head, sources(s.by_source.shift_2));
     table(card('Источники — за день', false, span(s.windows.day)), head, sources(s.by_source.day));
-    table(card('Источники — с начала месяца', false, span(s.windows.month)), head, sources(s.by_source.month));
+    if (!hidden('sources_month')) table(card('Источники — с начала месяца', false, span(s.windows.month)), head, sources(s.by_source.month));
   }
   function renderDynamics(d) {
     var box = card('Деньги по менеджерам — месяц', true, d && d.period ? 'на ' + d.period + ' (скрин от ' + d.received + ')' : 'присылайте скрин боту @MagicBag_analis_bot');

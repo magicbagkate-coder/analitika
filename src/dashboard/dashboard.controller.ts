@@ -56,6 +56,12 @@ export class DashboardController {
     this.sendPage({ request, response, view: 'sales' });
   }
 
+  /** «Маркетинг»: leads, SMM, socials, returns and goods, with its own password too (owner, 2026-12-23). */
+  @Get('marketing')
+  marketingPage(@Req() request: Request, @Res() response: Response): void {
+    this.sendPage({ request, response, view: 'marketing' });
+  }
+
   @Post('login')
   login(@Req() request: Request, @Res() response: Response, @Body() body: { password?: unknown; view?: unknown }): void {
     if (!this.guard(request, response)) return;
@@ -85,6 +91,11 @@ export class DashboardController {
   @Get('sales/data')
   async salesData(@Req() request: Request, @Res() response: Response): Promise<void> {
     await this.sendData({ request, response, view: 'sales', build: () => this.data.buildSales() });
+  }
+
+  @Get('marketing/data')
+  async marketingData(@Req() request: Request, @Res() response: Response): Promise<void> {
+    await this.sendData({ request, response, view: 'marketing', build: () => this.data.buildMarketing() });
   }
 
   @Get('app.js')

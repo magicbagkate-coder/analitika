@@ -76,6 +76,20 @@ export class DashboardDataService {
     return { updated_at: now.toISOString(), sales, dynamics, managers, touches, returns, panels: [], layout: { tabs: [{ name: 'Отдел продаж', items: ['sales', 'money', 'shifts', 'managers', 'touches', 'returns'] }] } };
   }
 
+  /** The marketing page (owner, 2026-12-23): leads, SMM, socials, returns and goods; no ads, no 1С money, nothing per manager. */
+  async buildMarketing(): Promise<object> {
+    const now = new Date();
+    const [sales, smm, socials, returns, products] = await Promise.all([
+      this.safe('sales', () => this.sales(now)),
+      this.safe('smm', () => this.smm(now)),
+      this.safe('socials', () => this.socials()),
+      this.safe('returns', async () => ({ ...(await this.returns(now)), managers: [] })),
+      this.safe('products', () => this.products(now)),
+    ]);
+    const layout = { tabs: [{ name: 'Маркетинг', items: ['sales', 'smm', 'socials', 'returns', 'products'] }] };
+    return { updated_at: now.toISOString(), sales, smm, socials, returns, products, panels: [], hide: ['orders_by_day', 'sources_month', 'returns_by_manager'], layout };
+  }
+
   private async sales(now: Date): Promise<object> {
     return summarizeSales({ days: parseStatistics({ rows: (await this.sheets.readTab({ key: 'statistics', tab: 'октябрь' })).values, today: now }), now });
   }

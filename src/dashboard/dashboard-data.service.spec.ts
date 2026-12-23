@@ -21,4 +21,11 @@ describe('DashboardDataService shared pages', () => {
     expect(documents).not.toHaveBeenCalled();
     expect(costs).not.toHaveBeenCalled();
   });
+
+  it('gives marketing neither ads, money nor anything per manager', async () => {
+    const data = await service.buildMarketing();
+
+    expect(Object.keys(data).sort()).toEqual(['hide', 'layout', 'panels', 'products', 'returns', 'sales', 'smm', 'socials', 'updated_at']);
+    expect(data).toMatchObject({ returns: { managers: [] }, hide: ['orders_by_day', 'sources_month', 'returns_by_manager'], layout: { tabs: [{ items: ['sales', 'smm', 'socials', 'returns', 'products'] }] } });
+  });
 });

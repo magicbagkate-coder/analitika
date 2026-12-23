@@ -20,6 +20,6 @@ export const RETURN_RENDERERS = String.raw`
     var longNote = 'с начала месяца, ' + span(r.windows.month);
     table(card('Причины', false, longNote + '; группы по словам из причины, которую пишет сервис-менеджер'), ['Причина', 'Обращений', 'Доля'], r.reasons.map(function (x) { return [x.group, fmt(x.count), r.total ? Math.round(x.count / r.total * 100) + '%' : '—']; }));
     table(card('Модели, которые возвращают', true, longNote + '; модели с 2 и более обращениями'), ['Модель', 'Отказы и возвраты', 'Обмены', 'Главная причина'], r.models.map(function (x) { return [productCell(x.model, x), fmt(x.lost), fmt(x.exchanges), x.reason]; }));
-    table(card('По менеджерам', true, longNote + '; менеджер, который продал'), ['Менеджер', 'Отказы', 'Возвраты', 'Обмены', 'Сумма отказов и возвратов'], r.managers.map(function (x) { return [x.manager, fmt(x.refusals), fmt(x.returns), fmt(x.exchanges), fmt(x.lost_sum) + ' грн']; }));
+    if (!hidden('returns_by_manager')) table(card('По менеджерам', true, longNote + '; менеджер, который продал'), ['Менеджер', 'Отказы', 'Возвраты', 'Обмены', 'Сумма отказов и возвратов'], r.managers.map(function (x) { return [x.manager, fmt(x.refusals), fmt(x.returns), fmt(x.exchanges), fmt(x.lost_sum) + ' грн']; }));
   }
 `;
