@@ -5,7 +5,7 @@ function chat(id: string): ChatListItem {
   return { id, status: 'Вибір товару', tags: [], lastMessageCreatedAt: new Date().toISOString(), userName: `client-${id}` };
 }
 
-type Result = { settled?: boolean; hasUnansweredTouch: boolean; touched: boolean; noArticle: boolean; noVideo: { chatId: string; clientName: string; article: string }[]; skipped: { chatId: string; clientName: string; reason: string; attemptId: string } | null };
+type Result = { settled?: boolean; sent?: boolean; hasUnansweredTouch: boolean; touched: boolean; noArticle: boolean; noVideo: { chatId: string; clientName: string; article: string }[]; skipped: { chatId: string; clientName: string; reason: string; attemptId: string } | null };
 
 const NOTHING: Result = { hasUnansweredTouch: false, touched: false, noArticle: false, noVideo: [], skipped: null };
 
@@ -18,8 +18,9 @@ function build(results: Result[]) {
   const config = { getTouchTargetStatuses: () => ['Вибір товару'] };
   const ownerBot = { sendWithButtons: jest.fn().mockResolvedValue(1) };
   const egress = { hasOwnLimit: () => false };
-  const service = new TouchTickService(config as never, list as never, { processChat } as never, telegram as never, ownerBot as never, egress as never);
-  return { service, telegram, processChat, ownerBot };
+  const closer = { closeAfterTouch: jest.fn().mockResolvedValue('closed') };
+  const service = new TouchTickService(config as never, list as never, { processChat } as never, telegram as never, ownerBot as never, egress as never, closer as never);
+  return { service, telegram, processChat, ownerBot, closer };
 }
 
 describe('TouchTickService', () => {
@@ -65,6 +66,13 @@ describe('TouchTickService', () => {
     const { service, telegram } = build([NOTHING, { ...NOTHING, touched: true }]);
     await runTick(service);
     expect(telegram.sendOwnerMessage).not.toHaveBeenCalled();
+  });
+
+  it('offers only the chats whose touch really went out for closing', async () => {
+    const { service, closer } = build([{ ...NOTHING, touched: true, sent: true }, { ...NOTHING, touched: true, sent: false }, NOTHING]);
+    await runTick(service);
+    expect(closer.closeAfterTouch).toHaveBeenCalledTimes(1);
+    expect(closer.closeAfterTouch).toHaveBeenCalledWith(expect.objectContaining({ id: '1' }));
   });
 
   it('goes on with the other chats when one check fails', async () => {

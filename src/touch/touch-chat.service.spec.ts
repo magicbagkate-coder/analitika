@@ -28,7 +28,7 @@ function build(setup: Setup) {
   };
   const planner = { planTouch: jest.fn().mockResolvedValue(setup.plan ?? { status: 'ready', missing: [], plan: PLAN }) };
   const approval = { requestApproval: jest.fn().mockResolvedValue(undefined) };
-  const sender = { sendTouch: jest.fn().mockResolvedValue(undefined) };
+  const sender = { sendTouch: jest.fn().mockResolvedValue(true) };
   const telegram = { sendOwnerMessage: jest.fn().mockResolvedValue(undefined) };
   const config = { getTouchMode: () => setup.mode ?? 'live', getTouchWaitMinutes: () => 60, getTouchWindow: () => ({ startHour: 0, endHour: 24 }), getTouchApprovalRequired: () => setup.approvalOff !== true };
   const messages = { listMessages: jest.fn().mockResolvedValue({ data: setup.messages }) };
@@ -51,7 +51,7 @@ describe('TouchChatService', () => {
     const result = await service.processChat({ chat: CHAT, pass: 'regular' });
     expect(approval.requestApproval).toHaveBeenCalledTimes(1);
     expect(sender.sendTouch).not.toHaveBeenCalled();
-    expect(result.touched).toBe(true);
+    expect(result).toMatchObject({ touched: true, sent: false });
   });
 
   it('adds no touch after a message of a toucher, which is a touch already', async () => {
@@ -65,9 +65,12 @@ describe('TouchChatService', () => {
 
   it('sends by itself once the owner has switched the approval off', async () => {
     const { service, approval, sender } = build({ messages: [managerMessage({ viewed: true, minutesAgo: 120 })], attempt: READ_LONG_AGO, approvalOff: true });
-    await service.processChat({ chat: CHAT, pass: 'regular' });
+    const result = await service.processChat({ chat: CHAT, pass: 'regular' });
     expect(sender.sendTouch).toHaveBeenCalledTimes(1);
     expect(approval.requestApproval).not.toHaveBeenCalled();
+    expect(result.sent).toBe(true);
+    sender.sendTouch.mockResolvedValue(false);
+    expect((await service.processChat({ chat: CHAT, pass: 'regular' })).sent).toBe(false);
   });
 
   it('sends a touch of the test status by itself, without asking, and tells the owner afterwards', async () => {

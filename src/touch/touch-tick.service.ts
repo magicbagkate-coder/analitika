@@ -9,6 +9,7 @@ import { listChatsInStatus } from './list-chats-in-status';
 import { ChatReadMemo } from './chat-read-memo';
 import { MAX_TOUCH_AGE_HOURS, NEW_BOT_STATUS } from './touch.constants';
 import { TouchChatService } from './touch-chat.service';
+import { TouchCloserService } from './touch-closer.service';
 import { sendMissingMediaReport } from './send-missing-media-report';
 import { emptyMissingMedia, hasMissingMedia, recordMissingMedia } from './touch-missing';
 import { pickTouchPacing } from './touch-pacing';
@@ -37,6 +38,7 @@ export class TouchTickService {
     private readonly telegramService: TelegramService,
     private readonly ownerBot: TelegramOwnerBotService,
     private readonly egressService: SitniksEgressService,
+    private readonly touchCloserService: TouchCloserService,
   ) {}
 
   async runTick(): Promise<void> {
@@ -72,6 +74,7 @@ export class TouchTickService {
       if (result.settled) this.memo.settle(chat, result.recheckAt ?? null);
       else this.memo.forget(chat);
       recordMissingMedia({ missing, chat, result });
+      if (result.sent) await this.touchCloserService.closeAfterTouch(chat);
     } catch (error) {
       counts.failed += 1;
       this.logger.warn(`Touch check failed for chat ${chat.id}: ${(error as Error).message}`);

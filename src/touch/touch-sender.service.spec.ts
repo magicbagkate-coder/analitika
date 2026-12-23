@@ -100,6 +100,12 @@ describe('TouchSenderService', () => {
     expect(tagger.tagTouch).not.toHaveBeenCalled();
   });
 
+  it('answers true only when the whole touch went out', async () => {
+    expect(await build(['sent', 'sent']).service.sendTouch({ attempt: ATTEMPT, announce: false })).toBe(true);
+    expect(await build(['rejected']).service.sendTouch({ attempt: ATTEMPT, announce: false })).toBe(false);
+    expect(await build(['sent', 'uncertain']).service.sendTouch({ attempt: ATTEMPT, announce: false })).toBe(false);
+  });
+
   it('sends the video, then one message with the line and the question, and marks the touch sent', async () => {
     const { service, send, log } = build(['sent', 'sent']);
     await service.sendTouch({ attempt: ATTEMPT, announce: false });

@@ -1,3 +1,4 @@
+import { TouchCloserService } from './touch-closer.service';
 import { TouchMorningService } from './touch-morning.service';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
 
@@ -17,7 +18,7 @@ function build(params: { chats: ChatListItem[]; mode: 'live' | 'dry-run'; proces
   const config = { getTouchMode: () => params.mode, getTouchTargetStatuses: () => params.statuses ?? ['Вибір товару'], getTouchClosedStatus: () => 'Завершено' };
   const ownerBot = { sendWithButtons: jest.fn().mockResolvedValue(1) };
   const egress = { hasOwnLimit: () => false };
-  const service = new TouchMorningService(config as never, list as never, status as never, chatService as never, telegram as never, ownerBot as never, egress as never);
+  const service = new TouchMorningService(config as never, list as never, status as never, chatService as never, telegram as never, ownerBot as never, egress as never, new TouchCloserService(config as never, status as never));
   return { service, status, chatService, telegram };
 }
 
@@ -44,6 +45,18 @@ describe('TouchMorningService', () => {
     const { service, status } = build({ mode: 'live', chats: [chat('late', '2026-11-24T21:00:00.000Z')], processResult: { hasUnansweredTouch: true } });
     await service.runMorningPass();
     expect(status.changeStatus).toHaveBeenCalledWith({ chatId: 'late', status: 'Завершено' });
+  });
+
+  it('closes a late chat right after its morning touch went out, and keeps it when the touch did not', async () => {
+    const late = [chat('late', '2026-11-24T21:00:00.000Z')];
+    const sent = build({ mode: 'live', chats: late, processResult: { touched: true, sent: true } });
+    await sent.service.runMorningPass();
+    expect(sent.status.changeStatus).toHaveBeenCalledTimes(1);
+    expect(sent.telegram.sendOwnerMessage).toHaveBeenCalledWith(expect.stringContaining('закрыто: 1'));
+
+    const failed = build({ mode: 'live', chats: late, processResult: { touched: true, sent: false } });
+    await failed.service.runMorningPass();
+    expect(failed.status.changeStatus).not.toHaveBeenCalled();
   });
 
   it('closes every new-bot chat from the previous days, keeps today\'s and never touches them', async () => {

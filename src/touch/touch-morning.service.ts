@@ -9,6 +9,7 @@ import { TelegramService } from '../telegram/telegram.service';
 import { listChatsInStatus } from './list-chats-in-status';
 import { DELAY_BETWEEN_REQUESTS_MS, FACEBOOK_STATUS, NEW_BOT_STATUS } from './touch.constants';
 import { TouchChatService } from './touch-chat.service';
+import { TouchCloserService } from './touch-closer.service';
 import { sendMissingMediaReport } from './send-missing-media-report';
 import { formatMorningSummary, type MorningSummary } from './touch-messages';
 import { emptyMissingMedia, hasMissingMedia, recordMissingMedia } from './touch-missing';
@@ -23,7 +24,8 @@ type MissingMediaState = ReturnType<typeof emptyMissingMedia>;
 /**
  * The 08:00 pass (owner, 2026-11-25). First every chat whose last message came before 22:00 of the previous
  * day is moved to the closed status. Then the rest, which were still talking late in the evening: where a touch
- * already went out and the client stayed silent, the chat is closed too; where none did, the touch is made now.
+ * already went out and the client stayed silent, the chat is closed too; where none did, the touch is made now and the chat
+ * is closed after it (owner, 2026-12-23).
  * The new-bot and Facebook statuses are not touched here, only cleared: every chat whose last message came before
  * today (Kyiv) is closed, so only the current day's chats stay in them (owner, 2026-12-10). Facebook gets no touches
  * at all — Sitniks does not return its bot messages — so it is cleared even though it is not a touch status.
@@ -41,6 +43,7 @@ export class TouchMorningService {
     private readonly telegramService: TelegramService,
     private readonly ownerBot: TelegramOwnerBotService,
     private readonly egressService: SitniksEgressService,
+    private readonly touchCloserService: TouchCloserService,
   ) {}
 
   async runMorningPass(): Promise<void> {
@@ -83,11 +86,18 @@ export class TouchMorningService {
       const result = await this.touchChatService.processChat({ chat: params.chat, pass: 'morning' });
       if (result.touched) params.summary.touched += 1;
       recordMissingMedia({ missing: params.missing, chat: params.chat, result });
+      if (result.sent && params.closes) await this.closeTouched({ chat: params.chat, summary: params.summary });
       if (result.hasUnansweredTouch && params.closes) await this.closeChat({ chat: params.chat, summary: params.summary });
     } catch (error) {
       params.summary.failed += 1;
       this.logger.warn(`Morning pass failed for chat ${params.chat.id}: ${(error as Error).message}`);
     }
+  }
+
+  private async closeTouched(params: { chat: ChatListItem; summary: MorningSummary }): Promise<void> {
+    const outcome = await this.touchCloserService.closeAfterTouch(params.chat);
+    if (outcome === 'closed') params.summary.closed += 1;
+    if (outcome === 'failed') params.summary.failed += 1;
   }
 
   private async closeChat(params: { chat: ChatListItem; summary: MorningSummary }): Promise<void> {

@@ -31,6 +31,8 @@ export type ProcessChatResult = {
   hasUnansweredTouch: boolean;
   /** A touch was sent, asked for approval or (in a dry run) would have been made. */
   touched: boolean;
+  /** The touch has really gone out to the client on this look. */
+  sent?: boolean;
   noArticle: boolean;
   /** Articles written in the chat that have no video in the folder. */
   noVideo: MissingVideoChat[];
@@ -120,19 +122,26 @@ export class TouchChatService {
 
     await this.touchLogService.savePlan({ id: attempt.id, plan: planned.plan });
     const saved = (await this.touchLogService.findById(attempt.id)) ?? attempt;
-    await this.deliver(saved);
+    const sent = await this.deliver(saved);
     // Videos that exist go out; the articles without one are still named to the owner, once.
     const left = await this.reportMissing({ attempt, planned });
-    return { ...left, touched: true };
+    return { ...left, touched: true, sent };
   }
 
-  /** Dry run only describes; live asks the owner for the first 30 real touches, then sends by itself. */
-  private async deliver(attempt: TouchAttemptEntity): Promise<void> {
-    if (this.appConfig.getTouchMode() === 'dry-run') return this.describeDryRun(attempt);
-    if (this.needsApproval(attempt)) return this.touchApprovalService.requestApproval(attempt);
+  /** Dry run only describes; live asks the owner for the first 30 real touches, then sends by itself. True when the touch went out. */
+  private async deliver(attempt: TouchAttemptEntity): Promise<boolean> {
+    if (this.appConfig.getTouchMode() === 'dry-run') {
+      await this.describeDryRun(attempt);
+      return false;
+    }
+    if (this.needsApproval(attempt)) {
+      await this.touchApprovalService.requestApproval(attempt);
+      return false;
+    }
 
     const won = await this.touchLogService.claimState({ id: attempt.id, from: ['watching'], to: 'sending' });
-    if (won) await this.touchSenderService.sendTouch({ attempt, announce: attempt.sourceStatus === TEST_STATUS });
+    if (!won) return false;
+    return this.touchSenderService.sendTouch({ attempt, announce: attempt.sourceStatus === TEST_STATUS });
   }
 
   /** Touches in real statuses are approved by hand until the owner says «начали»; the test status sends by itself (owner, 2026-11-26/27). */

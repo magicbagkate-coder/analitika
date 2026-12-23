@@ -49,13 +49,14 @@ export class TouchSenderService {
     private readonly touchTaggerService: TouchTaggerService,
   ) {}
 
-  async sendTouch(params: SendTouchParams): Promise<void> {
+  /** True when the whole touch has reached Sitniks; false when it was refused or anything about it is in doubt. */
+  async sendTouch(params: SendTouchParams): Promise<boolean> {
     const { attempt } = params;
     const videos = attempt.videos ?? [];
     // A touch without video (owner, 2026-12-01) has an EMPTY article; a row that merely lost its plan has none at all.
     const textOnly = videos.length === 0 && attempt.article === '';
     if ((videos.length === 0 && !textOnly) || !attempt.messageText) throw new Error(`Touch ${attempt.id} has no plan to send`);
-    if (await this.refuseDoubleTouch(attempt)) return;
+    if (await this.refuseDoubleTouch(attempt)) return false;
 
     for (const [index, video] of videos.entries()) {
       if (index > 0) await this.delay(this.messageGapMs);
@@ -72,6 +73,7 @@ export class TouchSenderService {
     const suffix = attempt.sourceStatus === NEW_BOT_STATUS ? NEW_BOT_TAG_SUFFIX : '';
     if (attempt.sourceStatus !== TEST_STATUS) await this.touchTaggerService.tagTouch({ chatId: attempt.chatId, tag: `${getTouchTag(new Date())}${suffix}` });
     if (params.announce) await this.tryTell(formatTouchSent({ chatId: attempt.chatId, clientName: attempt.clientName, videoFileNames: videos.map((video) => video.fileName) }));
+    return true;
   }
 
   /** The last guard against a second touch to one chat: whatever led here, the chat that got a touch lately gets none. Logged only: the owner asked for no Telegram message about it (2026-12-21). */
@@ -118,7 +120,7 @@ export class TouchSenderService {
    * "rejected" only when Sitniks refused the very first send, so nothing reached the client. Anything that may have
    * gone out cannot be taken back, so it is "uncertain" and never free to repeat.
    */
-  private async finishWithTrouble(params: TroubleParams): Promise<void> {
+  private async finishWithTrouble(params: TroubleParams): Promise<false> {
     await this.touchLogService.finishSend({ id: params.attempt.id, state: params.nothingSent ? 'rejected' : 'uncertain' });
     await this.tryTell(
       formatSendTrouble({
@@ -129,6 +131,7 @@ export class TouchSenderService {
         detail: params.step.result.detail,
       }),
     );
+    return false;
   }
 
   private async tryTell(text: string): Promise<void> {
