@@ -19,4 +19,10 @@ describe('softenMissingPhrases', () => {
     const text = 'Ціна 2600 грн, розмір 20/11/28 см 🌸 Який колір Вам до душі?';
     expect(softenMissingPhrases(text)).toBe(text);
   });
+
+  it('keeps «немає в наявності» when a replacement is offered in the same sentence', () => {
+    const text = 'Наразі саме у замші коричневої немає в наявності, але є така сама з натуральної шкіри, 2500 грн 💗 Як Вам такий варіант? 🌸';
+    expect(softenMissingPhrases(text)).toBe(text);
+    expect(softenMissingPhrases('Коричневої немає в наявності.')).not.toContain('немає');
+  });
 });

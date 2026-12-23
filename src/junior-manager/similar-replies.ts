@@ -4,6 +4,8 @@ const STOP_WORDS = new Set(['the', 'і', 'й', 'та', 'а', 'але', 'що', '
 const DISCOUNT = /знижк|скидк/i;
 const PROMO = /20\s?%|50\s?%/;
 const HOLD = /бронюв|заброн|притрим|відклад/i;
+/** The shop has had paid gift wrapping since 2026-12-23: the old «немає» answers are out of date. */
+const NO_GIFT_WRAP = /подарунков[а-яіїє]*\s+(пакуван|упакув|упаков)[^.!?]*(не передбач|немає|нема|не маємо)/i;
 /** A destination, not a material or a style: «у Німеччину», «до Польщі», but not «італійська шкіра». */
 const DESTINATION = /(?:^|[^а-яіїєґ])(?:в|у|до|для|во)\s+(німеч|герман|польщ|польш|чехі|чехи|італі|итали|іспані|испани|франці|франци|англі|англи|британ|сша|америк|канад|австрі|австри|швейцар|словач|румун|молдов|литв|латві|латви|естоні|эстони|ізраїл|израил|ірланд|ирланд|нідерланд|голланд|бельг|португал|туреч|турци|болгар|угорщ|венгри|норвег|швеці|швеци|дані[юї]|фінлянд|финлянд)/gi;
 
@@ -18,7 +20,7 @@ const stems = (text: string): Set<string> =>
 
 /** Answers that break today's rules (discounts beyond the two promos, holds) are never shown as a model to follow. */
 function isSafe(exchange: RealExchange): boolean {
-  if (HOLD.test(exchange.manager)) return false;
+  if (HOLD.test(exchange.manager) || NO_GIFT_WRAP.test(exchange.manager)) return false;
   return !DISCOUNT.test(exchange.manager) || PROMO.test(exchange.manager);
 }
 

@@ -19,6 +19,11 @@ describe('findSimilarReplies', () => {
     expect(found.map((item) => item.situation)).not.toContain('thinking_later');
   });
 
+  it('drops the old answers that there is no gift wrapping', () => {
+    const gift = [{ situation: 'gift', client: 'А ви подарункові упакування робите?', manager: 'Подарункового пакування, на жаль, не передбачено. Ми пакуємо у мішечок та коробку', fromOrder: true }];
+    expect(findSimilarReplies({ exchanges: gift, clientText: 'подарункові упакування робите?', limit: 3 })).toEqual([]);
+  });
+
   it("does not show an answer about another client's country unless she names it", () => {
     const abroad = [
       { situation: 'delivery', client: 'а доставка за кордон можлива?', manager: 'Так, у Німеччину відправляємо по передоплаті', fromOrder: true },

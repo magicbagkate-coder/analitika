@@ -10,6 +10,7 @@ import type { OutgoingPart } from './junior-manager-sender.service';
 import type { Identification } from '../claude/identify-task';
 import { guardUnknownModel } from './guard-unknown-model';
 import { explainMarkdown } from './markdown-price';
+import { softenEarlyClose } from './soften-early-close';
 import { JuniorReplyService } from './junior-reply.service';
 import { ModelRecognitionService } from './model-recognition.service';
 import { AppConfigService } from '../config/app-config.service';
@@ -18,7 +19,7 @@ import { TouchVideoStoreService } from '../touch-video-library/touch-video-store
 import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-chat-messages.service';
 import { formatAgentTranscript } from './format-agent-transcript';
 import { formatProductCard } from './format-product-card';
-import { GREETING_FRESH_MINUTES, GREETING_TEXT, LOOKING_TEXT, MAX_PHOTOS_PER_REPLY, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_ACK_TEXT, ORDER_FORM_TEXT, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_FILE_ID, VIDEO_CARD_URL } from './junior-manager.constants';
+import { GREETING_FRESH_MINUTES, GREETING_MARKER, GREETING_TEXT, LOOKING_TEXT, MAX_PHOTOS_PER_REPLY, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_ACK_TEXT, ORDER_FORM_TEXT, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_FILE_ID, VIDEO_CARD_URL } from './junior-manager.constants';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { findPendingTurn } from './pending-client-turn';
 import { findSimilarReplies } from './similar-replies';
@@ -142,7 +143,8 @@ export class JuniorManagerChatService implements OnModuleInit {
     const guarded = guardUnknownModel({ reply: written, modelKnown, clientText: turn.clientMessages.map((message) => message.text ?? '').join(' ') });
     if (guarded.stripped) this.logger.warn(`Alina named a bag nobody identified in chat ${chat.id} (${written.photosArticle || written.modelKey}): photos and model dropped`);
     const spokenModel = guarded.reply.modelKey || guarded.reply.photosArticle || this.modelByChat.get(chat.id) || '';
-    const reply = explainMarkdown({ reply: guarded.reply, product: this.knowledge.findProduct(spokenModel) });
+    const unhurried = softenEarlyClose({ reply: guarded.reply, clientText: this.clientTextSinceGreeting(messages, clientId) });
+    const reply = explainMarkdown({ reply: unhurried, product: this.knowledge.findProduct(spokenModel) });
     if (reply.modelKey && this.knowledge.findProduct(reply.modelKey)) this.modelByChat.set(chat.id, reply.modelKey);
     const parts = this.planParts({ reply, greeted: greeted || live, chatId: chat.id });
     if (!live) {
@@ -187,6 +189,16 @@ export class JuniorManagerChatService implements OnModuleInit {
   async giveUp(params: { chat: ChatListItem; reason: string }): Promise<void> {
     await this.sender.addTag({ chat: params.chat, tag: NEEDS_MANAGER_TAG });
     await this.sender.notifyOwner({ chat: params.chat, title: 'не смогла ответить после 3 попыток — нужен менеджер', details: params.reason.slice(0, 300) });
+  }
+
+  /** Everything she wrote in this conversation: a wish to buy said two messages ago still counts. */
+  private clientTextSinceGreeting(messagesNewestFirst: ChatMessage[], clientId: string): string {
+    const isClient = (message: ChatMessage): boolean => !message.managerName && message.sentBy === clientId;
+    const greeting = messagesNewestFirst.findIndex((message) => !isClient(message) && (message.text ?? '').includes(GREETING_MARKER));
+    // Her message that caused the greeting is older than the greeting itself: the messages right before it belong here too.
+    const before = messagesNewestFirst.findIndex((message, index) => index > greeting && !isClient(message));
+    const current = greeting === -1 || before === -1 ? messagesNewestFirst : messagesNewestFirst.slice(0, before);
+    return current.filter(isClient).map((message) => message.text ?? '').join(' / ');
   }
 
   private newestClientMessageId(messagesNewestFirst: ChatMessage[], clientId: string): string | undefined {
