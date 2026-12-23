@@ -19,7 +19,7 @@ describe('sales summary', () => {
     expect([summary.by_source.month[0].orders, summary.by_source.day[0].orders]).toEqual([42, 12]);
   });
 
-  it('gives the two shifts of the last day, compared with the same shifts of the day before, and their leads for the charts', () => {
+  it('gives the two shifts of the last day, compared with the same shifts of the day before, and their target leads for the charts', () => {
     const shift = (name: string, leads: number, target: number, sold: number): StatisticsDay['shifts'][number] => ({ shift: name, leads, target, sold, sources: [{ source: 'Instagram 1', leads: leads - 1, target, orders: sold }] });
     const withShifts = [
       { ...day('2026-12-20', 100, 50, 10), shifts: [shift('1', 60, 30, 6), shift('2', 35, 15, 3)] },
@@ -32,10 +32,18 @@ describe('sales summary', () => {
       previous_shift_1: { sold: 6 },
       shift_2: { leads: 90, target: 40, sold: 6, conversion: 15 },
       previous_shift_2: { sold: 3 },
-      days: [{ shift_1: 60, shift_2: 35 }, { shift_1: 200, shift_2: 90, shift_1_sold: 5, shift_2_sold: 6, shift_1_conversion: 10, shift_2_conversion: 15 }],
+      days: [{ shift_1_target: 30, shift_2_target: 15 }, { shift_1_target: 50, shift_2_target: 40, shift_1_sold: 5, shift_2_sold: 6, shift_1_conversion: 10, shift_2_conversion: 15 }],
       by_source: { shift_1: [{ source: 'Instagram 1', leads: 199, orders: 5 }], shift_2: [{ source: 'Instagram 1', leads: 89, orders: 6 }] },
     });
-    expect(summary).toHaveProperty('by_source_days.0.days.1', expect.objectContaining({ shift_1: 199, shift_2: 89 }));
+    expect(summary).toHaveProperty('by_source_days.0.days.1', expect.objectContaining({ shift_1_target: 50, shift_2_target: 40 }));
+  });
+
+  it('carries both Instagram accounts on to the end of the month, Facebook left out', () => {
+    const mixed = { ...day('2026-12-21', 300, 100, 12), sources: [{ source: 'Instagram 1', leads: 200, target: 60, orders: 6 }, { source: 'Instagram 2', leads: 50, target: 24, orders: 4 }, { source: 'FB 1', leads: 50, target: 16, orders: 2 }] };
+    const summary = summarizeSales({ days: [day('2026-11-05', 100, 50, 5), mixed], now: NOW });
+
+    expect(summary).toHaveProperty('instagram_pace.target', { so_far: 84, same_days_before: 50, per_day: 4, forecast: 129, previous_full: 50 });
+    expect(summary).toHaveProperty('instagram_pace.conversion', { so_far: 11.9, same_days_before: 10, per_day: null, forecast: 11.9, previous_full: 10 });
   });
 
   it('takes the last filled day while yesterday is still empty in the sheet', () => {

@@ -4,6 +4,7 @@ import { PRODUCT_RENDERERS } from './dashboard-script-products';
 import { SHIFT_RENDERERS } from './dashboard-script-managers';
 import { MARKETING_RENDERERS } from './dashboard-script-marketing';
 import { MARGIN_RENDERERS } from './dashboard-script-margin';
+import { PACE_RENDERERS } from './dashboard-script-pace';
 import { RETURN_RENDERERS } from './dashboard-script-returns';
 import { SOCIAL_RENDERERS } from './dashboard-script-socials';
 
@@ -66,7 +67,7 @@ export const DASHBOARD_SCRIPT = String.raw`
     charts.push(new Chart(canvas, {
       type: type,
       data: { labels: labels, datasets: series.map(function (s) {
-        return { label: s.label, data: s.data, borderColor: color(s.color), backgroundColor: color(s.color), borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, borderRadius: 4, maxBarThickness: 28, tension: 0.25 };
+        return { label: s.label, data: s.data, borderColor: color(s.color), backgroundColor: color(s.color), borderWidth: 2, borderDash: s.dash || [], pointRadius: s.dash ? 0 : 3, pointHoverRadius: 5, borderRadius: 4, maxBarThickness: 28, tension: 0.25 };
       }) },
       options: {
         maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
@@ -81,6 +82,7 @@ ${PERIOD_RENDERERS}
 ${MARKETING_RENDERERS}
 ${SOCIAL_RENDERERS}
 ${RETURN_RENDERERS}
+${PACE_RENDERERS}
 ${MARGIN_RENDERERS}
 ${SHIFT_RENDERERS}
 ${PRODUCT_RENDERERS}
@@ -96,8 +98,8 @@ ${PRODUCT_RENDERERS}
     renderShiftCharts(shifts);
     var series = function (days, label, key, color) { return { label: label, data: days.map(function (d) { return d[key]; }), color: color }; };
     // The shifts keep their colours in every chart: the first is green, the second violet.
-    var shiftSeries = function (days, suffix) { return [series(days, 'Первая смена', 'shift_1' + suffix, '--s3'), series(days, 'Вторая смена', 'shift_2' + suffix, '--s7')]; };
-    var leadLines = function (days) { return [series(days, 'Все лиды', 'leads', '--s1'), series(days, 'Целевые', 'target', '--s2')].concat(shiftSeries(days, '')); };
+    var shiftSeries = function (days, suffix, note) { return [series(days, 'Первая смена' + (note || ''), 'shift_1' + suffix, '--s3'), series(days, 'Вторая смена' + (note || ''), 'shift_2' + suffix, '--s7')]; };
+    var leadLines = function (days) { return [series(days, 'Все лиды', 'leads', '--s1'), series(days, 'Целевые', 'target', '--s2')].concat(shiftSeries(days, '_target', ' (целевые)')); };
     var labels = s.days.map(function (d) { return day(d.date); });
     var note = daysNote(s.days);
     chart(card('Лиды по дням', false, note), 'line', labels, leadLines(s.days));
