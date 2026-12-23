@@ -3,7 +3,7 @@ export type StockItem = { name: string; variant: string; model: string; availabl
 
 /** One colour of a product that can be sold now. */
 /** name: the 1С name of this colour variant; its Ukrainian colour word is what the client is told (D.APRICOT is «т.капучино» at BALINA, 2026-12-14). */
-export type ProductColour = { variant: string; available: number; salePrice?: number; price?: number; name?: string };
+export type ProductColour = { variant: string; available: number; salePrice?: number; price?: number; name?: string; /** The full price of a marked-down («УЦІНКА») variant. */ fullPrice?: number };
 
 /** What a catalogue photo shows: one of the model's 1С colours (OTHER = a colour not in stock, NONE = no bag) and the kind of shot (front, side, back, open, detail, on_model, other); sameModel is the strong model's verdict (yes | no | unsure) on an open-bag shot: an album once held another model's inside photo. */
 export type PhotoTag = { colour: string; view: string; sameModel?: string };

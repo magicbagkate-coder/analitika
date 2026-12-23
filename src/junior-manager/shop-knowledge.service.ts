@@ -85,6 +85,7 @@ export class ShopKnowledgeService {
       stock: onec ? onec.items : this.readStockFile(stockDir, stockFile),
       photoTags: this.readJson(join(stockDir, 'photo_tags.json')) ?? undefined,
       onecPrices: onec ? { ...onec.prices, ...this.readSheetPrices(onec) } : undefined,
+      regularPrices: onec?.regularPrices,
       reserved: this.reservedStock.getLines(),
       photos: mergePhotoIndexes({
         work: this.readJson<PhotoIndexFile>(join(stockDir, 'work_photo_index.json')) ?? {},

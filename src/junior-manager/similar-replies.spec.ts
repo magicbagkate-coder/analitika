@@ -18,4 +18,15 @@ describe('findSimilarReplies', () => {
     expect(found.map((item) => item.situation)).not.toContain('promo_discount');
     expect(found.map((item) => item.situation)).not.toContain('thinking_later');
   });
+
+  it("does not show an answer about another client's country unless she names it", () => {
+    const abroad = [
+      { situation: 'delivery', client: 'а доставка за кордон можлива?', manager: 'Так, у Німеччину відправляємо по передоплаті', fromOrder: true },
+      { situation: 'delivery', client: 'доставка за кордон є?', manager: 'Так, відправляємо по повній передоплаті. Італійська шкіра', fromOrder: true },
+    ];
+    const general = findSimilarReplies({ exchanges: abroad, clientText: 'Доставка за кордон є?', limit: 5 });
+    expect(general.map((item) => item.manager)).toEqual(['Так, відправляємо по повній передоплаті. Італійська шкіра']);
+    const named = findSimilarReplies({ exchanges: abroad, clientText: 'Доставка за кордон є? У Німеччину', limit: 5 });
+    expect(named).toHaveLength(2);
+  });
 });

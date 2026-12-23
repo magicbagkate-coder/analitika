@@ -9,6 +9,7 @@ import type { OutgoingPart } from './junior-manager-sender.service';
 
 import type { Identification } from '../claude/identify-task';
 import { guardUnknownModel } from './guard-unknown-model';
+import { explainMarkdown } from './markdown-price';
 import { JuniorReplyService } from './junior-reply.service';
 import { ModelRecognitionService } from './model-recognition.service';
 import { AppConfigService } from '../config/app-config.service';
@@ -140,7 +141,8 @@ export class JuniorManagerChatService implements OnModuleInit {
     this.answeredAt.set(chat.id, messages[0].id);
     const guarded = guardUnknownModel({ reply: written, modelKnown, clientText: turn.clientMessages.map((message) => message.text ?? '').join(' ') });
     if (guarded.stripped) this.logger.warn(`Alina named a bag nobody identified in chat ${chat.id} (${written.photosArticle || written.modelKey}): photos and model dropped`);
-    const reply = guarded.reply;
+    const spokenModel = guarded.reply.modelKey || guarded.reply.photosArticle || this.modelByChat.get(chat.id) || '';
+    const reply = explainMarkdown({ reply: guarded.reply, product: this.knowledge.findProduct(spokenModel) });
     if (reply.modelKey && this.knowledge.findProduct(reply.modelKey)) this.modelByChat.set(chat.id, reply.modelKey);
     const parts = this.planParts({ reply, greeted: greeted || live, chatId: chat.id });
     if (!live) {

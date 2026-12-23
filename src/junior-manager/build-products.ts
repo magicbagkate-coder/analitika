@@ -1,5 +1,7 @@
 import type { PhotoTag, Product, ProductColour, StockItem } from './shop-data.types';
 
+import { isMarkedDown } from './markdown-price';
+
 type PhotoRef = { n: number; id: string };
 type PhotoIndex = { [key: string]: PhotoRef[] };
 type SizeRecord = { article: string; size: string | null; handle: string | null; strap: string | null };
@@ -22,6 +24,8 @@ export type BuildProductsParams = {
   invoicePrices: InvoicePrices;
   /** Retail price per variant from 1С. When given, it is the only price source (owner, 2026-12-11) and the two stand-ins are ignored. */
   onecPrices?: { [variant: string]: number };
+  /** The full 1С price per variant, before any promo: told to the client next to a marked-down price. */
+  regularPrices?: { [variant: string]: number };
   /** photo_tags.json: per model and photo number, the colour and the view of each catalogue photo. */
   photoTags?: { [article: string]: { [number: string]: { c: string; v: string; m?: string } } };
 };
@@ -105,7 +109,7 @@ export function buildProducts(params: BuildProductsParams): Product[] {
     const available = item.available - (reserved.get(compact(item.variant)) ?? 0);
     if (available <= 0) continue;
     const product = ensure(findProductKey({ label: item.variant, model: item.model, keys: photoKeys }) ?? item.model);
-    const colour: ProductColour = { variant: item.variant, available, salePrice: salePrices.get(compact(item.variant)), price: params.onecPrices?.[item.variant], name: item.name };
+    const colour: ProductColour = { variant: item.variant, available, salePrice: salePrices.get(compact(item.variant)), price: params.onecPrices?.[item.variant], name: item.name, fullPrice: isMarkedDown(item.variant) ? params.regularPrices?.[item.variant] : undefined };
     product.colours.push(colour);
     product.price ??= colour.price ?? null;
     if (!product.names.includes(item.name)) product.names.push(item.name);
