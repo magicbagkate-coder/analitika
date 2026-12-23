@@ -63,6 +63,19 @@ export class DashboardDataService {
     return { updated_at: now.toISOString(), products: await this.safe('products', () => this.products(now)), panels: [], layout: { tabs: [{ name: 'Товар', items: ['products'] }] } };
   }
 
+  /** The sales department's page (owner, 2026-12-23): no 1С money block, so purchase cost and margin never leave the server for it. */
+  async buildSales(): Promise<object> {
+    const now = new Date();
+    const [sales, dynamics, managers, touches, returns] = await Promise.all([
+      this.safe('sales', () => this.sales(now)),
+      this.safe('dynamics', () => this.dynamics(now)),
+      this.safe('managers', () => this.managerTable(now)),
+      this.safe('touches', () => this.touches()),
+      this.safe('returns', () => this.returns(now)),
+    ]);
+    return { updated_at: now.toISOString(), sales, dynamics, managers, touches, returns, panels: [], layout: { tabs: [{ name: 'Отдел продаж', items: ['sales', 'money', 'shifts', 'managers', 'touches', 'returns'] }] } };
+  }
+
   private async sales(now: Date): Promise<object> {
     return summarizeSales({ days: parseStatistics({ rows: (await this.sheets.readTab({ key: 'statistics', tab: 'октябрь' })).values, today: now }), now });
   }

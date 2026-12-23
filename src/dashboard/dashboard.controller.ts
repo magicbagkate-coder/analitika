@@ -7,13 +7,14 @@ import { AppConfigService } from '../config/app-config.service';
 import { clientAddress } from '../mcp/client-address';
 import { AccessLimiter } from '../mcp/mcp-access';
 import { passwordMatches } from '../mcp/oauth/oauth-crypto';
-import { DASHBOARD_SCRIPT, dashboardPage, loginPage, type DashboardView } from './dashboard-page';
+import { DASHBOARD_SCRIPT, dashboardPage, loginPage } from './dashboard-page';
 import { DashboardDataService } from './dashboard-data.service';
 import { PHOTO_HOSTS } from './pick-product-photo';
-import { createSession, GOODS_COOKIE, SESSION_COOKIE, SESSION_DAYS, sessionSecret, sessionValid } from './dashboard-session';
+import { createSession, SESSION_DAYS, sessionSecret, sessionValid } from './dashboard-session';
+import { DASHBOARD_VIEWS, parseView, type DashboardView } from './dashboard-views';
 
-const VIEW_PATHS = { director: '/dashboard', goods: '/dashboard/goods' };
-type Access = { stored: string; cookieName: string; path: string };
+/** The page whose password was given, and that password's record. */
+type Access = { stored: string; owner: DashboardView };
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
@@ -49,10 +50,16 @@ export class DashboardController {
     this.sendPage({ request, response, view: 'goods' });
   }
 
+  /** «Отдел продаж»: leads, shifts, managers, touches and returns, with its own password too (owner, 2026-12-23). */
+  @Get('sales')
+  salesPage(@Req() request: Request, @Res() response: Response): void {
+    this.sendPage({ request, response, view: 'sales' });
+  }
+
   @Post('login')
   login(@Req() request: Request, @Res() response: Response, @Body() body: { password?: unknown; view?: unknown }): void {
     if (!this.guard(request, response)) return;
-    const view: DashboardView = body?.view === 'goods' ? 'goods' : 'director';
+    const view = parseView(body?.view);
     const password = typeof body?.password === 'string' ? body.password : '';
     const access = this.accessFor({ password, view });
     if (!access) {
@@ -60,8 +67,9 @@ export class DashboardController {
       this.logger.warn(`Dashboard sign-in refused from ${clientAddress(request)}`);
       return void response.status(401).set(SECURITY_HEADERS).type('html').send(loginPage(true, view));
     }
-    response.cookie(access.cookieName, createSession({ secret: sessionSecret(access.stored), now: Date.now() }), { httpOnly: true, secure: true, sameSite: 'lax', path: access.path, maxAge: SESSION_DAYS * 86_400_000 });
-    response.redirect(303, VIEW_PATHS[view]);
+    const { cookieName, path } = DASHBOARD_VIEWS[access.owner];
+    response.cookie(cookieName, createSession({ secret: sessionSecret(access.stored), now: Date.now() }), { httpOnly: true, secure: true, sameSite: 'lax', path, maxAge: SESSION_DAYS * 86_400_000 });
+    response.redirect(303, DASHBOARD_VIEWS[view].path);
   }
 
   @Get('data')
@@ -72,6 +80,11 @@ export class DashboardController {
   @Get('goods/data')
   async goodsData(@Req() request: Request, @Res() response: Response): Promise<void> {
     await this.sendData({ request, response, view: 'goods', build: () => this.data.buildGoods() });
+  }
+
+  @Get('sales/data')
+  async salesData(@Req() request: Request, @Res() response: Response): Promise<void> {
+    await this.sendData({ request, response, view: 'sales', build: () => this.data.buildSales() });
   }
 
   @Get('app.js')
@@ -108,20 +121,25 @@ export class DashboardController {
     return true;
   }
 
-  /** The director's password opens both pages, the goods password only «Товар». */
+  /** The director's password opens every page, a page's own password only that page. */
   private accessFor(params: { password: string; view: DashboardView }): Access | null {
-    const { password, view } = params;
-    const director = this.appConfig.getMcpOAuthPasswordHash();
-    if (director && passwordMatches({ password, stored: director })) return { stored: director, cookieName: SESSION_COOKIE, path: VIEW_PATHS.director };
-    const goods = view === 'goods' ? this.appConfig.getGoodsPasswordHash() : null;
-    if (goods && passwordMatches({ password, stored: goods })) return { stored: goods, cookieName: GOODS_COOKIE, path: VIEW_PATHS.goods };
-    return null;
+    const owners: DashboardView[] = ['director', params.view];
+    const accesses = owners.flatMap((owner): Access[] => {
+      const stored = this.storedPassword(owner);
+      return stored ? [{ stored, owner }] : [];
+    });
+    return accesses.find((access) => passwordMatches({ password: params.password, stored: access.stored })) ?? null;
   }
 
   private signedIn(params: { request: Request; view: DashboardView }): boolean {
-    const valid = (cookieName: string, stored: string | null): boolean =>
-      sessionValid({ cookieHeader: params.request.headers.cookie, cookieName, secret: stored ? sessionSecret(stored) : null, now: Date.now() });
-    if (valid(SESSION_COOKIE, this.appConfig.getMcpOAuthPasswordHash())) return true;
-    return params.view === 'goods' && valid(GOODS_COOKIE, this.appConfig.getGoodsPasswordHash());
+    const owners: DashboardView[] = ['director', params.view];
+    return owners.some((owner) => {
+      const stored = this.storedPassword(owner);
+      return sessionValid({ cookieHeader: params.request.headers.cookie, cookieName: DASHBOARD_VIEWS[owner].cookieName, secret: stored ? sessionSecret(stored) : null, now: Date.now() });
+    });
+  }
+
+  private storedPassword(view: DashboardView): string | null {
+    return view === 'director' ? this.appConfig.getMcpOAuthPasswordHash() : this.appConfig.getDashboardPasswordHash(view);
   }
 }

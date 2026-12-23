@@ -1,3 +1,5 @@
+import { DASHBOARD_VIEWS, type DashboardView } from './dashboard-views';
+
 /** Page shell and texts of the director's dashboard (Russian UI, as the owner and the director read it). */
 const STYLE = `
 :root{--bg:#f6f6f4;--card:#fff;--ink:#191919;--ink2:#666;--line:#e4e4e0;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647;--good:#0aac23;--bad:#dc3c3d}
@@ -30,19 +32,14 @@ export const widgetPage = (chartLibrary: string, script: string): string =>
     `<script>${chartLibrary.replace(/<\/script/gi, '<\\/script')}</script><script>${script}</script>`,
   );
 
-/** The director's page, and the goods alone on a page of their own (owner, 2026-12-23). */
-export type DashboardView = 'director' | 'goods';
-const VIEW_TITLES = { director: 'MagicBag — дашборд директора', goods: 'MagicBag — товар' };
-const VIEW_DATA = { director: '/dashboard/data', goods: '/dashboard/goods/data' };
-
 export const loginPage = (failed: boolean, view: DashboardView = 'director'): string =>
-  shell(`<form method="post" action="/dashboard/login"><h1>${view === 'goods' ? VIEW_TITLES.goods : 'MagicBag — дашборд'}</h1><input type="hidden" name="view" value="${view}"><input type="password" name="password" placeholder="Пароль" autocomplete="current-password" autofocus required>${failed ? '<div class="err">Неверный пароль</div>' : ''}<button type="submit">Войти</button></form>`);
+  shell(`<form method="post" action="/dashboard/login"><h1>${view === 'director' ? 'MagicBag — дашборд' : DASHBOARD_VIEWS[view].title}</h1><input type="hidden" name="view" value="${view}"><input type="password" name="password" placeholder="Пароль" autocomplete="current-password" autofocus required>${failed ? '<div class="err">Неверный пароль</div>' : ''}<button type="submit">Войти</button></form>`);
 
 export const dashboardPage = (view: DashboardView = 'director'): string =>
   shell(
-    `<header><h1>${VIEW_TITLES[view]}</h1><span class="muted" id="updated">Загружаю…</span><button id="refresh">Обновить</button></header><nav id="tabs"></nav><main id="main" data-source="${VIEW_DATA[view]}"></main>`,
+    `<header><h1>${DASHBOARD_VIEWS[view].title}</h1><span class="muted" id="updated">Загружаю…</span><button id="refresh">Обновить</button></header><nav id="tabs"></nav><main id="main" data-source="${DASHBOARD_VIEWS[view].path}/data"></main>`,
     '<script src="/dashboard/chart.js"></script><script src="/dashboard/app.js"></script>',
-    VIEW_TITLES[view],
+    DASHBOARD_VIEWS[view].title,
   );
 
 export { DASHBOARD_SCRIPT } from './dashboard-script';
