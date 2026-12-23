@@ -1,5 +1,7 @@
 import type { RealExchange } from './shop-data.types';
 
+type SearchParams = { exchanges: RealExchange[]; clientText: string; limit: number };
+
 const STOP_WORDS = new Set(['the', 'і', 'й', 'та', 'а', 'але', 'що', 'це', 'як', 'чи', 'є', 'на', 'в', 'у', 'з', 'до', 'для', 'по', 'мені', 'вам', 'вас', 'будь', 'ласка', 'дякую']);
 const DISCOUNT = /знижк|скидк/i;
 const PROMO = /20\s?%|50\s?%/;
@@ -34,12 +36,21 @@ function namesForeignCountry(params: { exchange: RealExchange; clientText: strin
  * The real exchanges whose client message is closest to what the client wrote now (owner, 2026-12-10: «обучи её лучше» —
  * answer like our managers did in the very same situation). Word overlap, deals that ended in an order first.
  */
-export function findSimilarReplies(params: { exchanges: RealExchange[]; clientText: string; limit: number }): RealExchange[] {
+export function findSimilarReplies(params: SearchParams): RealExchange[] {
+  const exchanges = params.exchanges.filter((exchange) => isSafe(exchange) && !namesForeignCountry({ exchange, clientText: params.clientText }));
+  return rankByClientText({ ...params, exchanges });
+}
+
+/** The ideal answers were already checked against today's rules (paid booking included), so only the closeness matters. */
+export function findGoldenAnswers(params: SearchParams): RealExchange[] {
+  return rankByClientText(params);
+}
+
+function rankByClientText(params: SearchParams): RealExchange[] {
   const query = stems(params.clientText);
   if (query.size === 0) return [];
   const seen = new Set<string>();
   return params.exchanges
-    .filter((exchange) => isSafe(exchange) && !namesForeignCountry({ exchange, clientText: params.clientText }))
     .map((exchange) => {
       const words = stems(exchange.client);
       const shared = [...query].filter((word) => words.has(word)).length;

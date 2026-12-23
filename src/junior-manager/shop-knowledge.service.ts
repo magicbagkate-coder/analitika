@@ -8,6 +8,7 @@ import type { Playbook, Product, RealExchange, ShopData, StockItem } from './sho
 
 import { AppConfigService } from '../config/app-config.service';
 import { buildProducts } from './build-products';
+import { readGoldenAnswers } from './golden-answers';
 import { matchArrivalPhotos } from './match-arrival-photos';
 import { isWebPhoto, mergePhotoIndexes, webPhotoUrl, type PhotoIndexFile } from './merge-photo-indexes';
 import { DiscountSheetService } from './discount-sheet.service';
@@ -101,8 +102,9 @@ export class ShopKnowledgeService {
     const products = this.attachRecognitionPhotos(this.attachLooks(buildProducts(params), stockDir), root);
     const playbooks = this.readPlaybooks(join(root, 'dialogs', 'library'));
     const exchanges = this.readExchanges(join(root, 'dialogs', 'lessons.jsonl'));
-    this.logger.log(`Shop data loaded: ${products.length} models from ${stockFile ?? 'no stock file'}, ${playbooks.length} playbooks, ${exchanges.length} real exchanges`);
-    return { products, playbooks, exchanges, loadedAt: Date.now(), stockFile: stockFile ?? '' };
+    const golden = this.readGolden(join(root, 'dialogs', 'golden.json'));
+    this.logger.log(`Shop data loaded: ${products.length} models from ${stockFile ?? 'no stock file'}, ${playbooks.length} playbooks, ${exchanges.length} real exchanges, ${golden.length} golden answers`);
+    return { products, playbooks, exchanges, golden, loadedAt: Date.now(), stockFile: stockFile ?? '' };
   }
 
   /** The latest arrival invoice price of each model (price_list.json built from the arrivals group). */
@@ -173,6 +175,16 @@ export class ShopKnowledgeService {
           .filter((moment) => moment.worked === true && typeof moment.client === 'string' && typeof moment.manager === 'string' && !moment.client.startsWith('(') && moment.manager.length <= MAX_EXCHANGE_LENGTH && isTeaching(moment.manager))
           .map((moment) => ({ situation: moment.situation ?? '', client: moment.client as string, manager: moment.manager as string, fromOrder }));
       });
+  }
+
+  /** A broken file must not stop her: she then learns from the real replies, as before. */
+  private readGolden(path: string): RealExchange[] {
+    try {
+      return readGoldenAnswers(path);
+    } catch (error) {
+      this.logger.warn(`Could not read the golden answers: ${(error as Error).message}`);
+      return [];
+    }
   }
 
   private readPlaybooks(dir: string): Playbook[] {

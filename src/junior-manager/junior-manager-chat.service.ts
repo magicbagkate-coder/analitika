@@ -22,13 +22,16 @@ import { formatProductCard } from './format-product-card';
 import { GREETING_FRESH_MINUTES, GREETING_MARKER, GREETING_TEXT, LOOKING_TEXT, MAX_PHOTOS_PER_REPLY, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_ACK_TEXT, ORDER_FORM_TEXT, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_FILE_ID, VIDEO_CARD_URL } from './junior-manager.constants';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { findPendingTurn } from './pending-client-turn';
-import { findSimilarReplies } from './similar-replies';
+import { describeGoldenAnswers } from './golden-answers';
+import { dropPlaceholders } from './drop-placeholders';
+import { findGoldenAnswers, findSimilarReplies } from './similar-replies';
 import { sniffImageType } from './sniff-image-type';
 import { searchProducts } from './product-search';
 import { ShopKnowledgeService } from './shop-knowledge.service';
 
 const MAX_CLIENT_IMAGES = 2;
 const SIMILAR_REPLIES = 6;
+const GOLDEN_ANSWERS = 5;
 const PLAYBOOKS_PER_TURN = 3;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const IMAGE_TIMEOUT_MS = 15_000;
@@ -117,12 +120,13 @@ export class JuniorManagerChatService implements OnModuleInit {
     if (recognition && !recognition.sure) this.modelByChat.delete(chat.id);
     const candidate = recognition && !recognition.sure && recognition.modelKey ? this.knowledge.findProduct(recognition.modelKey) : null;
     const identification = recognition ? `${recognition.text}${candidate ? `\nКАРТКА КАНДИДАТА (не підтверджено, лише щоб показати 1 фото і спитати "Ця модель?"):\n${formatProductCard(candidate)}` : ''}` : '';
-    const similar = this.findSimilar(turn.clientMessages);
+    const golden = this.findGolden(turn.clientMessages);
+    const similar = golden.length > 0 ? golden : this.findSimilar(turn.clientMessages);
     // Known before she writes: a model from earlier in the chat, or one the recognition found or offers as a candidate.
     const modelKnown = this.modelByChat.has(chat.id) || Boolean(recognition?.modelKey);
     const written = await this.replies.replyToClient({
       identification,
-      similarReplies: this.describeSimilarReplies(similar),
+      similarReplies: golden.length > 0 ? describeGoldenAnswers(golden) : this.describeSimilarReplies(similar),
       lastClientText: turn.clientMessages.map((message) => (message.text ?? '').trim()).filter((text) => text.length > 0).join(' / '),
       transcript,
       greetingSent: !greeted,
@@ -140,7 +144,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     if (this.newestClientMessageId(await this.readMessages(chat.id), String(chat.userId)) !== newestClientId) return false;
 
     this.answeredAt.set(chat.id, messages[0].id);
-    const guarded = guardUnknownModel({ reply: written, modelKnown, clientText: turn.clientMessages.map((message) => message.text ?? '').join(' ') });
+    const guarded = guardUnknownModel({ reply: dropPlaceholders(written), modelKnown, clientText: turn.clientMessages.map((message) => message.text ?? '').join(' ') });
     if (guarded.stripped) this.logger.warn(`Alina named a bag nobody identified in chat ${chat.id} (${written.photosArticle || written.modelKey}): photos and model dropped`);
     const spokenModel = guarded.reply.modelKey || guarded.reply.photosArticle || this.modelByChat.get(chat.id) || '';
     const unhurried = softenEarlyClose({ reply: guarded.reply, clientText: this.clientTextSinceGreeting(messages, clientId) });
@@ -207,6 +211,12 @@ export class JuniorManagerChatService implements OnModuleInit {
 
   private async readMessages(chatId: string): Promise<ChatMessage[]> {
     return (await this.messagesService.listMessages({ chatId, limit: MESSAGES_TO_READ })).data;
+  }
+
+  /** The ideal answers closest to what she wrote now; the raw manager replies are only a fallback (owner, 2026-12-23). */
+  private findGolden(clientMessages: ChatMessage[]): RealExchange[] {
+    const clientText = clientMessages.map((message) => message.text ?? '').join(' ');
+    return findGoldenAnswers({ exchanges: this.knowledge.getData().golden, clientText, limit: GOLDEN_ANSWERS });
   }
 
   /** The real answers of our managers closest to what she wrote now. */

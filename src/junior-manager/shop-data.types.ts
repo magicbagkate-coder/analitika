@@ -40,4 +40,7 @@ export type Playbook = {
 /** One real exchange from the 2000-dialog library: what a client wrote and what our manager answered. */
 export type RealExchange = { situation: string; client: string; manager: string; fromOrder: boolean };
 
-export type ShopData = { products: Product[]; playbooks: Playbook[]; exchanges: RealExchange[]; loadedAt: number; stockFile: string };
+/** An ideal answer to a real client message; facts about the bag are placeholders like [ціна] (owner, 2026-12-23). */
+export type GoldenAnswer = { situation: string; client: string; answer: string; byOwner: boolean };
+
+export type ShopData = { products: Product[]; playbooks: Playbook[]; exchanges: RealExchange[]; golden: RealExchange[]; loadedAt: number; stockFile: string };
