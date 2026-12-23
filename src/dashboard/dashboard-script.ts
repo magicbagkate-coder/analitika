@@ -137,9 +137,10 @@ ${PRODUCT_RENDERERS}
     table(card('Менеджеры — качество с начала месяца', true, span(m.windows.month) + about), head, rows(m.month));
   }
   function renderTouches(t) {
-    var box = card('Касания ботом по неделям', false, 'неделя вт–пн');
+    var box = card('Касания ботом по неделям', true, 'неделя вт–пн; конверсия — от отправленных касаний');
     if (failed(box, t)) return;
-    table(box, ['Неделя', 'Отправлено', 'Ответили', 'Заказали'], t.weeks.map(function (w) { return [w.week + (w.status && w.status !== 'итог' ? ' (идёт)' : ''), fmt(w.sent), fmt(w.replied), fmt(w.ordered)]; }));
+    var share = function (part, total) { return pct(total > 0 ? Math.round((part / total) * 1000) / 10 : null); };
+    table(box, ['Неделя', 'Отправлено', 'Ответили', 'Конверсия в ответ', 'Заказали', 'Конверсия в заказ'], t.weeks.map(function (w) { return [w.week + (w.status && w.status !== 'итог' ? ' (идёт)' : ''), fmt(w.sent), fmt(w.replied), share(w.replied, w.sent), fmt(w.ordered), share(w.ordered, w.sent)]; }));
   }
   function renderPanel(panel) {
     var box = card(panel.title, panel.chart === 'table', (panel.note ? panel.note + ' · ' : '') + 'обновлено ' + new Date(panel.updatedAt).toLocaleString('ru-RU'));
