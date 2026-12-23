@@ -171,7 +171,7 @@ ${LAYOUT_RENDERERS}
   }
   function load() {
     document.getElementById('updated').textContent = 'Загружаю…';
-    fetch('/dashboard/data', { credentials: 'same-origin' }).then(function (res) {
+    fetch(main.getAttribute('data-source') || '/dashboard/data', { credentials: 'same-origin' }).then(function (res) {
       if (res.status === 401) { location.reload(); return null; }
       return res.json();
     }).then(function (data) {

@@ -57,6 +57,12 @@ export class DashboardDataService {
     return { updated_at: now.toISOString(), sales, margin, products, touches, managers, dynamics, ads, smm, socials, returns, panels: this.panels.list(), layout: this.panels.layout() };
   }
 
+  /** The goods tables of the director's page alone, for the page «Товар» (owner, 2026-12-23). */
+  async buildGoods(): Promise<object> {
+    const now = new Date();
+    return { updated_at: now.toISOString(), products: await this.safe('products', () => this.products(now)), panels: [], layout: { tabs: [{ name: 'Товар', items: ['products'] }] } };
+  }
+
   private async sales(now: Date): Promise<object> {
     return summarizeSales({ days: parseStatistics({ rows: (await this.sheets.readTab({ key: 'statistics', tab: 'октябрь' })).values, today: now }), now });
   }

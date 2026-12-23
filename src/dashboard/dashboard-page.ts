@@ -20,8 +20,8 @@ form{max-width:320px;margin:15vh auto;background:var(--card);padding:24px;border
 nav{display:flex;gap:6px;flex-wrap:wrap;padding:0 20px 12px}nav button.on{background:var(--ink);color:var(--card)}
 input{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}.err{color:var(--bad)}`;
 
-const shell = (body: string, script = ''): string =>
-  `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MagicBag — дашборд</title><style>${STYLE}</style></head><body>${body}${script}</body></html>`;
+const shell = (body: string, script = '', title = 'MagicBag — дашборд'): string =>
+  `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${STYLE}</style></head><body>${body}${script}</body></html>`;
 
 /** The same page as one self-contained file for the ChatGPT widget: no requests, the data comes from the tool result. */
 export const widgetPage = (chartLibrary: string, script: string): string =>
@@ -30,13 +30,19 @@ export const widgetPage = (chartLibrary: string, script: string): string =>
     `<script>${chartLibrary.replace(/<\/script/gi, '<\\/script')}</script><script>${script}</script>`,
   );
 
-export const loginPage = (failed: boolean): string =>
-  shell(`<form method="post" action="/dashboard/login"><h1>MagicBag — дашборд</h1><input type="password" name="password" placeholder="Пароль" autocomplete="current-password" autofocus required>${failed ? '<div class="err">Неверный пароль</div>' : ''}<button type="submit">Войти</button></form>`);
+/** The director's page, and the goods alone on a page of their own (owner, 2026-12-23). */
+export type DashboardView = 'director' | 'goods';
+const VIEW_TITLES = { director: 'MagicBag — дашборд директора', goods: 'MagicBag — товар' };
+const VIEW_DATA = { director: '/dashboard/data', goods: '/dashboard/goods/data' };
 
-export const dashboardPage = (): string =>
+export const loginPage = (failed: boolean, view: DashboardView = 'director'): string =>
+  shell(`<form method="post" action="/dashboard/login"><h1>${view === 'goods' ? VIEW_TITLES.goods : 'MagicBag — дашборд'}</h1><input type="hidden" name="view" value="${view}"><input type="password" name="password" placeholder="Пароль" autocomplete="current-password" autofocus required>${failed ? '<div class="err">Неверный пароль</div>' : ''}<button type="submit">Войти</button></form>`);
+
+export const dashboardPage = (view: DashboardView = 'director'): string =>
   shell(
-    '<header><h1>MagicBag — дашборд директора</h1><span class="muted" id="updated">Загружаю…</span><button id="refresh">Обновить</button></header><nav id="tabs"></nav><main id="main"></main>',
+    `<header><h1>${VIEW_TITLES[view]}</h1><span class="muted" id="updated">Загружаю…</span><button id="refresh">Обновить</button></header><nav id="tabs"></nav><main id="main" data-source="${VIEW_DATA[view]}"></main>`,
     '<script src="/dashboard/chart.js"></script><script src="/dashboard/app.js"></script>',
+    VIEW_TITLES[view],
   );
 
 export { DASHBOARD_SCRIPT } from './dashboard-script';

@@ -186,6 +186,12 @@ export class AppConfigService {
     return value && value.startsWith('scrypt:') ? value : null;
   }
 
+  /** The password of the page «Товар» alone (set_goods_password.sh, 2026-12-23); null = only the director's password opens it. */
+  getGoodsPasswordHash(): string | null {
+    const value = this.configService.get<string>('DASHBOARD_GOODS_PASSWORD_HASH')?.trim();
+    return value && value.startsWith('scrypt:') ? value : null;
+  }
+
   /** The read-only 1С stock service (2026-12-11): null until all three ONEC_STOCK_* values are in .env, then the agent falls back to the xlsx files. */
   getOneCStockConfig(): { url: string; user: string; password: string } | null {
     const url = this.configService.get<string>('ONEC_STOCK_URL');
