@@ -20,14 +20,18 @@ export const PERIOD_RENDERERS = String.raw`
     item.appendChild(change);
     box.appendChild(item);
   }
+  var PERIOD_PARTS = [{ key: 'day', title: 'За день' }, { key: 'month', title: 'С начала месяца' }];
+  // The shifts of the last day go first (owner, 2026-12-23); a shift is compared with the same shift of the day before.
+  var SHIFT_PARTS = [{ key: 'shift_1', title: 'Первая смена', window: 'day' }, { key: 'shift_2', title: 'Вторая смена', window: 'day' }].concat(PERIOD_PARTS);
   // data holds month / previous_month / day / previous_day and windows; items: {label, key, format, points, invert}.
-  function periodTiles(box, data, items) {
-    [['day', 'previous_day', 'За день'], ['month', 'previous_month', 'С начала месяца']].forEach(function (part) {
-      box.appendChild(el('h3', {}, part[2] + ': ' + span(data.windows[part[0]])));
-      box.appendChild(el('div', { class: 'muted' }, 'сравнение — ' + span(data.windows[part[1]])));
+  function periodTiles(box, data, items, parts) {
+    (parts || PERIOD_PARTS).forEach(function (part) {
+      var window = part.window || part.key;
+      box.appendChild(el('h3', {}, part.title + ': ' + span(data.windows[window])));
+      box.appendChild(el('div', { class: 'muted' }, 'сравнение — ' + (part.window ? 'та же смена ' : '') + span(data.windows['previous_' + window])));
       var tiles = el('div', { class: 'tiles' });
       items.forEach(function (item) {
-        var now = data[part[0]][item.key]; var before = data[part[1]][item.key];
+        var now = data[part.key][item.key]; var before = data['previous_' + part.key][item.key];
         tile(tiles, item.label, (item.format || fmt)(now), delta(now, before, item));
       });
       box.appendChild(tiles);

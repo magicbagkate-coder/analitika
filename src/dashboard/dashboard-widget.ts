@@ -6,9 +6,9 @@ import { DASHBOARD_SCRIPT } from './dashboard-script';
 import { PHOTO_HOSTS } from './pick-product-photo';
 
 /** The ChatGPT Apps SDK template that get_dashboard names in its _meta: ChatGPT shows it in the chat with the tool's data. */
-export const WIDGET_URI = 'ui://widget/magicbag-dashboard-v2.html';
-/** ChatGPT keeps a connector's tool list until it is refreshed: a chat that still asks for the first template gets the current page. */
-const OLD_WIDGET_URI = 'ui://widget/magicbag-dashboard-v1.html';
+export const WIDGET_URI = 'ui://widget/magicbag-dashboard-v3.html';
+/** ChatGPT keeps a connector's tool list until it is refreshed: a chat that still asks for an earlier template gets the current page. */
+const OLD_WIDGET_URIS = ['ui://widget/magicbag-dashboard-v1.html', 'ui://widget/magicbag-dashboard-v2.html'];
 const WIDGET_MIME = 'text/html+skybridge';
 
 let html: string | null = null;
@@ -16,7 +16,7 @@ let html: string | null = null;
 /** MCP resources/list entry. */
 export const WIDGET_RESOURCE = { uri: WIDGET_URI, name: 'MagicBag dashboard', description: 'The director\'s dashboard drawn inside ChatGPT', mimeType: WIDGET_MIME };
 
-export const isWidgetUri = (uri: unknown): uri is string => uri === WIDGET_URI || uri === OLD_WIDGET_URI;
+export const isWidgetUri = (uri: unknown): uri is string => uri === WIDGET_URI || (typeof uri === 'string' && OLD_WIDGET_URIS.includes(uri));
 
 /** MCP resources/read answer: the page with Chart.js inlined, so the widget loads nothing but the product photos. */
 export function readWidget(uri: string = WIDGET_URI): unknown {

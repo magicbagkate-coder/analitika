@@ -20,6 +20,7 @@ describe('parseStatistics', () => {
 
     expect(days).toHaveLength(1);
     expect(days[0]).toMatchObject({ date: '2026-12-14', leads: 872, target: 352, sold: 57 });
+    expect(days[0].shifts.map((shift) => [shift.shift, shift.sold, shift.sources[0].leads])).toEqual([['1', 1, 559], ['2', 2, 559]]);
     expect(days[0].sources[0]).toEqual({ source: 'Instagram 1', leads: 559, target: 261, orders: 40 });
     expect(days[0].sources.find((source) => source.source === 'Прямой эфир')).toEqual({ source: 'Прямой эфир', leads: 17, target: 0, orders: 10 });
   });

@@ -3,7 +3,7 @@ import type { StatisticsDay } from './parse-statistics';
 import { summarizeSales } from './sales-summary';
 
 const NOW = new Date('2026-12-22T08:00:00Z');
-const day = (date: string, leads: number, target: number, sold: number): StatisticsDay => ({ date, leads, target, sold, live: 0, exchanges: 0, sources: [{ source: 'Instagram 1', leads, target, orders: sold }] });
+const day = (date: string, leads: number, target: number, sold: number): StatisticsDay => ({ date, leads, target, sold, live: 0, exchanges: 0, sources: [{ source: 'Instagram 1', leads, target, orders: sold }], shifts: [] });
 type Totals = { leads: number; target: number; sold: number; conversion: number | null };
 type Summary = { month: Totals; previous_month: Totals; day: Totals; previous_day: Totals; windows: { day: string[] }; by_source: { month: Array<{ orders: number }>; day: Array<{ orders: number }> } };
 
@@ -17,6 +17,24 @@ describe('sales summary', () => {
     expect(summary.day).toEqual({ leads: 300, target: 100, sold: 12, conversion: 12 });
     expect(summary.previous_day.sold).toBe(10);
     expect([summary.by_source.month[0].orders, summary.by_source.day[0].orders]).toEqual([42, 12]);
+  });
+
+  it('gives the two shifts of the last day, compared with the same shifts of the day before, and their leads for the charts', () => {
+    const shift = (name: string, leads: number, target: number, sold: number): StatisticsDay['shifts'][number] => ({ shift: name, leads, target, sold, sources: [{ source: 'Instagram 1', leads: leads - 1, target, orders: sold }] });
+    const withShifts = [
+      { ...day('2026-12-20', 100, 50, 10), shifts: [shift('1', 60, 30, 6), shift('2', 35, 15, 3)] },
+      { ...day('2026-12-21', 300, 100, 12), shifts: [shift('1', 200, 50, 5), shift('2', 90, 40, 6)] },
+    ];
+    const summary = summarizeSales({ days: withShifts, now: NOW });
+
+    expect(summary).toMatchObject({
+      shift_1: { leads: 200, target: 50, sold: 5, conversion: 10 },
+      previous_shift_1: { sold: 6 },
+      shift_2: { leads: 90, target: 40, sold: 6, conversion: 15 },
+      previous_shift_2: { sold: 3 },
+      days: [{ shift_1: 60, shift_2: 35 }, { shift_1: 200, shift_2: 90 }],
+    });
+    expect(summary).toHaveProperty('by_source_days.0.days.1', expect.objectContaining({ shift_1: 199, shift_2: 89 }));
   });
 
   it('takes the last filled day while yesterday is still empty in the sheet', () => {

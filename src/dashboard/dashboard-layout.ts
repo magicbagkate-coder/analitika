@@ -3,14 +3,14 @@ export type DashboardLayout = { tabs: Array<{ name: string; items: string[] }> }
 
 /** The live blocks the server builds; their ids are what the director's assistant places on tabs (owner, 2026-12-16). */
 export const DASHBOARD_BLOCKS: Array<{ id: string; title: string }> = [
-  { id: 'sales', title: 'Лиды и продажи' },
+  { id: 'sales', title: 'Лиды и продажи (с графиками выручки и конверсии смен)' },
   { id: 'margin', title: 'Продажи, себестоимость и маржа из 1С' },
   { id: 'ads', title: 'Реклама' },
   { id: 'smm', title: 'СММ — заказы и рилсмейкеры' },
   { id: 'socials', title: 'Соцсети — охваты, рилсы и посты' },
   { id: 'returns', title: 'Возвраты и обмены' },
   { id: 'money', title: 'Деньги по менеджерам' },
-  { id: 'shifts', title: 'Смены' },
+  { id: 'shifts', title: 'Смены — неделя по менеджерам и смены по дням' },
   { id: 'managers', title: 'Менеджеры — скорость и оценки' },
   { id: 'touches', title: 'Касания' },
   { id: 'products', title: 'Товары' },

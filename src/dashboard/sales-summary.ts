@@ -1,16 +1,29 @@
-import type { StatisticsDay } from './parse-statistics';
+import type { ShiftTotals, StatisticsDay } from './parse-statistics';
 
 import { byPeriod, chartWindow, isInside, kyivDate, monthWindows, type Window } from './periods';
 
 type SalesTotals = { leads: number; target: number; sold: number; conversion: number | null };
+type DayFigures = { leads: number; target: number; sold: number };
 type SourceTotals = { source: string; leads: number; target: number; orders: number; conversion: number | null };
 
 const CHARTED_SOURCES = ['Instagram 1', 'Instagram 2'];
 const pct = (part: number, total: number): number | null => (total > 0 ? Math.round((part / total) * 1000) / 10 : null);
 
-function totals(days: StatisticsDay[]): SalesTotals {
+function totals(days: DayFigures[]): SalesTotals {
   const sum = days.reduce((acc, day) => ({ leads: acc.leads + day.leads, target: acc.target + day.target, sold: acc.sold + day.sold }), { leads: 0, target: 0, sold: 0 });
   return { ...sum, conversion: pct(sum.sold, sum.target) };
+}
+
+const shiftOf = (day: StatisticsDay, shift: string): ShiftTotals | undefined => day.shifts.find((item) => item.shift === shift);
+
+/** Leads of the first and the second shift for the charts: everything, or one source; null leaves a gap in the line. */
+function shiftLeads(day: StatisticsDay, source?: string): { shift_1: number | null; shift_2: number | null } {
+  const leads = (shift: string): number | null => {
+    const totalsOfShift = shiftOf(day, shift);
+    if (!source) return totalsOfShift?.leads ?? null;
+    return totalsOfShift?.sources.find((item) => item.source === source)?.leads ?? null;
+  };
+  return { shift_1: leads('1'), shift_2: leads('2') };
 }
 
 function bySource(days: StatisticsDay[]): SourceTotals[] {
@@ -30,13 +43,19 @@ export function summarizeSales(params: { days: StatisticsDay[]; now: Date }): ob
   if (!end) return { error: 'в «Статистике» нет заполненных дней' };
   const windows = monthWindows(end);
   const within = (window: Window): StatisticsDay[] => days.filter((day) => isInside(day.date, window));
+  const ofShift = (window: Window, shift: string): SalesTotals => totals(within(window).flatMap((day) => shiftOf(day, shift) ?? []));
   const charted = within(chartWindow(end));
   return {
     windows,
     ...byPeriod(windows, (window) => totals(within(window))),
-    days: charted.map((day) => ({ date: day.date, leads: day.leads, target: day.target, sold: day.sold, conversion: pct(day.sold, day.target) })),
+    // Each shift of the last day against the same shift of the day before (owner, 2026-12-23).
+    shift_1: ofShift(windows.day, '1'),
+    previous_shift_1: ofShift(windows.previous_day, '1'),
+    shift_2: ofShift(windows.day, '2'),
+    previous_shift_2: ofShift(windows.previous_day, '2'),
+    days: charted.map((day) => ({ date: day.date, leads: day.leads, target: day.target, sold: day.sold, conversion: pct(day.sold, day.target), ...shiftLeads(day) })),
     // Instagram 1 and 2 day by day, each charted on its own (owner, 2026-12-15).
-    by_source_days: CHARTED_SOURCES.map((source) => ({ source, days: charted.map((day) => ({ date: day.date, leads: day.sources.find((item) => item.source === source)?.leads ?? 0, target: day.sources.find((item) => item.source === source)?.target ?? 0 })) })),
+    by_source_days: CHARTED_SOURCES.map((source) => ({ source, days: charted.map((day) => ({ date: day.date, leads: day.sources.find((item) => item.source === source)?.leads ?? 0, target: day.sources.find((item) => item.source === source)?.target ?? 0, ...shiftLeads(day, source) })) })),
     by_source: { month: bySource(within(windows.month)), day: bySource(within(windows.day)) },
   };
 }

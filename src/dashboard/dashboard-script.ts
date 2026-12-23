@@ -84,24 +84,25 @@ ${RETURN_RENDERERS}
 ${MARGIN_RENDERERS}
 ${SHIFT_RENDERERS}
 ${PRODUCT_RENDERERS}
-  function renderSales(s) {
-    var box = card('Лиды и продажи — за день и с начала месяца', true, 'по таблице «Статистика»');
-    if (failed(box, s)) return;
+  function renderSales(s, shifts) {
+    var box = card('Лиды и продажи — по сменам, за день и с начала месяца', true, 'по таблице «Статистика»; день в ней считается отдельно, поэтому он не равен сумме двух смен');
+    if (failed(box, s)) { renderShiftCharts(shifts); return; }
     periodTiles(box, s, [
       { label: 'Лиды (все)', key: 'leads' },
       { label: 'Целевые лиды', key: 'target' },
       { label: 'Заказы', key: 'sold' },
       { label: 'Конверсия из целевых', key: 'conversion', format: pct, points: true },
-    ]);
+    ], SHIFT_PARTS);
+    renderShiftCharts(shifts);
+    var leadLines = function (days) {
+      var line = function (label, key, color) { return { label: label, data: days.map(function (d) { return d[key]; }), color: color }; };
+      return [line('Все лиды', 'leads', '--s1'), line('Целевые', 'target', '--s2'), line('Первая смена', 'shift_1', '--s3'), line('Вторая смена', 'shift_2', '--s7')];
+    };
     var labels = s.days.map(function (d) { return day(d.date); });
     var note = daysNote(s.days);
-    chart(card('Лиды по дням', false, note), 'line', labels, [
-      { label: 'Все лиды', data: s.days.map(function (d) { return d.leads; }), color: '--s1' },
-      { label: 'Целевые', data: s.days.map(function (d) { return d.target; }), color: '--s2' }]);
+    chart(card('Лиды по дням', false, note), 'line', labels, leadLines(s.days));
     (s.by_source_days || []).forEach(function (src) {
-      chart(card('Лиды по дням — ' + src.source, false, note), 'line', labels, [
-        { label: 'Все лиды', data: src.days.map(function (d) { return d.leads; }), color: '--s1' },
-        { label: 'Целевые', data: src.days.map(function (d) { return d.target; }), color: '--s2' }]);
+      chart(card('Лиды по дням — ' + src.source, false, note), 'line', labels, leadLines(src.days));
     });
     chart(card('Заказы по дням', false, note), 'bar', labels, [{ label: 'Заказы', data: s.days.map(function (d) { return d.sold; }), color: '--s1' }]);
     chart(card('Конверсия по дням', false, 'заказы / целевые лиды, %; ' + note), 'line', labels, [{ label: 'Конверсия', data: s.days.map(function (d) { return d.conversion; }), color: '--s3' }], '%');

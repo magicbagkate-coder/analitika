@@ -1,7 +1,7 @@
 /**
  * Browser code of the «Смены» block, in the shape of the owner's weekly shift report (2026-12-15): per manager for the
  * week Tue–Mon — shifts, average leads and orders per shift, orders, average conversion, upsells, average check, sum —
- * each with the change against the week before. Uses the page script's helpers.
+ * each with the change against the week before; and the revenue and conversion charts drawn in the sales block. Uses the page script's helpers.
  */
 export const SHIFT_RENDERERS = String.raw`
   var CHART_DAYS = 7;
@@ -21,6 +21,18 @@ export const SHIFT_RENDERERS = String.raw`
     if (before === null || before === undefined) return format(now);
     var diff = Math.round((now - before) * 10) / 10;
     return format(now) + (diff === 0 ? ' (так же)' : ' (' + (diff > 0 ? '▲ +' : '▼ ') + format(diff).replace('-', '') + (unit || '') + ')');
+  }
+  // Right under the «Лиды и продажи» figures (owner, 2026-12-23), so the two charts stay there however the blocks are arranged.
+  function renderShiftCharts(list) {
+    if (!list || list.error || !list.length) return;
+    var dates = list.map(function (s) { return s.date; }).filter(function (d, i, all) { return all.indexOf(d) === i; }).sort().slice(-CHART_DAYS);
+    var recent = list.filter(function (s) { return dates.indexOf(s.date) >= 0; });
+    var everyone = list.map(function (s) { return s.manager; }).filter(function (m, i, all) { return all.indexOf(m) === i; }).sort();
+    var charted = everyone.filter(function (m) { return recent.some(function (s) { return s.manager === m; }); });
+    var perManager = function (key) { return charted.slice(0, 8).map(function (m) { return { label: m, color: SERIES[everyone.indexOf(m) % SERIES.length], data: dates.map(function (d) { var hit = recent.filter(function (s) { return s.manager === m && s.date === d; })[0]; return hit ? hit[key] : null; }) }; }); };
+    var chartNote = 'последние ' + CHART_DAYS + ' дней со сменами; каждый менеджер своим цветом';
+    chart(card('Выручка смены по дням, грн', false, chartNote), 'bar', dates.map(day), perManager('revenue'));
+    chart(card('Конверсия смены по дням, %', false, chartNote), 'bar', dates.map(day), perManager('conversion'), '%');
   }
   function renderShifts(list) {
     var box = card('Смены — неделя по менеджерам', true, 'со скринов смен, которые присылаются боту @MagicBag_analis_bot; неделя вт–пн; в скобках — к прошлой неделе');
@@ -45,14 +57,6 @@ export const SHIFT_RENDERERS = String.raw`
     var end = new Date(current + 'T00:00:00Z'); end.setUTCDate(end.getUTCDate() + 6);
     box.appendChild(el('div', { class: 'muted' }, 'Неделя ' + day(current) + '–' + day(end.toISOString().slice(0, 10)) + (lastWeek.length ? '' : '; сравнение появится, когда будут скрины за прошлую неделю')));
     table(box, ['Менеджер', 'Смен', 'Ср. лидов', 'Ср. заказов', 'Заказов', 'Ср. конверсия, %', 'Допродаж', 'Средний чек', 'Сумма заказов'], rows);
-    var dates = list.map(function (s) { return s.date; }).filter(function (d, i, all) { return all.indexOf(d) === i; }).sort().slice(-CHART_DAYS);
-    var recent = list.filter(function (s) { return dates.indexOf(s.date) >= 0; });
-    var everyone = list.map(function (s) { return s.manager; }).filter(function (m, i, all) { return all.indexOf(m) === i; }).sort();
-    var charted = everyone.filter(function (m) { return recent.some(function (s) { return s.manager === m; }); });
-    var perManager = function (key) { return charted.slice(0, 8).map(function (m) { return { label: m, color: SERIES[everyone.indexOf(m) % SERIES.length], data: dates.map(function (d) { var hit = recent.filter(function (s) { return s.manager === m && s.date === d; })[0]; return hit ? hit[key] : null; }) }; }); };
-    var chartNote = 'последние ' + CHART_DAYS + ' дней со сменами; каждый менеджер своим цветом';
-    chart(card('Выручка смены по дням, грн', false, chartNote), 'bar', dates.map(day), perManager('revenue'));
-    chart(card('Конверсия смены по дням, %', false, chartNote), 'bar', dates.map(day), perManager('conversion'), '%');
     var daily = card('Смены по дням', true);
     table(daily, ['Дата', 'Смена', 'Менеджер', 'Лидов', 'Заказов', 'Конверсия', 'Допродаж', 'Средний чек', 'Выручка'], list.slice().reverse().map(function (s) { return [day(s.date), s.shift, s.manager, fmt(s.leads), fmt(s.orders), pct(s.conversion), fmt(s.upsells), s.avgCheck === null ? '—' : uah(s.avgCheck), s.revenue === null ? '—' : uah(s.revenue)]; }));
   }
