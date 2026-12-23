@@ -1,4 +1,4 @@
-import type { ShiftTotals, StatisticsDay } from './parse-statistics';
+import type { ShiftTotals, SourceDay, StatisticsDay } from './parse-statistics';
 
 import { byPeriod, chartWindow, isInside, kyivDate, monthWindows, type Window } from './periods';
 
@@ -26,7 +26,18 @@ function shiftLeads(day: StatisticsDay, source?: string): { shift_1: number | nu
   return { shift_1: leads('1'), shift_2: leads('2') };
 }
 
-function bySource(days: StatisticsDay[]): SourceTotals[] {
+/** Orders and conversion of the two shifts for the daily charts (owner, 2026-12-23: «везде смены»). */
+function shiftSales(day: StatisticsDay): { shift_1_sold: number | null; shift_2_sold: number | null; shift_1_conversion: number | null; shift_2_conversion: number | null } {
+  const [first, second] = [shiftOf(day, '1'), shiftOf(day, '2')];
+  return {
+    shift_1_sold: first?.sold ?? null,
+    shift_2_sold: second?.sold ?? null,
+    shift_1_conversion: first ? pct(first.sold, first.target) : null,
+    shift_2_conversion: second ? pct(second.sold, second.target) : null,
+  };
+}
+
+function bySource(days: Array<{ sources: SourceDay[] }>): SourceTotals[] {
   const sums = new Map<string, { leads: number; target: number; orders: number }>();
   days.forEach((day) => day.sources.forEach((source) => {
     const sum = sums.get(source.source) ?? { leads: 0, target: 0, orders: 0 };
@@ -43,7 +54,8 @@ export function summarizeSales(params: { days: StatisticsDay[]; now: Date }): ob
   if (!end) return { error: 'в «Статистике» нет заполненных дней' };
   const windows = monthWindows(end);
   const within = (window: Window): StatisticsDay[] => days.filter((day) => isInside(day.date, window));
-  const ofShift = (window: Window, shift: string): SalesTotals => totals(within(window).flatMap((day) => shiftOf(day, shift) ?? []));
+  const shiftsIn = (window: Window, shift: string): ShiftTotals[] => within(window).flatMap((day) => shiftOf(day, shift) ?? []);
+  const ofShift = (window: Window, shift: string): SalesTotals => totals(shiftsIn(window, shift));
   const charted = within(chartWindow(end));
   return {
     windows,
@@ -53,9 +65,9 @@ export function summarizeSales(params: { days: StatisticsDay[]; now: Date }): ob
     previous_shift_1: ofShift(windows.previous_day, '1'),
     shift_2: ofShift(windows.day, '2'),
     previous_shift_2: ofShift(windows.previous_day, '2'),
-    days: charted.map((day) => ({ date: day.date, leads: day.leads, target: day.target, sold: day.sold, conversion: pct(day.sold, day.target), ...shiftLeads(day) })),
+    days: charted.map((day) => ({ date: day.date, leads: day.leads, target: day.target, sold: day.sold, conversion: pct(day.sold, day.target), ...shiftLeads(day), ...shiftSales(day) })),
     // Instagram 1 and 2 day by day, each charted on its own (owner, 2026-12-15).
     by_source_days: CHARTED_SOURCES.map((source) => ({ source, days: charted.map((day) => ({ date: day.date, leads: day.sources.find((item) => item.source === source)?.leads ?? 0, target: day.sources.find((item) => item.source === source)?.target ?? 0, ...shiftLeads(day, source) })) })),
-    by_source: { month: bySource(within(windows.month)), day: bySource(within(windows.day)) },
+    by_source: { month: bySource(within(windows.month)), day: bySource(within(windows.day)), shift_1: bySource(shiftsIn(windows.day, '1')), shift_2: bySource(shiftsIn(windows.day, '2')) },
   };
 }

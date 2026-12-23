@@ -94,20 +94,22 @@ ${PRODUCT_RENDERERS}
       { label: 'Конверсия из целевых', key: 'conversion', format: pct, points: true },
     ], SHIFT_PARTS);
     renderShiftCharts(shifts);
-    var leadLines = function (days) {
-      var line = function (label, key, color) { return { label: label, data: days.map(function (d) { return d[key]; }), color: color }; };
-      return [line('Все лиды', 'leads', '--s1'), line('Целевые', 'target', '--s2'), line('Первая смена', 'shift_1', '--s3'), line('Вторая смена', 'shift_2', '--s7')];
-    };
+    var series = function (days, label, key, color) { return { label: label, data: days.map(function (d) { return d[key]; }), color: color }; };
+    // The shifts keep their colours in every chart: the first is green, the second violet.
+    var shiftSeries = function (days, suffix) { return [series(days, 'Первая смена', 'shift_1' + suffix, '--s3'), series(days, 'Вторая смена', 'shift_2' + suffix, '--s7')]; };
+    var leadLines = function (days) { return [series(days, 'Все лиды', 'leads', '--s1'), series(days, 'Целевые', 'target', '--s2')].concat(shiftSeries(days, '')); };
     var labels = s.days.map(function (d) { return day(d.date); });
     var note = daysNote(s.days);
     chart(card('Лиды по дням', false, note), 'line', labels, leadLines(s.days));
     (s.by_source_days || []).forEach(function (src) {
       chart(card('Лиды по дням — ' + src.source, false, note), 'line', labels, leadLines(src.days));
     });
-    chart(card('Заказы по дням', false, note), 'bar', labels, [{ label: 'Заказы', data: s.days.map(function (d) { return d.sold; }), color: '--s1' }]);
-    chart(card('Конверсия по дням', false, 'заказы / целевые лиды, %; ' + note), 'line', labels, [{ label: 'Конверсия', data: s.days.map(function (d) { return d.conversion; }), color: '--s3' }], '%');
+    chart(card('Заказы по дням', false, note), 'line', labels, [series(s.days, 'За день', 'sold', '--s1')].concat(shiftSeries(s.days, '_sold')));
+    chart(card('Конверсия по дням', false, 'заказы / целевые лиды, %; ' + note), 'line', labels, [series(s.days, 'За день', 'conversion', '--s1')].concat(shiftSeries(s.days, '_conversion')), '%');
     var sources = function (rows) { return rows.map(function (r) { return [r.source, fmt(r.leads), fmt(r.target), fmt(r.orders), pct(r.conversion)]; }); };
     var head = ['Источник', 'Лиды', 'Целевые', 'Заказы', 'Конверсия'];
+    table(card('Источники — первая смена', false, span(s.windows.day)), head, sources(s.by_source.shift_1));
+    table(card('Источники — вторая смена', false, span(s.windows.day)), head, sources(s.by_source.shift_2));
     table(card('Источники — за день', false, span(s.windows.day)), head, sources(s.by_source.day));
     table(card('Источники — с начала месяца', false, span(s.windows.month)), head, sources(s.by_source.month));
   }

@@ -32,7 +32,8 @@ describe('sales summary', () => {
       previous_shift_1: { sold: 6 },
       shift_2: { leads: 90, target: 40, sold: 6, conversion: 15 },
       previous_shift_2: { sold: 3 },
-      days: [{ shift_1: 60, shift_2: 35 }, { shift_1: 200, shift_2: 90 }],
+      days: [{ shift_1: 60, shift_2: 35 }, { shift_1: 200, shift_2: 90, shift_1_sold: 5, shift_2_sold: 6, shift_1_conversion: 10, shift_2_conversion: 15 }],
+      by_source: { shift_1: [{ source: 'Instagram 1', leads: 199, orders: 5 }], shift_2: [{ source: 'Instagram 1', leads: 89, orders: 6 }] },
     });
     expect(summary).toHaveProperty('by_source_days.0.days.1', expect.objectContaining({ shift_1: 199, shift_2: 89 }));
   });
