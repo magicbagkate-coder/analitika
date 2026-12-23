@@ -48,7 +48,7 @@ describe('formatChatBlock', () => {
 
   it('appends the response-time line when there is data', () => {
     const block = formatChatBlock(baseOutcome({ responseTimes: { intervalsMinutes: [5], medianMinutes: 5 } }));
-    expect(block).toContain('⏱ Ответы менеджера: 5 хв (медіана — 5 хв)');
+    expect(block).toContain('⏱ Ответы менеджера: 5 хв (середнє — 5 хв)');
   });
 
   it('omits the response-time line entirely when there is no data', () => {

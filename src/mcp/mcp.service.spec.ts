@@ -12,7 +12,7 @@ function build(overrides: { [key: string]: jest.Mock } = {}) {
     ...overrides,
   };
   const sheets = { listTabs: jest.fn().mockResolvedValue([{ title: 'октябрь', rows: 3, columns: 2 }]), readTab: jest.fn().mockResolvedValue({ values: [['Дата', 'Лиды'], ['14.12', '415'], ['15.12', '380']], loadedAt: 0 }) };
-  const managers = { read: jest.fn().mockResolvedValue([{ period: '2026-12-14', manager: 'Оля', replies: 40, median_minutes: 3.5 }]) };
+  const managers = { read: jest.fn().mockResolvedValue([{ period: '2026-12-14', manager: 'Оля', replies: 40, avg_minutes: 3.5 }]) };
   return { service: new McpService(bas as never, sheets as never, managers as never, { build: jest.fn() } as never, { list: () => [] } as never), bas, sheets, managers };
 }
 

@@ -25,14 +25,14 @@ describe('formatManagerNames', () => {
 });
 
 describe('formatResponseTimesLine', () => {
-  it('formats several intervals with the median, exactly as approved', () => {
+  it('formats several intervals with their average, as the owner asked', () => {
     const line = formatResponseTimesLine({ intervalsMinutes: [5, 12, 3], medianMinutes: 5 });
-    expect(line).toBe('⏱ Ответы менеджера: 5 хв, 12 хв, 3 хв (медіана — 5 хв)');
+    expect(line).toBe('⏱ Ответы менеджера: 5 хв, 12 хв, 3 хв (середнє — 6,7 хв)');
   });
 
   it('formats a single 0-minute interval as an instant reply, not as missing', () => {
     const line = formatResponseTimesLine({ intervalsMinutes: [0], medianMinutes: 0 });
-    expect(line).toBe('⏱ Ответы менеджера: 0 хв (медіана — 0 хв)');
+    expect(line).toBe('⏱ Ответы менеджера: 0 хв (середнє — 0 хв)');
   });
 
   it('returns an empty string when there is nothing measurable', () => {

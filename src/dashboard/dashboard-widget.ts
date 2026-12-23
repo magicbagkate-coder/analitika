@@ -6,9 +6,9 @@ import { DASHBOARD_SCRIPT } from './dashboard-script';
 import { PHOTO_HOSTS } from './pick-product-photo';
 
 /** The ChatGPT Apps SDK template that get_dashboard names in its _meta: ChatGPT shows it in the chat with the tool's data. */
-export const WIDGET_URI = 'ui://widget/magicbag-dashboard-v4.html';
+export const WIDGET_URI = 'ui://widget/magicbag-dashboard-v5.html';
 /** ChatGPT keeps a connector's tool list until it is refreshed: a chat that still asks for an earlier template gets the current page. */
-const OLD_WIDGET_URIS = ['ui://widget/magicbag-dashboard-v1.html', 'ui://widget/magicbag-dashboard-v2.html', 'ui://widget/magicbag-dashboard-v3.html'];
+const OLD_WIDGET_URIS = ['ui://widget/magicbag-dashboard-v1.html', 'ui://widget/magicbag-dashboard-v2.html', 'ui://widget/magicbag-dashboard-v3.html', 'ui://widget/magicbag-dashboard-v4.html'];
 const WIDGET_MIME = 'text/html+skybridge';
 
 let html: string | null = null;

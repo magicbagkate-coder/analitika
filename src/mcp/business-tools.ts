@@ -28,7 +28,7 @@ export const BUSINESS_TOOLS: ToolDefinition[] = [
   },
   {
     name: 'manager_metrics',
-    description: `Manager quality from this server's database, by day or week (Tue–Mon), Kyiv time. kind=reply_speed: replies, median and average minutes to answer a client (since 2026-09-21). kind=dialog_scores: dialogs scored 1–5 by the evaluator, average score, weak dialogs (score ≤ 3); source product_selection = «Вибір товару», order_created = «Замовлення створено». Dates YYYY-MM-DD, at most ${MAX_DAYS} days.`,
+    description: `Manager quality from this server's database, by day or week (Tue–Mon), Kyiv time. kind=reply_speed: replies, average minutes to answer a client, 00:00-09:00 not counted (since 2026-09-21). kind=dialog_scores: dialogs scored 1–5 by the evaluator, average score, weak dialogs (score ≤ 3); source product_selection = «Вибір товару», order_created = «Замовлення створено». Dates YYYY-MM-DD, at most ${MAX_DAYS} days.`,
     inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['reply_speed', 'dialog_scores'] }, from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, to: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, group_by: { type: 'string', enum: ['day', 'week'] } }, required: ['kind', 'from', 'to'], additionalProperties: false },
     annotations: ANNOTATIONS,
     _meta: READ_ONLY,

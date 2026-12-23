@@ -42,13 +42,17 @@ export function formatManagerNames(managerNames: string[]): string {
 }
 
 /**
- * "⏱ Ответы менеджера: 5 хв, 12 хв, 3 хв (медіана — 5 хв)" — owner's approved format, shared by
+ * "⏱ Ответы менеджера: 5 хв, 12 хв, 3 хв (середнє — 6,7 хв)" — owner's approved format (average
+ * instead of the median since 2026-12-23), shared by
  * status-report-formatter.ts and order-success-analysis-formatter.ts. Empty if unmeasurable (no
  * manager reply followed a real client message in this chat).
  */
 export function formatResponseTimesLine(responseTimes: ResponseTimeStats): string {
-  if (responseTimes.intervalsMinutes.length === 0 || responseTimes.medianMinutes === null) return '';
+  const { intervalsMinutes } = responseTimes;
+  if (intervalsMinutes.length === 0) return '';
 
-  const intervals = responseTimes.intervalsMinutes.map((minutes) => `${minutes} хв`).join(', ');
-  return `⏱ Ответы менеджера: ${intervals} (медіана — ${responseTimes.medianMinutes} хв)`;
+  const average = intervalsMinutes.reduce((sum, minutes) => sum + minutes, 0) / intervalsMinutes.length;
+  const averageText = String(Math.round(average * 10) / 10).replace('.', ',');
+  const intervals = intervalsMinutes.map((minutes) => `${minutes} хв`).join(', ');
+  return `⏱ Ответы менеджера: ${intervals} (середнє — ${averageText} хв)`;
 }

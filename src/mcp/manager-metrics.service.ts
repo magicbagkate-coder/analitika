@@ -24,7 +24,6 @@ export class ManagerMetricsService {
       const bucket = BUCKET[group]('"clientMessageAt"');
       return this.db.query(
         `select ${bucket} as period, "managerName" as manager, source, count(*)::int as replies,
-                round(percentile_cont(0.5) within group (order by minutes)::numeric, 1)::float as median_minutes,
                 round(avg(minutes)::numeric, 1)::float as avg_minutes
            from reply_times where "clientMessageAt" >= $1::date and "clientMessageAt" < ($2::date + 1)
           group by 1, 2, 3 order by 1, 2, 3`,
@@ -42,17 +41,17 @@ export class ManagerMetricsService {
     );
   }
 
-  /** One row per manager for a period: replies and median answer time, dialogs scored and their average (the dashboard's table). */
-  async summary(params: { from: string; to: string }): Promise<Array<{ manager: string; replies: number; median_minutes: number | null; dialogs: number; avg_score: number | null; weak_dialogs: number }>> {
+  /** One row per manager for a period: replies and average answer time (the owner asked for it instead of the median, 2026-12-23), dialogs scored and their average (the dashboard's table). */
+  async summary(params: { from: string; to: string }): Promise<Array<{ manager: string; replies: number; avg_minutes: number | null; dialogs: number; avg_score: number | null; weak_dialogs: number }>> {
     return this.db.query(
       `with speed as (
-         select "managerName" as manager, count(*)::int as replies, round(percentile_cont(0.5) within group (order by minutes)::numeric, 1)::float as median_minutes
+         select "managerName" as manager, count(*)::int as replies, round(avg(minutes)::numeric, 1)::float as avg_minutes
            from reply_times where "clientMessageAt" >= $1::date and "clientMessageAt" < ($2::date + 1) group by 1),
        scores as (
          select manager, count(*)::int as dialogs, round(avg(score)::numeric, 2)::float as avg_score, count(*) filter (where score <= 3)::int as weak_dialogs
            from evaluation_history, unnest("managerNames") as manager
           where "recordedAt" >= $1::date and "recordedAt" < ($2::date + 1) and source = 'product_selection' group by 1)
-       select coalesce(speed.manager, scores.manager) as manager, coalesce(replies, 0) as replies, median_minutes,
+       select coalesce(speed.manager, scores.manager) as manager, coalesce(replies, 0) as replies, avg_minutes,
               coalesce(dialogs, 0) as dialogs, avg_score, coalesce(weak_dialogs, 0) as weak_dialogs
          from speed full join scores on speed.manager = scores.manager
         order by replies desc nulls last`,

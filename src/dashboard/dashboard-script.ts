@@ -128,11 +128,11 @@ ${PRODUCT_RENDERERS}
     table(box, ['Показатель'].concat(managers), metrics.map(function (m, i) { return [m].concat(managers.map(function (name) { return values[name][i] || '—'; })); }));
   }
   function renderManagers(m) {
-    var about = '; скорость — медиана ответа клиенту, оценка — разбор диалогов «Вибір товару» (1–5)';
+    var about = '; скорость — среднее время ответа клиенту, ночь с 00:00 до 09:00 не считается, оценка — разбор диалогов «Вибір товару» (1–5)';
     var box = card('Менеджеры — качество за день', true, m && m.windows ? span(m.windows.day) + about : '');
     if (failed(box, m)) return;
-    var head = ['Менеджер', 'Ответов', 'Медиана ответа, мин', 'Диалогов оценено', 'Средняя оценка', 'Слабых (≤3)'];
-    var rows = function (list) { return list.map(function (r) { return [r.manager, fmt(r.replies), fmt(r.median_minutes), fmt(r.dialogs), r.avg_score === null ? '—' : String(r.avg_score).replace('.', ','), fmt(r.weak_dialogs)]; }); };
+    var head = ['Менеджер', 'Ответов', 'Средняя скорость ответа, мин', 'Диалогов оценено', 'Средняя оценка', 'Слабых (≤3)'];
+    var rows = function (list) { return list.map(function (r) { return [r.manager, fmt(r.replies), fmt(r.avg_minutes), fmt(r.dialogs), r.avg_score === null ? '—' : String(r.avg_score).replace('.', ','), fmt(r.weak_dialogs)]; }); };
     table(box, head, rows(m.day));
     table(card('Менеджеры — качество с начала месяца', true, span(m.windows.month) + about), head, rows(m.month));
   }
