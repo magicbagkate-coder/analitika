@@ -5,6 +5,7 @@ import type { AxiosResponse } from 'axios';
 
 import { AppConfigService } from '../config/app-config.service';
 import { isProxyFailure } from './proxy-failure';
+import { RateWindow } from './rate-window';
 import { retryOnRateLimit } from './retry-on-rate-limit';
 import { SitniksEgressService, type SitniksEgress } from './sitniks-egress.service';
 import { currentSitniksLane } from './sitniks-lane';
@@ -20,6 +21,8 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const STRAIGHT: Route = {};
 /** A proxy that failed is left alone this long: a dead one cost about 2 minutes on every request (2026-12-20). */
 const PROXY_REST_MS = 10 * 60 * 1000;
+/** All lanes whose proxy failed share the server's one address: together they stay under Sitniks' 10 per 10 s for an IP. */
+const STRAIGHT_LIMIT = { limit: 7, windowMs: 10_000 };
 
 /**
  * Low-level HTTP client for the Sitniks CRM open API: base URL and Bearer auth
@@ -31,6 +34,7 @@ const PROXY_REST_MS = 10 * 60 * 1000;
 export class SitniksClientService {
   private readonly logger = new Logger(SitniksClientService.name);
   private readonly proxyRestUntil = new Map<string, number>();
+  private readonly straightWindow = new RateWindow(STRAIGHT_LIMIT);
 
   constructor(
     private readonly httpService: HttpService,
@@ -71,17 +75,25 @@ export class SitniksClientService {
   private async attempt<Response>(input: { params: SendParams<Response>; egress: SitniksEgress }): Promise<AxiosResponse<Response>> {
     const { params, egress } = input;
     await egress.limiter?.acquire();
-    if (!egress.agent || (this.proxyRestUntil.get(egress.lane) ?? 0) > Date.now()) return params.makeRequest(STRAIGHT);
+    if (!egress.agent) return params.makeRequest(STRAIGHT);
+    if ((this.proxyRestUntil.get(egress.lane) ?? 0) > Date.now()) return this.requestInstead(params);
     try {
       return await params.makeRequest({ httpsAgent: egress.agent, proxy: false });
     } catch (error) {
       if (!isProxyFailure({ error, method: params.method })) throw error;
       this.proxyRestUntil.set(egress.lane, Date.now() + PROXY_REST_MS);
       // The code only: the error message holds the proxy's address.
-      const code = (error as { code?: string }).code ?? 'no answer';
+      const failure = error as { code?: string; response?: { status?: number } };
+      const code = failure.response?.status ?? failure.code ?? 'no answer';
       this.logger.warn(`Sitniks proxy of "${egress.lane}" failed (${code}): ${params.method} ${params.path} repeated straight, the lane goes straight for 10 minutes`);
-      return params.makeRequest(STRAIGHT);
+      return this.requestInstead(params);
     }
+  }
+
+  /** A straight request in place of a failed proxy, in the shared queue of all such lanes. */
+  private async requestInstead<Response>(params: SendParams<Response>): Promise<AxiosResponse<Response>> {
+    await this.straightWindow.acquire();
+    return params.makeRequest(STRAIGHT);
   }
 
   private buildUrl(path: string): string {

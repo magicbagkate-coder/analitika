@@ -110,6 +110,26 @@ describe('SitniksClientService', () => {
     await expect(runInSitniksLane('touch-new-bot', () => service.post('/open-api/chats/1/messages', { text: 'x' }))).resolves.toBe('sent');
   });
 
+  it('goes straight, a message too, when the proxy ran out of its paid traffic', async () => {
+    const unpaid = Object.assign(new Error('Request failed with status code 402'), { code: 'ERR_BAD_REQUEST', response: { status: 402 } });
+    httpService.post.mockReturnValueOnce(throwError(() => unpaid)).mockReturnValue(of({ data: 'sent' }));
+    await expect(runInSitniksLane('touch-new-bot', () => service.post('/open-api/chats/1/messages', { text: 'x' }))).resolves.toBe('sent');
+    expect(httpService.post.mock.calls[1][1]).toEqual({ text: 'x' });
+    expect(httpService.post.mock.calls[1][2]).not.toHaveProperty('httpsAgent');
+  });
+
+  it('keeps the requests that replace a dead proxy under the limit of one address', async () => {
+    const unpaid = Object.assign(new Error('402'), { response: { status: 402 } });
+    httpService.get.mockReturnValueOnce(throwError(() => unpaid)).mockReturnValue(of({ data: 'ok' }));
+    await runInSitniksLane('touch-new-bot', () => service.get('/open-api/chats'));
+    const rest = Promise.all(Array.from({ length: 9 }, () => runInSitniksLane('touch-new-bot', () => service.get('/open-api/chats'))));
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(httpService.get).toHaveBeenCalledTimes(8);
+    await jest.advanceTimersByTimeAsync(6_000);
+    await rest;
+    expect(httpService.get).toHaveBeenCalledTimes(11);
+  });
+
   it('logs every 429 with the lane it hit', async () => {
     const warn = jest.spyOn((service as unknown as { logger: { warn: (text: string) => void } }).logger, 'warn').mockImplementation(() => undefined);
     httpService.get.mockReturnValueOnce(throwError(() => rateLimited())).mockReturnValue(of({ data: 'ok' }));
