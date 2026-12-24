@@ -58,6 +58,19 @@ describe('decideTouch', () => {
     expect(decideTouch(input({ facts, initialSource: 'telegram_private' }))).toBe('touch');
   });
 
+  it('touches a chat of the previous day at once, read or not', () => {
+    const facts = { ...input().facts, anchorIsRead: false, lastMessageAt: new Date('2026-11-24T21:40:00.000Z') };
+    expect(decideTouch(input({ facts, readSeenAt: null }))).toBe('touch');
+    expect(decideTouch(input({ facts, readSeenAt: null, pass: 'morning' }))).toBe('touch');
+    expect(decideTouch(input({ facts, readSeenAt: null, now: new Date('2026-11-25T04:00:00.000Z') }))).toBe('wait');
+    expect(decideTouch(input({ facts, readSeenAt: null, hasUnansweredTouch: true }))).toBe('ignore');
+  });
+
+  it('still ignores an unread message of today in the morning pass', () => {
+    const facts = { ...input().facts, anchorIsRead: false };
+    expect(decideTouch(input({ facts, pass: 'morning' }))).toBe('ignore');
+  });
+
   it('in the morning pass touches at once, without the hour or the window', () => {
     const early = new Date('2026-11-25T06:05:00.000Z'); // 08:05 Kyiv
     const facts = { ...input().facts, lastMessageAt: new Date('2026-11-24T21:40:00.000Z') };
