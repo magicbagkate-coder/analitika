@@ -13,7 +13,7 @@ export type IdentifyParams = { question: string; transcript: string; clientImage
 export type SubmitInput = { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown };
 
 /** The answer when recognition ran out of steps: Alina must not guess. */
-export const IDENTIFICATION_TIMED_OUT: Identification = { text: 'Claude не встиг визначити модель. ДІЯ: модель не називай — спитай клієнтку назву чи ціну з допису.', modelKey: '', sure: false };
+export const IDENTIFICATION_TIMED_OUT: Identification = { text: 'Claude не встиг визначити модель. ДІЯ: модель не називай — скажи, що уточниш саме цю модель, і handoff=manager.', modelKey: '', sure: false };
 
 /** The task every recognising model gets, word for word, so Claude and Gemini are judged on the same request (owner, 2026-12-14). */
 export function buildIdentifyTask(params: IdentifyParams): string {

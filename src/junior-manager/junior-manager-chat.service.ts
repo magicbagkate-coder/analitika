@@ -8,9 +8,7 @@ import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages
 import type { OutgoingPart } from './junior-manager-sender.service';
 
 import type { Identification } from '../claude/identify-task';
-import { guardUnknownModel } from './guard-unknown-model';
 import { explainMarkdown } from './markdown-price';
-import { softenEarlyClose } from './soften-early-close';
 import { ClientImagesService } from './client-images.service';
 import { JuniorReplyPlannerService } from './junior-reply-planner.service';
 import { JuniorReplyService } from './junior-reply.service';
@@ -21,9 +19,8 @@ import { TouchVideoStoreService } from '../touch-video-library/touch-video-store
 import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-chat-messages.service';
 import { joinTexts, readConversationTexts } from './conversation-texts';
 import { buildPhotoPreviews } from './photo-previews';
-import { fitOffersToWish } from './fit-offers-to-wish';
-import { askForeignAddress } from './ask-foreign-address';
-import { askBeforeOffering } from './leading-question';
+import { polishReply } from './polish-reply';
+import { describeRecognition } from './describe-recognition';
 import { formatAgentTranscript } from './format-agent-transcript';
 import { formatProductCard } from './format-product-card';
 import { GREETING_FRESH_MINUTES, GREETING_TEXT, LOOKING_TEXT, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_FILE_ID } from './junior-manager.constants';
@@ -31,7 +28,6 @@ import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { findPendingTurn } from './pending-client-turn';
 import { HANDOVER_TAGS, isHandedOver, personTookOver } from './person-took-over';
 import { describeGoldenAnswers } from './golden-answers';
-import { dropPlaceholders } from './drop-placeholders';
 import { selectPlaybooks } from './select-playbooks';
 import { describeSimilarReplies, findGoldenAnswers, findSimilarReplies } from './similar-replies';
 import { searchProducts } from './product-search';
@@ -50,6 +46,8 @@ export class JuniorManagerChatService implements OnModuleInit {
   private readonly triedAt = new Map<string, string>();
   /** The model each chat is about, once Alina is sure of it: a screenshot is not re-read every turn. Lost on restart. */
   private readonly modelByChat = new Map<string, string>();
+  /** What the recognition saw on her photo when it did not find the bag: later turns know the kind of bag and do not pay to look again. */
+  private readonly unknownPhotoByChat = new Map<string, string>();
   /** The video card being uploaded for each chat: the answer waits for it, the recognition does not. */
   private readonly videoSending = new Map<string, Promise<number>>();
 
@@ -87,6 +85,7 @@ export class JuniorManagerChatService implements OnModuleInit {
       return false;
     }
     if (!turn.due) return true;
+    const clientId = String(chat.userId);
     const hasPhoto = turn.clientMessages.some((message) => message.messageType === 'image');
     // Test status (owner, 2026-12-16): a new test starts when she says hello again — greeting, video card, clean slate; between
     // her hellos it is one conversation, however many screenshots («не через каждое сообщение»).
@@ -98,15 +97,14 @@ export class JuniorManagerChatService implements OnModuleInit {
     // The greeting and the video card go out at once (owner, 2026-12-10: «чего так долго?»): recognising a photo takes a minute.
     const live = this.appConfig.getJuniorManagerMode() === 'live';
     if (live && !greeted) await this.sendGreeting(chat.id);
-    const newestClientId = turn.clientMessages[turn.clientMessages.length - 1].id;
+    const newestClient = turn.clientMessages[turn.clientMessages.length - 1];
     // While the photo is recognised she should not wait in silence (owner, 2026-12-10: «долго, что происходит?»). A retry after a failure must not say «Хвилинку» twice.
-    const alreadyLooking = messages.some((message) => (message.text ?? '').trim() === LOOKING_TEXT && Date.parse(message.createdAt) > Date.parse(turn.clientMessages[turn.clientMessages.length - 1].createdAt));
+    const alreadyLooking = messages.some((message) => (message.text ?? '').trim() === LOOKING_TEXT && Date.parse(message.createdAt) > Date.parse(newestClient.createdAt));
     if (live && hasPhoto && !alreadyLooking) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: LOOKING_TEXT }] });
 
-    const transcript = formatAgentTranscript({ messagesNewestFirst: messages, clientId: String(chat.userId) });
+    const transcript = formatAgentTranscript({ messagesNewestFirst: messages, clientId });
     // A new photo is looked at alone (two screenshots once got mixed up, 2026-12-10); without one, her latest photo stays in view
     // (after «Ні, це не така» she once said the photo was not showing).
-    const clientId = String(chat.userId);
     const earlier = [...messages].reverse().filter((message) => !message.managerName && message.sentBy === clientId && message.messageType === 'image');
     const clientImages = await this.clientImages.download(hasPhoto ? turn.clientMessages : earlier.slice(-1));
     const lookup = (params: { query: string; maxPrice?: number }): string => this.lookup(params);
@@ -121,11 +119,14 @@ export class JuniorManagerChatService implements OnModuleInit {
     // not recognised clears the old model, so its facts are not carried over to another bag.
     if (recognition?.sure && this.knowledge.findProduct(recognition.modelKey)) this.modelByChat.set(chat.id, recognition.modelKey);
     if (recognition && !recognition.sure) this.modelByChat.delete(chat.id);
+    if (recognition) this.unknownPhotoByChat.set(chat.id, recognition.modelKey ? '' : recognition.text);
+    const seenBefore = this.unknownPhotoByChat.get(chat.id) ?? '';
+    if (seenBefore && !recognition) identified = Promise.resolve({ text: seenBefore, modelKey: '', sure: false });
     const candidate = recognition && !recognition.sure && recognition.modelKey ? this.knowledge.findProduct(recognition.modelKey) : null;
-    const identification = recognition ? `${recognition.text}${candidate ? `\nКАРТКА КАНДИДАТА (не підтверджено, лише щоб показати 1 фото і спитати "Ця модель?"):\n${formatProductCard(candidate)}` : ''}` : '';
+    const identification = describeRecognition({ recognition, candidate, seenBefore });
     const golden = this.findGolden(turn.clientMessages);
     const similar = golden.length > 0 ? golden : this.findSimilar(turn.clientMessages);
-    // Known before she writes: a model from earlier in the chat, or one the recognition found or offers as a candidate.
+    // Known before she writes: from earlier in the chat, or found or offered as a candidate by the recognition.
     const modelKnown = this.modelByChat.has(chat.id) || Boolean(recognition?.modelKey);
     const written = await this.replies.replyToClient({
       identification,
@@ -139,24 +140,23 @@ export class JuniorManagerChatService implements OnModuleInit {
       clientImages,
       lookup,
       previews,
+      // Without her photo the strongest model has nothing to look at: no call, no cost.
       escalations: {
-        // Without her photo the strongest model has nothing to look at: no call, no cost.
         identify: (question) => (clientImages.length === 0 ? Promise.resolve('Фото клієнтки немає. ДІЯ: попроси її надіслати фото або назву/ціну з допису.') : (identified ??= this.identifier.identify({ question, transcript, clientImages, lookup, previews })).then((found) => found.text)),
       },
     });
     // She may have written again while Alina was thinking: then the next tick answers everything together (2026-12-09).
-    if (this.newestClientMessageId(await this.readMessages(chat.id), String(chat.userId)) !== newestClientId) return false;
+    if (this.newestClientMessageId(await this.readMessages(chat.id), clientId) !== newestClient.id) return false;
 
     this.answeredAt.set(chat.id, messages[0].id);
     const lastClientText = joinTexts(turn.clientMessages);
-    const guarded = guardUnknownModel({ reply: dropPlaceholders(written), modelKnown, offeredKeys: this.planner.offeredKeys(chat.id), clientText: lastClientText });
-    if (guarded.stripped) this.logger.warn(`Alina named a bag nobody identified in chat ${chat.id} (${written.photosArticle || written.modelKey || (written.offers ?? []).map((offer) => offer.article).join(', ')}): dropped`);
-    const spokenModel = guarded.reply.modelKey || guarded.reply.photosArticle || this.modelByChat.get(chat.id) || '';
-    const said = readConversationTexts(messages, clientId);
-    const asked = askBeforeOffering({ reply: guarded.reply, clientText: said.client, shopTexts: said.shop, hasOffered: this.planner.offeredKeys(chat.id).length > 0, modelKnown });
-    const addressed = askForeignAddress({ reply: asked, clientText: said.client, lastClientText, shopTexts: said.shop });
-    const unhurried = softenEarlyClose({ reply: fitOffersToWish({ reply: addressed, clientText: said.client }), clientText: said.client });
-    const explained = explainMarkdown({ reply: unhurried, product: this.knowledge.findProduct(spokenModel) });
+    // Asked in this turn by Alina herself, the recognition may have found the bag as well: without this its card was dropped as made up.
+    const foundNow = identified ? await identified : null;
+    if (foundNow?.sure && this.knowledge.findProduct(foundNow.modelKey)) this.modelByChat.set(chat.id, foundNow.modelKey);
+    const polished = polishReply({ written, modelKnown: modelKnown || Boolean(foundNow?.modelKey), offeredKeys: this.planner.offeredKeys(chat.id), said: readConversationTexts(messages, clientId), lastClientText });
+    if (polished.stripped) this.logger.warn(`Alina named a bag nobody identified in chat ${chat.id} (${written.photosArticle || written.modelKey || (written.offers ?? []).map((offer) => offer.article).join(', ')}): dropped`);
+    const spokenModel = polished.reply.modelKey || polished.reply.photosArticle || this.modelByChat.get(chat.id) || '';
+    const explained = explainMarkdown({ reply: polished.reply, product: this.knowledge.findProduct(spokenModel) });
     const { reply, parts } = this.planner.plan({ reply: explained, greeted: greeted || live, chatId: chat.id, modelKey: this.modelByChat.get(chat.id) ?? '' });
     if (reply.modelKey && this.knowledge.findProduct(reply.modelKey)) this.modelByChat.set(chat.id, reply.modelKey);
     if (!live) {
@@ -165,7 +165,6 @@ export class JuniorManagerChatService implements OnModuleInit {
     }
     // The video card uploads while she thinks; the answer follows it, so the video is not left behind the text.
     await this.videoSending.get(chat.id);
-    this.videoSending.delete(chat.id);
     await this.sender.sendParts({ chatId: chat.id, parts });
     await this.handOver({ chat, reply });
     return true;
@@ -179,6 +178,7 @@ export class JuniorManagerChatService implements OnModuleInit {
   /** A new conversation starts from a clean slate: last time's model, photos and handover tags must not stick to a new request. */
   private async startConversation(chat: ChatListItem): Promise<ChatListItem> {
     this.modelByChat.delete(chat.id);
+    this.unknownPhotoByChat.delete(chat.id);
     this.planner.reset(chat.id);
     return isHandedOver(chat.tags) ? this.sender.removeTags({ chat, tags: HANDOVER_TAGS }) : chat;
   }

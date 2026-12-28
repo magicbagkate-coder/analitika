@@ -2,7 +2,7 @@ import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages
 
 import { GREETING_MARKER } from './junior-manager.constants';
 
-export type ConversationTexts = { client: string; shop: string[] };
+export type ConversationTexts = { client: string; shop: string[]; hasPhoto: boolean };
 
 /** What both sides wrote in this conversation, from her message that caused the greeting: a wish to buy said two messages ago still counts. */
 export function readConversationTexts(messagesNewestFirst: ChatMessage[], clientId: string): ConversationTexts {
@@ -14,6 +14,7 @@ export function readConversationTexts(messagesNewestFirst: ChatMessage[], client
   const shop = greeting === -1 ? messagesNewestFirst : messagesNewestFirst.slice(0, greeting);
   return {
     client: current.filter(isClient).map((message) => message.text ?? '').join(' / '),
+    hasPhoto: current.some((message) => isClient(message) && message.messageType === 'image'),
     shop: shop.filter((message) => !isClient(message)).map((message) => message.text ?? ''),
   };
 }

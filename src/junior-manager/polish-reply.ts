@@ -1,0 +1,26 @@
+import type { JuniorReply } from '../claude/junior-reply-shared';
+import type { ConversationTexts } from './conversation-texts';
+
+import { answerUnknownPhoto } from './answer-unknown-photo';
+import { askForeignAddress } from './ask-foreign-address';
+import { dropPlaceholders } from './drop-placeholders';
+import { fitOffersToWish } from './fit-offers-to-wish';
+import { guardUnknownModel } from './guard-unknown-model';
+import { askBeforeOffering } from './leading-question';
+import { softenEarlyClose } from './soften-early-close';
+
+type PolishParams = { written: JuniorReply; modelKnown: boolean; offeredKeys: string[]; said: ConversationTexts; lastClientText: string };
+
+/** The owner's rules that the prompt alone did not hold, applied in order to what Alina wrote. `stripped`: she named a bag nobody identified. */
+export function polishReply(params: PolishParams): { reply: JuniorReply; stripped: boolean } {
+  const { modelKnown, offeredKeys, said, lastClientText } = params;
+  const hasOffered = offeredKeys.length > 0;
+  // Once bags were shown, the talk is about those and not about her first photo.
+  const photoUnresolved = said.hasPhoto && !modelKnown && !hasOffered;
+  const guarded = guardUnknownModel({ reply: dropPlaceholders(params.written), modelKnown, offeredKeys, clientText: lastClientText });
+  const checked = answerUnknownPhoto({ reply: guarded.reply, photoUnresolved, clientText: lastClientText, shopTexts: said.shop });
+  // Her photo already shows the kind of bag: a question about the colour and the size is for a talk without one.
+  const asked = askBeforeOffering({ reply: checked, clientText: said.client, shopTexts: said.shop, hasOffered, modelKnown: modelKnown || said.hasPhoto });
+  const addressed = askForeignAddress({ reply: asked, clientText: said.client, lastClientText, shopTexts: said.shop });
+  return { reply: softenEarlyClose({ reply: fitOffersToWish({ reply: addressed, clientText: said.client }), clientText: said.client }), stripped: guarded.stripped };
+}

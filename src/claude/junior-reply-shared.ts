@@ -23,7 +23,7 @@ export function buildTurnTask(params: TurnTaskParams): string {
   const offered = params.offeredModels ? `ТИ ВЖЕ ЗАПРОПОНУВАЛА В ЦІЙ РОЗМОВІ (картки; клієнтка обирає з них — її слова «ця», «друга», «замшева» про них):\n${params.offeredModels}\n\n` : '';
   // She once described a different bag from a screenshot on her own (2026-12-10): a photo is recognised by the strongest model first.
   const identified = params.identification
-    ? `РОЗПІЗНАВАННЯ ФОТО КЛІЄНТКИ (сильна модель розпізнавання — головне джерело про сумку на фото):\n${params.identification}\nВиконуй ДІЮ з розпізнавання дослівно. Якщо Claude не впевнений і кандидатів немає — НЕ називай модель і НЕ надсилай фото: спитай клієнтку (назва чи ціна з допису) або handoff=manager.\n\n`
+    ? `РОЗПІЗНАВАННЯ ФОТО КЛІЄНТКИ (сильна модель розпізнавання — головне джерело про сумку на фото):\n${params.identification}\nВиконуй ДІЮ з розпізнавання дослівно. Якщо Claude не впевнений і кандидатів немає — НЕ називай модель і НЕ надсилай фото, НЕ питай назву, ціну, колір чи розмір: "Уточню для Вас саме цю модель і одразу напишу 🌸" і handoff=manager.\n\n`
     : '';
   // Without this she wrote «Вітаю знову» right after the system's own greeting (2026-12-10).
   const greeting = params.greetingSent ? 'Привітання від Аліни і відеовізитку система надішле ПЕРЕД твоїм текстом — сама не вітайся.' : 'Ти вже віталась у цій розмові — не вітайся знову.';

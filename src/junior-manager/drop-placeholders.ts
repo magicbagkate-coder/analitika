@@ -2,7 +2,7 @@ import type { JuniorReply } from '../claude/junior-reply-shared';
 
 const ACTION_MARK = /\s*\[(\+|→)[^\]]*\]/g;
 const PLACEHOLDER = /\[[^\]]*\]/;
-const SENTENCE_BREAK = /(?<=[.!?…\p{Extended_Pictographic}])\s+/u;
+export const SENTENCE_BREAK = /(?<=[.!?…\p{Extended_Pictographic}])\s+/u;
 const ASK_MANAGER = 'Хвилинку, уточню для Вас 🙏';
 
 /** A template word such as «[ціна]» must never reach a client: its sentence is dropped, and an empty answer goes to a manager. */
