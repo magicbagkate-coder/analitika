@@ -20,9 +20,15 @@ const OFFERS_CLOSING = 'Яка Вам ближче? 🌸';
 const ONE_OFFER_CLOSING = 'Як Вам ця сумочка? 🌸';
 /** «Підібрала три варіанти» is wrong once the code has left two of them. */
 const COUNT = /(^|[^а-яіїєґ])(дв[аіо]|обидв[аі]|три|трьох|чотири|п['’]ять)(?![а-яіїєґ])/i;
+/** «Шоколадних у нас кілька гарних. Ось кілька варіантів» (owner, 2026-12-28). */
+const CLUMSY = /кілька[^]*кілька|кілька гарних(?!\s+[а-яіїєґ])/i;
+const MAX_INTRO = 70;
+const SENTENCE_BREAK = /(?<=[.!?…\p{Extended_Pictographic}])\s+/u;
 const NEUTRAL_INTRO = 'Показую, що є гарного 🌸';
 const NOTHING_TO_OFFER = 'Підберу для Вас гарні варіанти і одразу надішлю фото 🌸';
 const MAX_REMEMBERED_OFFERS = 4;
+/** Several bags in one shot: under «шоколадна» the grey one stood in front (2026-12-28). */
+const GROUP_VIEW = 'group';
 const MORE_PHOTOS = /(більше|ще|інші|додаткові)\s+фото/i;
 const INSIDE_OF_ANOTHER_COLOUR = 'А так вона виглядає всередині, на фото інший колір 🌸';
 /** The question belongs after the last photo: «Яка Вам ближче?» once stood both before and after the bags (2026-12-28). */
@@ -87,7 +93,8 @@ export class JuniorReplyPlannerService {
     const bags = offers.flatMap((offer): OutgoingPart[] => [{ text: offer.text }, ...(offer.photoNumber === null ? [] : this.toAttachments({ chatId, product: offer.product, numbers: [offer.photoNumber] }))]);
     const reply = offers.some((offer) => offer.photoNumber !== null) ? chosen : callManagerForPhotos(chosen);
     const statement = reply.text.replace(QUESTION, '').trim();
-    const introText = COUNT.test(statement) ? NEUTRAL_INTRO : statement;
+    const short = statement.length > MAX_INTRO ? statement.split(SENTENCE_BREAK)[0] : statement;
+    const introText = COUNT.test(statement) || CLUMSY.test(statement) ? NEUTRAL_INTRO : short;
     const intro: OutgoingPart[] = introText.length > 0 ? [{ text: introText }] : [];
     // Her question once named a bag that had been dropped («…чи багет?», 2026-12-28): then the neutral one goes out.
     const allShown = offers.length === (params.reply.offers ?? []).length;
@@ -160,6 +167,7 @@ export class JuniorReplyPlannerService {
   private isSendable(product: Product, number: number): boolean {
     const tag = product.photoTags?.[number - 1];
     if (!tag) return true;
+    if (tag.view === GROUP_VIEW) return false;
     if (tag.view === 'open') return tag.sameModel === 'yes';
     if (tag.view === 'detail') return tag.colour !== 'NONE';
     return tag.colour !== 'OTHER' && tag.colour !== 'NONE';

@@ -80,4 +80,8 @@ describe('JuniorReplyPlannerService', () => {
   it('does not say how many bags there are, as some may be dropped', () => {
     expect(plan(createPlanner(), { ...REPLY, text: 'Підібрала для Вас три варіанти 💗', offers: [offer('M1200')] }).parts[0]).toEqual({ text: 'Показую, що є гарного 🌸' });
   });
+
+  it('does not open with «кілька» twice (2026-12-28)', () => {
+    expect(plan(createPlanner(), { ...REPLY, text: 'Шоколадних у нас кілька гарних 🌸 Ось кілька варіантів на кожен день.', offers: [offer('M1200')] }).parts[0]).toEqual({ text: 'Показую, що є гарного 🌸' });
+  });
 });

@@ -7,21 +7,22 @@ type ColourFamily = { said: RegExp; stock: RegExp };
 
 /** How a client-facing colour word relates to the colour words of 1С («т.капучино», «с.сірий»). */
 const FAMILIES: ColourFamily[] = [
-  { said: /чорн/i, stock: /чорн/i },
-  { said: /шоколад|коричнев|кавов/i, stock: /шокол|корич|кав|капуч|руд|каштан/i },
-  { said: /бордо|винн|червон/i, stock: /бордо|винн|черв|марсал/i },
-  { said: /(^|[^а-яіїєґ])сір|-сір/i, stock: /сір/i },
+  { said: /ч[оеё]рн/i, stock: /чорн/i },
+  { said: /шокол|коричн|кавов/i, stock: /шокол|корич|кав|капуч|руд|каштан/i },
+  { said: /бордо|винн|червон|красн/i, stock: /бордо|винн|черв|марсал/i },
+  { said: /(^|[^а-яіїєґ])сір|-сір|(^|[^а-яіїєґ])сер(ая|ую|ый|ые)/i, stock: /сір/i },
   { said: /беж|капучино|молочн|пудр/i, stock: /беж|капуч|молоч|пудр|айвор|тауп/i },
-  { said: /зелен|хакі|олив/i, stock: /зел|хакі|олив/i },
+  { said: /зел[её]н|хакі|олив/i, stock: /зел|хакі|олив/i },
   { said: /(^|[^а-яіїєґ])син|-син|блакит/i, stock: /син|блакит|джинс|голуб/i },
-  { said: /(^|[^а-яіїєґ])біл/i, stock: /біл|молоч|айвор/i },
+  { said: /(^|[^а-яіїєґ])(біл|бел(ая|ую|ый|ые))/i, stock: /біл|молоч|айвор/i },
 ];
 
-/** The colour named first is the bag's own; later ones may be its hardware or straps. */
-function findFamily(text: string): ColourFamily | null {
-  const found = FAMILIES.map((family) => ({ family, at: text.search(family.said) })).filter((item) => item.at !== -1);
-  if (found.length === 0) return null;
-  return found.reduce((first, item) => (item.at < first.at ? item : first)).family;
+/** The colours a text names, in its order: the first is the bag's own, later ones may be its hardware or straps. */
+export function colourFamilies(text: string): ColourFamily[] {
+  return FAMILIES.map((family) => ({ family, at: text.search(family.said) }))
+    .filter((item) => item.at !== -1)
+    .sort((first, second) => first.at - second.at)
+    .map((item) => item.family);
 }
 
 const isKnownColour = (name: string): boolean => FAMILIES.some((family) => family.stock.test(name));
@@ -32,7 +33,7 @@ const isKnownColour = (name: string): boolean => FAMILIES.some((family) => famil
  */
 export function findOfferColour(params: { product: Product; wanted: string; text: string }): ProductColour | undefined {
   const { product, wanted } = params;
-  const family = findFamily(params.text);
+  const family = colourFamilies(params.text)[0];
   const inStock = product.colours.filter((colour) => colour.available > 0);
   const agrees = (colour: ProductColour): boolean => !family || !colour.name || !isKnownColour(colour.name) || family.stock.test(colour.name);
   const named = wanted.length > 0 ? inStock.filter((colour) => sameColour(colour.variant, wanted)) : inStock;

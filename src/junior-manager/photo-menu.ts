@@ -5,6 +5,9 @@ const INSIDE = 2;
 /** The nicest shots first: the bag from the front, then worn, then from the side. */
 const VIEW_ORDER = ['front', 'on_model', 'side'];
 
+/** Tags for «a colour we do not have» and «no bag»: a 1С variant may be called OTHER too (9116, 2026-12-28). */
+const NOT_A_COLOUR = ['OTHER', 'NONE'];
+
 const compact = (text: string): string => text.toUpperCase().replace(/УЦІНКА|УЦЕНКА|АКЦІЯ|AKЦIЯ/g, '').replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
 
 type Numbered = { number: number; tag: PhotoTag };
@@ -30,7 +33,7 @@ const numberedPhotos = (product: Product): Numbered[] => (product.photoTags ?? [
 /** The numbers of the model's photos of one colour, the nicest first. */
 export function photosOfColour(product: Product, colour: string): number[] {
   return numberedPhotos(product)
-    .filter((photo) => sameColour(photo.tag.colour, colour) && VIEW_ORDER.includes(photo.tag.view))
+    .filter((photo) => !NOT_A_COLOUR.includes(photo.tag.colour) && sameColour(photo.tag.colour, colour) && VIEW_ORDER.includes(photo.tag.view))
     .sort((first, second) => VIEW_ORDER.indexOf(first.tag.view) - VIEW_ORDER.indexOf(second.tag.view))
     .map((photo) => photo.number);
 }

@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import type { JuniorReply } from '../claude/claude-junior-manager.service';
 import type { PhotoPreview } from '../claude/junior-goods-tools';
-import type { Product, RealExchange } from './shop-data.types';
+import type { RealExchange } from './shop-data.types';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
 import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages.types';
 import type { OutgoingPart } from './junior-manager-sender.service';
@@ -19,9 +19,14 @@ import { AppConfigService } from '../config/app-config.service';
 import { TouchVideoCompressorService } from '../touch-video-library/touch-video-compressor.service';
 import { TouchVideoStoreService } from '../touch-video-library/touch-video-store.service';
 import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-chat-messages.service';
+import { readConversationTexts } from './conversation-texts';
+import { buildPhotoPreviews } from './photo-previews';
+import { fitOffersToWish } from './fit-offers-to-wish';
+import { askForeignAddress } from './ask-foreign-address';
+import { askBeforeOffering } from './leading-question';
 import { formatAgentTranscript } from './format-agent-transcript';
 import { formatProductCard } from './format-product-card';
-import { GREETING_FRESH_MINUTES, GREETING_MARKER, GREETING_TEXT, LOOKING_TEXT, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_FILE_ID } from './junior-manager.constants';
+import { GREETING_FRESH_MINUTES, GREETING_TEXT, LOOKING_TEXT, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_FILE_ID } from './junior-manager.constants';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { findPendingTurn } from './pending-client-turn';
 import { describeGoldenAnswers } from './golden-answers';
@@ -102,7 +107,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     const earlier = [...messages].reverse().filter((message) => !message.managerName && message.sentBy === clientId && message.messageType === 'image');
     const clientImages = await this.clientImages.download(hasPhoto ? turn.clientMessages : earlier.slice(-1));
     const lookup = (params: { query: string; maxPrice?: number }): string => this.lookup(params);
-    const previews = (article: string): PhotoPreview[] => this.previewsOf(article);
+    const previews = (article: string): PhotoPreview[] => buildPhotoPreviews(this.knowledge, article);
     // One identification per client turn: she asked the strongest model three times in a row once (2026-12-10).
     // A new photo is always recognised first, by code: left to her, she once described another bag (2026-12-10).
     let identified: Promise<Identification> | null = hasPhoto && clientImages.length > 0 ? this.identifier.identify({ question: 'Яку сумку з нашої наявності клієнтка показує на фото?', transcript, clientImages, lookup, previews }) : null;
@@ -140,10 +145,14 @@ export class JuniorManagerChatService implements OnModuleInit {
     if (this.newestClientMessageId(await this.readMessages(chat.id), String(chat.userId)) !== newestClientId) return false;
 
     this.answeredAt.set(chat.id, messages[0].id);
-    const guarded = guardUnknownModel({ reply: dropPlaceholders(written), modelKnown, offeredKeys: this.planner.offeredKeys(chat.id), clientText: turn.clientMessages.map((message) => message.text ?? '').join(' ') });
+    const lastClientText = turn.clientMessages.map((message) => message.text ?? '').join(' ');
+    const guarded = guardUnknownModel({ reply: dropPlaceholders(written), modelKnown, offeredKeys: this.planner.offeredKeys(chat.id), clientText: lastClientText });
     if (guarded.stripped) this.logger.warn(`Alina named a bag nobody identified in chat ${chat.id} (${written.photosArticle || written.modelKey || (written.offers ?? []).map((offer) => offer.article).join(', ')}): dropped`);
     const spokenModel = guarded.reply.modelKey || guarded.reply.photosArticle || this.modelByChat.get(chat.id) || '';
-    const unhurried = softenEarlyClose({ reply: guarded.reply, clientText: this.clientTextSinceGreeting(messages, clientId) });
+    const said = readConversationTexts(messages, clientId);
+    const asked = askBeforeOffering({ reply: guarded.reply, clientText: said.client, shopTexts: said.shop, hasOffered: this.planner.offeredKeys(chat.id).length > 0, modelKnown });
+    const addressed = askForeignAddress({ reply: asked, clientText: said.client, lastClientText, shopTexts: said.shop });
+    const unhurried = softenEarlyClose({ reply: fitOffersToWish({ reply: addressed, clientText: said.client }), clientText: said.client });
     const explained = explainMarkdown({ reply: unhurried, product: this.knowledge.findProduct(spokenModel) });
     const { reply, parts } = this.planner.plan({ reply: explained, greeted: greeted || live, chatId: chat.id, modelKey: this.modelByChat.get(chat.id) ?? '' });
     if (reply.modelKey && this.knowledge.findProduct(reply.modelKey)) this.modelByChat.set(chat.id, reply.modelKey);
@@ -201,16 +210,6 @@ export class JuniorManagerChatService implements OnModuleInit {
     await this.sender.notifyOwner({ chat: params.chat, title: 'не смогла ответить после 3 попыток — нужен менеджер', details: params.reason.slice(0, 300) });
   }
 
-  /** Everything she wrote in this conversation: a wish to buy said two messages ago still counts. */
-  private clientTextSinceGreeting(messagesNewestFirst: ChatMessage[], clientId: string): string {
-    const isClient = (message: ChatMessage): boolean => !message.managerName && message.sentBy === clientId;
-    const greeting = messagesNewestFirst.findIndex((message) => !isClient(message) && (message.text ?? '').includes(GREETING_MARKER));
-    // Her message that caused the greeting is older than the greeting itself: the messages right before it belong here too.
-    const before = messagesNewestFirst.findIndex((message, index) => index > greeting && !isClient(message));
-    const current = greeting === -1 || before === -1 ? messagesNewestFirst : messagesNewestFirst.slice(0, before);
-    return current.filter(isClient).map((message) => message.text ?? '').join(' / ');
-  }
-
   private newestClientMessageId(messagesNewestFirst: ChatMessage[], clientId: string): string | undefined {
     return messagesNewestFirst.find((message) => !message.managerName && message.sentBy === clientId)?.id;
   }
@@ -234,21 +233,6 @@ export class JuniorManagerChatService implements OnModuleInit {
   private lookup(params: { query: string; maxPrice?: number }): string {
     const found = searchProducts({ products: this.knowledge.getData().products, query: params.query, maxPrice: params.maxPrice });
     return found.length === 0 ? 'Нічого не знайдено в наявності.' : found.map(formatProductCard).join('\n\n');
-  }
-
-  /** Catalogue photos with their tags, so Alina can ask for a colour or an open bag. */
-  private previewsOf(article: string): PhotoPreview[] {
-    const product = this.knowledge.findProduct(article);
-    if (product && product.photoIds.length === 0) return this.arrivalPreviews(product);
-    return (product?.photoIds ?? []).map((id, index) => ({ source: { type: 'url' as const, url: this.knowledge.previewUrl(id) }, colour: product?.photoTags?.[index]?.colour, view: product?.photoTags?.[index]?.view, sameModel: product?.photoTags?.[index]?.sameModel }));
-  }
-
-  /** For a model with no catalogue photo: its arrival photos, shown to the recognising model only. */
-  private arrivalPreviews(product: Product): PhotoPreview[] {
-    return (product.recognitionFiles ?? []).flatMap((file): PhotoPreview[] => {
-      const bytes = this.knowledge.readArrivalPhoto(file);
-      return bytes ? [{ source: { type: 'base64', media_type: 'image/jpeg', data: bytes.toString('base64') }, reference: true }] : [];
-    });
   }
 
   private async handOver(params: { chat: ChatListItem; reply: JuniorReply }): Promise<void> {

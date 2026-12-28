@@ -16,7 +16,7 @@ export const cleanClientText = (text: string): string =>
       .trim()
       .replace(/«?поцілуйчик[а-яіїєґ]*»?/gi, 'фермуар')
       // «Сумка-клапан» is not a word a client knows (owner, 2026-12-28: «как-то не очень грамотно»).
-      .replace(/(с)умк([аиуі])-(клапан|планшет)[а-яіїєґ]*/gi, '$1умочк$2'),
+      .replace(/(с)умк([аиуі])-(клапан|планшет|кошик|боулер|коробк)[а-яіїєґ]*/gi, '$1умочк$2'),
   );
 
 export const OFFERS_SCHEMA = {
