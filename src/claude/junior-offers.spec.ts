@@ -1,0 +1,19 @@
+import { parseOffers } from './junior-offers';
+
+const OFFER = { text: 'Шопер — 3600 грн', article: 'C1157H', colour: 'BLACK' };
+
+describe('parseOffers', () => {
+  it('reads a list, also when the model sent it as a JSON string', () => {
+    expect(parseOffers([OFFER])).toEqual([OFFER]);
+    expect(parseOffers(JSON.stringify([OFFER]))).toEqual([OFFER]);
+  });
+
+  it('keeps only complete offers and at most three', () => {
+    expect(parseOffers([null, 'x', { text: 'без ключа' }, OFFER, OFFER, OFFER, OFFER])).toHaveLength(3);
+    expect(parseOffers(undefined)).toEqual([]);
+  });
+
+  it('says so when the string is not JSON', () => {
+    expect(() => parseOffers('[{')).toThrow('not JSON');
+  });
+});

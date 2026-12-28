@@ -63,3 +63,10 @@ function rankByClientText(params: SearchParams): RealExchange[] {
     .slice(0, params.limit)
     .map((item) => item.exchange);
 }
+
+/** Owner, 2026-12-10: «обучи её лучше» — the real answers of our managers to the closest client messages. */
+export function describeSimilarReplies(found: RealExchange[]): string {
+  if (found.length === 0) return '';
+  const lines = found.map((item) => `Клієнтка: ${item.client}\nМенеджерка: ${item.manager}`).join('\n\n');
+  return `ЯК НАШІ НАЙКРАЩІ МЕНЕДЖЕРИ ВІДПОВІДАЛИ НА СХОЖЕ (реальні продажі). Відповідай у такому ж стилі й довжині, трохи влучніше; факти — тільки з даних:\n${lines}\n\n`;
+}

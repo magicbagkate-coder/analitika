@@ -25,4 +25,9 @@ describe('softenMissingPhrases', () => {
     expect(softenMissingPhrases(text)).toBe(text);
     expect(softenMissingPhrases('Коричневої немає в наявності.')).not.toContain('немає');
   });
+
+  it('leaves the sentence about having no physical shop alone', () => {
+    const text = 'На жаль, фізичного магазину немає 🌸 Оглянути сумочку можна на пошті.';
+    expect(softenMissingPhrases(text)).toBe(text);
+  });
 });

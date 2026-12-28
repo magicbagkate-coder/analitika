@@ -41,6 +41,8 @@ export type ReplyToClientParams = {
   escalations: Escalations;
   /** Her messages of this turn, shown apart so the reply answers them (2026-12-14). */
   lastClientText?: string;
+  /** Cards of the bags she was already offered in this conversation (2026-12-28). */
+  offeredModels?: string;
 };
 
 type EscalationInput = { question?: unknown };

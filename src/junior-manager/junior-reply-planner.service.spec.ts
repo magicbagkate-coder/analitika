@@ -1,0 +1,71 @@
+import type { JuniorReply } from '../claude/junior-reply-shared';
+import type { Product } from './shop-data.types';
+import type { ShopKnowledgeService } from './shop-knowledge.service';
+
+import { JuniorReplyPlannerService } from './junior-reply-planner.service';
+
+const PRODUCTS: Product[] = [
+  { key: 'C1157H', title: '', names: ['BALINA шопер чорний шкіра C1157H BLACK'], price: 3600, size: null, colours: [{ variant: 'C1157H BLACK', available: 2, price: 3600 }, { variant: 'C1157H COFFEE', available: 1, price: 3600 }], photoIds: ['c1', 'c2', 'c3'], photoTags: [{ colour: 'COFFEE', view: 'front' }, { colour: 'BLACK', view: 'on_model' }, { colour: 'BLACK', view: 'front' }] },
+  { key: 'M1200', title: '', names: ['BALINA тоут чорний замш M1200 BLACK'], price: 2950, size: null, colours: [{ variant: 'M1200 BLACK', available: 1, price: 2950 }], photoIds: ['m1'], photoTags: [{ colour: 'BLACK', view: 'front' }] },
+  { key: 'Y2689-F', title: '', names: ['BALINA тоут чорний замш Y2689-F BLACK'], price: 2950, size: null, colours: [{ variant: 'Y2689-F BLACK', available: 1, price: 2950 }], photoIds: ['y1'], photoTags: [{ colour: 'OTHER', view: 'front' }] },
+];
+const REPLY: JuniorReply = { text: 'Так, є гарні варіанти 🖤', offers: [], question: 'Який Вам ближче? 🌸', modelKey: '', photosArticle: '', photoNumbers: [], sendOrderForm: false, handoff: 'none', handoffReason: '' };
+const offer = (article: string, colour = 'BLACK') => ({ text: `Сумка ${article.length}`, article, colour });
+
+function createPlanner(): JuniorReplyPlannerService {
+  const knowledge = { findProduct: (key: string) => PRODUCTS.find((product) => product.key === key) ?? null, photoUrl: (id: string) => `url/${id}` };
+  return new JuniorReplyPlannerService(knowledge as unknown as ShopKnowledgeService);
+}
+const plan = (planner: JuniorReplyPlannerService, reply: JuniorReply, modelKey = '') => planner.plan({ reply, greeted: true, chatId: 'chat', modelKey });
+
+describe('JuniorReplyPlannerService', () => {
+  it('sends each suggested bag as its own message with its photo right after it', () => {
+    const { parts, reply } = plan(createPlanner(), { ...REPLY, offers: [{ text: 'Шопер — 3600 грн', article: 'C1157H', colour: 'BLACK' }, { text: 'Замшевий тоут — 2950 грн', article: 'M1200', colour: 'BLACK' }] });
+
+    expect(parts).toEqual([{ text: 'Так, є гарні варіанти 🖤' }, { text: 'Шопер — 3600 грн' }, { attachment: 'url/c3' }, { text: 'Замшевий тоут — 2950 грн' }, { attachment: 'url/m1' }, { text: 'Який Вам ближче? 🌸' }]);
+    expect(reply.handoff).toBe('none');
+  });
+
+  it('drops a suggestion with no photo of that colour while another one has it', () => {
+    const { parts } = plan(createPlanner(), { ...REPLY, offers: [offer('Y2689-F'), offer('M1200')] });
+
+    expect(parts.filter((part) => 'attachment' in part)).toEqual([{ attachment: 'url/m1' }]);
+    expect(parts).toHaveLength(4);
+  });
+
+  it('calls a manager when none of the suggested bags has a photo or is in stock', () => {
+    expect(plan(createPlanner(), { ...REPLY, offers: [offer('Y2689-F')] }).reply.handoff).toBe('manager');
+    expect(plan(createPlanner(), { ...REPLY, offers: [offer('M1200', 'RED')] }).reply.handoff).toBe('manager');
+  });
+
+  it('does not repeat a photo and remembers what was suggested until the conversation is reset', () => {
+    const planner = createPlanner();
+    plan(planner, { ...REPLY, offers: [offer('C1157H')] });
+
+    expect(planner.offeredKeys('chat')).toEqual(['C1157H']);
+    expect(planner.describeOffered({ chatId: 'chat', knownKey: '' })).toContain('Ключ моделі: C1157H');
+    expect(plan(planner, { ...REPLY, offers: [offer('C1157H')] }).parts).toContainEqual({ attachment: 'url/c2' });
+    planner.reset('chat');
+    expect(planner.offeredKeys('chat')).toEqual([]);
+  });
+
+  it('picks the photos itself when the text promises them without numbers', () => {
+    const { parts, reply } = plan(createPlanner(), { ...REPLY, text: 'Звісно, надсилаю фото 🌸' }, 'C1157H');
+
+    expect(parts).toEqual([{ text: 'Звісно, надсилаю фото 🌸' }, { attachment: 'url/c3' }, { attachment: 'url/c1' }]);
+    expect(reply.handoff).toBe('none');
+  });
+
+  it('never leaves «надсилаю фото» without a photo: a manager is called', () => {
+    const { parts, reply } = plan(createPlanner(), { ...REPLY, text: 'Звісно, надсилаю фото 🌸' });
+
+    expect(parts).toEqual([{ text: 'Звісно, надішлю фото 🌸' }]);
+    expect(reply.handoff).toBe('manager');
+  });
+
+  it('does not take «підкажіть назву, і я надішлю фото» for a promise', () => {
+    const text = 'Підкажіть, будь ласка, назву або ціну рюкзака з допису — я одразу надішлю фото і всі деталі 🌸';
+
+    expect(plan(createPlanner(), { ...REPLY, text }).reply.handoff).toBe('none');
+  });
+});

@@ -2,6 +2,7 @@ import type { Product, ProductColour } from './shop-data.types';
 
 import { describeMarkdown } from './markdown-price';
 import { formatPhotoMenu } from './photo-menu';
+import { describeProductionCountry } from './production-country';
 
 /** The 1С name of the variant without its trailing code: its colour word is what the client hears («т.капучино», not "абрикосовий"). */
 function describeColourName(colour: ProductColour): string {
@@ -29,6 +30,7 @@ export function formatProductCard(product: Product): string {
     product.look ? `Вигляд (з фото): ${product.look}` : '',
     product.features ? `Особливості (з сайту магазину): ${product.features}` : '',
     isHimawari(product) ? HIMAWARI_MATERIAL : '',
+    describeProductionCountry(product),
     `Розмір: ${product.size ?? 'невідомий — не вигадуй'}`,
     `Кольори в наявності: ${colours}`,
     formatPhotoMenu(product),

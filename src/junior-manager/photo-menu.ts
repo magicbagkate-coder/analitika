@@ -25,11 +25,13 @@ export function sameColour(first: string, second: string): boolean {
   return wanted.length > 0 && wanted === compact(colourWord(second));
 }
 
-function photosOfColour(photos: Numbered[], colour: string): number[] {
-  return photos
+const numberedPhotos = (product: Product): Numbered[] => (product.photoTags ?? []).flatMap((tag, index) => (tag && product.photoIds[index] ? [{ number: index + 1, tag }] : []));
+
+/** The numbers of the model's photos of one colour, the nicest first. */
+export function photosOfColour(product: Product, colour: string): number[] {
+  return numberedPhotos(product)
     .filter((photo) => sameColour(photo.tag.colour, colour) && VIEW_ORDER.includes(photo.tag.view))
     .sort((first, second) => VIEW_ORDER.indexOf(first.tag.view) - VIEW_ORDER.indexOf(second.tag.view))
-    .slice(0, PER_COLOUR)
     .map((photo) => photo.number);
 }
 
@@ -39,11 +41,11 @@ function photosOfColour(photos: Numbered[], colour: string): number[] {
  */
 export function formatPhotoMenu(product: Product): string {
   if (product.photoIds.length === 0) return 'Фото для клієнтки: жодного (якщо просить фото — "Надішлю Вам фото 🌸" і handoff=manager).';
-  const photos: Numbered[] = (product.photoTags ?? []).flatMap((tag, index) => (tag ? [{ number: index + 1, tag }] : []));
+  const photos = numberedPhotos(product);
   if (photos.length === 0) return `Фото для клієнтки: ${product.photoIds.length} шт, ще не розмічені — переглянь view_photos перед вибором.`;
   const byColour = product.colours.map((colour) => {
     const word = colourWord(colour.variant);
-    const numbers = photosOfColour(photos, word);
+    const numbers = photosOfColour(product, word).slice(0, PER_COLOUR);
     return `${word} — ${numbers.length > 0 ? numbers.join(', ') : 'без фото (опиши словами; фото надішле менеджер)'}`;
   });
   const inside = photos.filter((photo) => photo.tag.view === 'open' && photo.tag.sameModel === 'yes').slice(0, INSIDE).map((photo) => `${photo.number} (${photo.tag.colour === 'OTHER' ? 'на фото ІНШИЙ колір, не з наявності: кажи «всередині вона така сама, на фото інший колір»' : photo.tag.colour})`);

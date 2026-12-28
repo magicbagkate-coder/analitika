@@ -25,4 +25,23 @@ describe('guardUnknownModel', () => {
 
     expect(guardUnknownModel({ reply: plain, modelKnown: false, clientText: 'привіт' })).toEqual({ reply: plain, stripped: false });
   });
+
+  it('lets suggestions through when she asks what there is (owner, 2026-12-28: the photos were cut)', () => {
+    const offers = [{ text: 'Шопер — 3600 грн', article: 'C1157H', colour: 'BLACK' }];
+    const reply = { ...REPLY, modelKey: '', photosArticle: '', photoNumbers: [], offers };
+
+    expect(guardUnknownModel({ reply, modelKnown: false, clientText: 'Які є чорні сумки під А4?' }).reply.offers).toEqual(offers);
+  });
+
+  it('asks which bag she means instead of suggesting a random one', () => {
+    const reply = { ...REPLY, offers: [{ text: 'Рюкзак — 1500 грн', article: '9001', colour: 'BLACK' }] };
+    const result = guardUnknownModel({ reply, modelKnown: false, clientText: 'продублюйте фото рюкзака і вартість' });
+
+    expect(result.reply.offers).toEqual([]);
+    expect(result.reply.text).toContain('назву або ціну з допису');
+  });
+
+  it('keeps the photos of a bag that was already suggested in this chat', () => {
+    expect(guardUnknownModel({ reply: REPLY, modelKnown: false, clientText: 'а фото є?', offeredKeys: ['Q6185'] })).toEqual({ reply: REPLY, stripped: false });
+  });
 });
