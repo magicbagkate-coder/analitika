@@ -15,6 +15,15 @@ function describeColourName(colour: ProductColour): string {
 const HIMAWARI_MATERIAL = 'Матеріал: водовідштовхувальний текстиль (так і кажи клієнтці, не просто «текстиль»)';
 const isHimawari = (product: Product): boolean => [product.title, ...product.names].some((name) => /HIMAWARI/i.test(name));
 
+const articleOf = (colour: ProductColour): string => colour.variant.trim().split(/\s+/)[0];
+
+/** Y9091 and Y9091-BL share photos, but the leather and the price differ: their colours were told as one bag's (owner's test, 2026-12-28). */
+function describeArticles(product: Product): string {
+  const articles = [...new Set(product.colours.map(articleOf))];
+  if (articles.length < 2) return '';
+  return `УВАГА, у картці РІЗНІ артикули: ${articles.join(', ')}. Це різні сумки (шкіра, розмір чи ціна). Називай кольори і ціну лише того артикула, що на фото клієнтки; не зрозуміло, який, — спитай, показавши фото.`;
+}
+
 /** One product as the agent reads it in a search result: only facts from the stock, price and size files. */
 export function formatProductCard(product: Product): string {
   const pricesDiffer = new Set(product.colours.map((colour) => colour.price).filter((price) => price !== undefined)).size > 1;
@@ -32,6 +41,7 @@ export function formatProductCard(product: Product): string {
     isHimawari(product) ? HIMAWARI_MATERIAL : '',
     describeProductionCountry(product),
     `Розмір: ${product.size ?? 'невідомий — не вигадуй'}`,
+    describeArticles(product),
     `Кольори в наявності: ${colours}`,
     formatPhotoMenu(product),
     product.photoIds.length === 0 && product.recognitionFiles?.length ? `Є ${product.recognitionFiles.length} фото з приходу ТІЛЬКИ для розпізнавання (view_photos їх покаже; клієнтці не надсилати)` : '',

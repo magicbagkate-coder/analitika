@@ -70,6 +70,8 @@ export function findProductKey(params: { label: string; model?: string; keys: st
     if (short.length === 0) return false;
     if (short === model || short === label) return true;
     if (!label.startsWith(short)) return false;
+    // Photo folders called «M» and «YX» once gathered dozens of unrelated bags as one model (2026-12-28).
+    if (!/[0-9]/.test(short)) return false;
     // "1881-15" belongs to "1881": the key ends right where the label has a separator.
     if (spaced(params.label).startsWith(`${spaced(key)} `)) return true;
     const splitsNumber = /[0-9]/.test(short.charAt(short.length - 1)) && /[0-9]/.test(label.charAt(short.length));
@@ -78,6 +80,15 @@ export function findProductKey(params: { label: string; model?: string; keys: st
   const found = params.keys.filter(fits);
   if (found.length === 0) return null;
   return found.reduce((best, key) => (compact(key).length > compact(best).length ? key : best));
+}
+
+/**
+ * Y9091-BL is another bag than Y9091: its own leather, price and size. Kept under the photos of Y9091 it lost its size and arrival photo, and
+ * a screenshot with «18/10/26 см» on it was not recognised (owner's test, 2026-12-28). Only while both are in stock: a lone Y9761P is the bag of the Y9761 photos.
+ */
+function isSeparateArticle(params: { model: string; key: string; stockModels: Set<string> }): boolean {
+  const base = compact(params.key);
+  return params.stockModels.has(base) && /^[A-Z]{1,3}$/.test(compact(params.model).slice(base.length));
 }
 
 /** The tag of one catalogue photo, or null while it is not tagged. */
@@ -127,10 +138,12 @@ export function buildProducts(params: BuildProductsParams): Product[] {
   };
 
   photoKeys.forEach(ensure);
+  const stockModels = new Set(params.stock.map((item) => compact(item.model)));
   for (const item of params.stock) {
     const available = item.available - (reserved.get(compact(item.variant)) ?? 0);
     if (available <= 0) continue;
-    const product = ensure(findProductKey({ label: item.variant, model: item.model, keys: photoKeys }) ?? item.model);
+    const photoKey = findProductKey({ label: item.variant, model: item.model, keys: photoKeys });
+    const product = ensure(photoKey && !isSeparateArticle({ model: item.model, key: photoKey, stockModels }) ? photoKey : item.model);
     const colour: ProductColour = { variant: item.variant, available, salePrice: salePrices.get(compact(item.variant)), price: params.onecPrices?.[item.variant], name: item.name, fullPrice: fullPriceOf({ variant: item.variant, price: params.onecPrices?.[item.variant], regular: params.regularPrices?.[item.variant] }) };
     product.colours.push(colour);
     product.price ??= colour.price ?? null;

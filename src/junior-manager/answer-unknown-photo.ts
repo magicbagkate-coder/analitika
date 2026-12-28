@@ -9,7 +9,7 @@ const ASKS_FOR_NAME = /(підкаж|напиш|вкаж|нагада|скаж|�
 /** The photo shows the bag she wants, so its colour and size are not a question either. */
 const ASKS_FOR_WISH = /(як(ий|ого|а|і|ої|у)|підкаж|обер|напиш)[^\n]*(кол[іь]|розмір)|(кол[іь]|розмір)[^\n]*\?/i;
 
-const CHECKING = 'Бачу, яка сумка Вам сподобалась 🌸 Уточню для Вас наявність і вартість саме цієї моделі та одразу напишу 💗';
+export const CHECKING = 'Бачу, яка сумка Вам сподобалась 🌸 Уточню для Вас наявність і вартість саме цієї моделі та одразу напишу 💗';
 const STILL_CHECKING = 'Вже уточнюю для Вас саме цю модель 🌸 Щойно дізнаюсь, одразу напишу 💗';
 
 type UnknownPhotoParams = { reply: JuniorReply; photoUnresolved: boolean; clientText: string; shopTexts: string[] };

@@ -1,6 +1,7 @@
 import type { JuniorReply } from '../claude/junior-reply-shared';
 import type { Product } from './shop-data.types';
 
+import { SENTENCE_BREAK } from './drop-placeholders';
 import { photoMark } from './plan-offers';
 import { colourWord, photosOfColour } from './photo-menu';
 import { pickVariedPhotos } from './varied-photos';
@@ -10,7 +11,12 @@ const PROMISE = /(надсилаю|відправляю|скидаю|трима�
 const CONDITION = /підкажіть|напишіть|надішліть|скажіть/i;
 const MAX_COLOURS = 4;
 
-export const promisesPhoto = (text: string): boolean => text.split(/[.!?\n]+/).some((sentence) => PROMISE.test(sentence) && !CONDITION.test(sentence));
+const isPromise = (sentence: string): boolean => PROMISE.test(sentence) && !CONDITION.test(sentence);
+
+export const promisesPhoto = (text: string): boolean => text.split(/[.!?\n]+/).some(isPromise);
+
+/** Takes the promise out when she is to ask first and send the photos after the answer. */
+export const dropPhotoPromise = (text: string): string => text.split(SENTENCE_BREAK).filter((sentence) => !isPromise(sentence)).join(' ');
 
 /** Photos for a promise that named no numbers: different shots of the only colour in stock, or one of each colour. */
 export function photosForPromise(params: { product: Product; isSent: (photo: string) => boolean }): number[] {

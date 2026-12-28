@@ -1,8 +1,11 @@
 import type { JuniorReply } from '../claude/junior-reply-shared';
 import type { ConversationTexts } from './conversation-texts';
+import type { Product } from './shop-data.types';
 
 import { answerUnknownPhoto } from './answer-unknown-photo';
 import { askForeignAddress } from './ask-foreign-address';
+import { confirmCandidate } from './confirm-candidate';
+import { correctDispatchDay } from './correct-dispatch-day';
 import { dropPlaceholders } from './drop-placeholders';
 import { dropUnclearPronoun } from './drop-unclear-pronoun';
 import { finishOrder } from './finish-order';
@@ -11,11 +14,13 @@ import { guardUnknownModel } from './guard-unknown-model';
 import { askBeforeOffering } from './leading-question';
 import { softenEarlyClose } from './soften-early-close';
 
-type PolishParams = { written: JuniorReply; modelKnown: boolean; offeredKeys: string[]; said: ConversationTexts; lastClientText: string };
+/** `candidate`: the bag the recognition took her new photo for, but not surely. */
+type PolishParams = { written: JuniorReply; candidate: Product | null; modelKnown: boolean; offeredKeys: string[]; said: ConversationTexts; lastClientText: string };
 
 /** The owner's rules that the prompt alone did not hold, applied in order to what Alina wrote. `stripped`: she named a bag nobody identified. */
 export function polishReply(params: PolishParams): { reply: JuniorReply; stripped: boolean } {
   const { modelKnown, offeredKeys, said, lastClientText } = params;
+  if (params.candidate && (params.written.offers ?? []).length === 0) return { reply: confirmCandidate({ reply: params.written, candidate: params.candidate }), stripped: false };
   const hasOffered = offeredKeys.length > 0;
   // Once bags were shown, the talk is about those and not about her first photo.
   const photoUnresolved = said.hasPhoto && !modelKnown && !hasOffered;
@@ -25,5 +30,6 @@ export function polishReply(params: PolishParams): { reply: JuniorReply; strippe
   const asked = askBeforeOffering({ reply: checked, clientText: said.client, shopTexts: said.shop, hasOffered, modelKnown: modelKnown || said.hasPhoto });
   const addressed = askForeignAddress({ reply: asked, clientText: said.client, lastClientText, shopTexts: said.shop });
   const softened = softenEarlyClose({ reply: fitOffersToWish({ reply: addressed, clientText: said.client }), clientText: said.client, lastClientText });
-  return { reply: finishOrder({ reply: softened, lastClientText }), stripped: guarded.stripped };
+  const dated = correctDispatchDay({ reply: softened, lastClientText, now: new Date() });
+  return { reply: finishOrder({ reply: dated, lastClientText }), stripped: guarded.stripped };
 }

@@ -19,6 +19,19 @@ describe('findProductKey', () => {
 });
 
 describe('buildProducts', () => {
+  it('keeps Y9091-BL apart from Y9091 with its own size, but not a lone Y9761P (2026-12-28)', () => {
+    const item = (variant: string) => ({ name: variant, variant, model: variant.split(' ')[0], available: 1 });
+    const products = buildProducts({
+      stock: ['Y9091 BLACK', 'Y9091-BL D.WINE', 'Y9761P BLACK'].map(item),
+      reserved: [], sale: [], catalogPrices: {}, invoicePrices: {},
+      photos: { Y9091: [{ n: 1, id: 'a' }], Y9761: [{ n: 1, id: 'b' }], Y: [{ n: 1, id: 'c' }] },
+      sizes: [{ article: 'Y9091', size: '20/11/28 см', handle: null, strap: null }, { article: 'Y9091-BL', size: '18/10/26 см', handle: null, strap: null }],
+    });
+    const inStock = products.filter((product) => product.colours.length > 0).map((product) => [product.key, product.size, product.photoIds.length]);
+
+    expect(inStock).toEqual([['Y9091', '20/11/28 см', 1], ['Y9761', null, 1], ['Y9091-BL', '18/10/26 см', 0]]);
+  });
+
   const photos = { M1103: [{ n: 1, id: 'a' }, { n: 2, id: 'b' }], K1366: [{ n: 1, id: 'c' }] };
   const stock = [
     { name: 'BALINA сумка чорний шкіра M1103 BLACK', variant: 'M1103 BLACK', model: 'M1103', available: 1 },

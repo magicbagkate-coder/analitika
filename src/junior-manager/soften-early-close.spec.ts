@@ -27,6 +27,12 @@ describe('softenEarlyClose', () => {
     expect(softenEarlyClose({ reply: reply(text), clientText: '', lastClientText: 'Кремовий гарний, які умови доставки?' }).text).toBe('Відправляємо Новою поштою 💗 Можливо, маєте ще запитання?');
   });
 
+  it('does not send the order form to a client who only likes the bag (2026-12-28)', () => {
+    const written = reply('Чудовий вибір 🖤 Оформлюємо замовлення 🌸', true);
+    expect(softenEarlyClose({ reply: written, clientText: 'Мені чорна подобається', lastClientText: 'Мені чорна подобається' })).toMatchObject({ sendOrderForm: false, text: 'Чудовий вибір 🖤 Можливо, маєте ще запитання?' });
+    ['Гарна, давайте, по повній передплаті', 'беру', 'так'].forEach((text) => expect(softenEarlyClose({ reply: written, clientText: text, lastClientText: text }).sendOrderForm).toBe(true));
+  });
+
   it('does not take a plain question for a wish to buy', () => {
     ['яка ціна?', 'Доставка за кордон є?', 'я подумаю', 'Можна фото всередині?'].forEach((text) => expect(saysBuying(text)).toBe(false));
   });

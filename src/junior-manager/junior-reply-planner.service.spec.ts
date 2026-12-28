@@ -76,6 +76,11 @@ describe('JuniorReplyPlannerService', () => {
     expect(plan(createPlanner(), { ...REPLY, question, text: 'Є чорна. Показати?' }).parts).toHaveLength(1);
   });
 
+  it('puts the question of the text after the photos (owner, 2026-12-28)', () => {
+    const { parts } = plan(createPlanner(), { ...REPLY, question: '', text: 'Ось вона 🖤 Як Вам?', photosArticle: 'M1200', photoNumbers: [1] });
+    expect(parts).toEqual([{ text: 'Ось вона 🖤' }, { attachment: 'url/m1' }, { text: 'Як Вам?' }]);
+  });
+
   it('asks her choice once, after the last photo', () => {
     const { parts } = plan(createPlanner(), { ...REPLY, text: 'Ось гарні варіанти 💗 Яка Вам ближче?', offers: [offer('M1200')] });
 

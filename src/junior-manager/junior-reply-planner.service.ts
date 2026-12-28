@@ -9,7 +9,7 @@ import { formatProductCard } from './format-product-card';
 import { GREETING_TEXT, MAX_PHOTOS_PER_REPLY, ORDER_ACK_TEXT, VIDEO_CARD_URL } from './junior-manager.constants';
 import { photosOfNamedColours } from './named-colour-photos';
 import { orderFormText } from './order-form';
-import { callManagerForPhotos, photosForPromise, promisesPhoto } from './photo-promise';
+import { callManagerForPhotos, dropPhotoPromise, photosForPromise, promisesPhoto } from './photo-promise';
 import { colourWord, sameColour } from './photo-menu';
 import { photoMark, planOffers } from './plan-offers';
 import { ShopKnowledgeService } from './shop-knowledge.service';
@@ -106,8 +106,13 @@ export class JuniorReplyPlannerService {
   }
 
   private planAnswer(params: PlanParams): PlannedReply {
+    if (this.asksColourFirst(params)) {
+      const asking = { ...params.reply, text: dropPhotoPromise(params.reply.text), photosArticle: '', photoNumbers: [] };
+      return { reply: asking, parts: [asking.text, asking.text.includes('?') ? '' : (asking.question ?? '')].filter((text) => text.length > 0).map((text) => ({ text })) };
+    }
     const photos = this.photoParts(params);
-    const reply = photos.length === 0 && promisesPhoto(params.reply.text) ? callManagerForPhotos(params.reply) : params.reply;
+    const written = photos.length === 0 && promisesPhoto(params.reply.text) ? callManagerForPhotos(params.reply) : params.reply;
+    const reply = photos.length > 0 ? this.askAfterPhotos(written) : written;
     const text: OutgoingPart[] = reply.text.length > 0 ? [{ text: reply.text }] : [];
     const form: OutgoingPart[] = reply.sendOrderForm ? [{ text: orderFormText(reply.payment) }] : [];
     const ack: OutgoingPart[] = reply.handoff === 'order' ? [{ text: ORDER_ACK_TEXT }] : [];
@@ -132,10 +137,26 @@ export class JuniorReplyPlannerService {
     const named = reply.photoNumbers.filter((n) => this.isSendable(product, n) && !this.isSent(chatId, photoMark(product, n)) && typeof product.photoIds[n - 1] === 'string').slice(0, MAX_PHOTOS_PER_REPLY);
     const isSent = (photo: string): boolean => this.isSent(chatId, photo);
     const byColour = photosOfNamedColours({ product, reply, isUnsent: (n) => this.isSendable(product, n) && !isSent(photoMark(product, n)) });
-    if (byColour && byColour.length > 0) return this.toAttachments({ chatId, product, numbers: this.fewerBeforeForm(reply, byColour) });
+    if (byColour && byColour.numbers.length > 0) return this.toAttachments({ chatId, product, numbers: this.fewerBeforeForm(reply, byColour.numbers) });
     const wanted = named.length > 0 ? varyPhotos({ product, numbers: named, wantsMore: MORE_PHOTOS.test(reply.text), isSent }) : [];
     const numbers = this.fewerBeforeForm(reply, wanted.length === 0 && promised ? photosForPromise({ product, isSent }) : wanted);
     return this.withInsideCaption({ parts: this.toAttachments({ chatId, product, numbers }), product, numbers, text: reply.text });
+  }
+
+  /** Too many colours to show, or not all have a photo: she names them and waits for the answer (owner, 2026-12-28). */
+  private asksColourFirst(params: PlanParams): boolean {
+    const { reply } = params;
+    const product = this.knowledge.findProduct(reply.photosArticle || reply.modelKey || params.modelKey);
+    if (!product || reply.handoff !== 'none' || reply.sendOrderForm) return false;
+    return photosOfNamedColours({ product, reply, isUnsent: () => true })?.askFirst === true;
+  }
+
+  /** «Який Вам до душі?» stood before the photos she was to choose from: the last question goes after them (owner, 2026-12-28). */
+  private askAfterPhotos(reply: JuniorReply): JuniorReply {
+    const sentences = reply.text.split(SENTENCE_BREAK);
+    const last = sentences[sentences.length - 1];
+    if (reply.handoff !== 'none' || reply.sendOrderForm || sentences.length < 2 || !last.includes('?')) return reply;
+    return { ...reply, text: sentences.slice(0, -1).join(' '), question: last };
   }
 
   /** She is buying already: one photo is enough, the order form comes right after it (rehearsal, 2026-12-28). */

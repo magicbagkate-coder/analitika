@@ -119,11 +119,11 @@ export class JuniorManagerChatService implements OnModuleInit {
     // not recognised clears the old model, so its facts are not carried over to another bag.
     if (recognition?.sure && this.knowledge.findProduct(recognition.modelKey)) this.modelByChat.set(chat.id, recognition.modelKey);
     if (recognition && !recognition.sure) this.modelByChat.delete(chat.id);
-    if (recognition) this.unknownPhotoByChat.set(chat.id, recognition.modelKey ? '' : recognition.text);
+    if (recognition) this.unknownPhotoByChat.set(chat.id, recognition.sure ? '' : recognition.text);
     const seenBefore = this.unknownPhotoByChat.get(chat.id) ?? '';
     if (seenBefore && !recognition) identified = Promise.resolve({ text: seenBefore, modelKey: '', sure: false });
     const candidate = recognition && !recognition.sure && recognition.modelKey ? this.knowledge.findProduct(recognition.modelKey) : null;
-    const identification = describeRecognition({ recognition, candidate, seenBefore });
+    const identification = describeRecognition({ recognition, candidate, seenBefore, knownKey: this.modelByChat.get(chat.id) ?? '' });
     const golden = this.findGolden(turn.clientMessages);
     const similar = golden.length > 0 ? golden : this.findSimilar(turn.clientMessages);
     // Known before she writes: from earlier in the chat, or found or offered as a candidate by the recognition.
@@ -153,7 +153,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     // Asked in this turn by Alina herself, the recognition may have found the bag as well: without this its card was dropped as made up.
     const foundNow = identified ? await identified : null;
     if (foundNow?.sure && this.knowledge.findProduct(foundNow.modelKey)) this.modelByChat.set(chat.id, foundNow.modelKey);
-    const polished = polishReply({ written, modelKnown: modelKnown || Boolean(foundNow?.modelKey), offeredKeys: this.planner.offeredKeys(chat.id), said: readConversationTexts(messages, clientId), lastClientText });
+    const polished = polishReply({ written, candidate, modelKnown: modelKnown || Boolean(foundNow?.modelKey), offeredKeys: this.planner.offeredKeys(chat.id), said: readConversationTexts(messages, clientId), lastClientText });
     if (polished.stripped) this.logger.warn(`Alina named a bag nobody identified in chat ${chat.id} (${written.photosArticle || written.modelKey || (written.offers ?? []).map((offer) => offer.article).join(', ')}): dropped`);
     const spokenModel = polished.reply.modelKey || polished.reply.photosArticle || this.modelByChat.get(chat.id) || '';
     const explained = explainMarkdown({ reply: polished.reply, product: this.knowledge.findProduct(spokenModel) });

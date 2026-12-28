@@ -2,6 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 
 import type { JuniorOffer } from './junior-offers';
 
+import { describeDispatch } from './dispatch-day';
 import { cleanClientText, OFFERS_SCHEMA, parseOffers } from './junior-offers';
 
 export const REPLY_TOOL = 'send_reply';
@@ -31,7 +32,7 @@ export function buildTurnTask(params: TurnTaskParams): string {
   const greeting = params.greetingSent ? 'Привітання від Аліни і відеовізитку система надішле ПЕРЕД твоїм текстом — сама не вітайся.' : 'Ти вже віталась у цій розмові — не вітайся знову.';
   // A new screenshot once made the reply describe the bag and skip her question «яка вона в середині?» (2026-12-14).
   const question = params.lastClientText?.trim() ? `ОСТАННЄ ПОВІДОМЛЕННЯ КЛІЄНТКИ — відповідай САМЕ на нього, на кожне її питання, і лише потім пропонуй далі: «${params.lastClientText.trim()}»\n` : '';
-  return `${identified}${known}${offered}${params.similarReplies}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${question}${greeting}\nНапиши наступну відповідь клієнтці.`;
+  return `${identified}${known}${offered}${params.similarReplies}ПЕРЕПИСКА (старі зверху):\n${params.transcript}\n\n${describeDispatch(new Date())}\n${question}${greeting}\nНапиши наступну відповідь клієнтці.`;
 }
 
 /** A tool call is not a type guarantee (2026-09-15 incident): every field is checked before anything is sent. */
