@@ -1,11 +1,11 @@
 import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages.types';
 
-import { ANSWER_WINDOW_MS, CLIENT_QUIET_MS, GREETING_MARKER, LOOKING_TEXT } from './junior-manager.constants';
+import { ANSWER_WINDOW_MS, CLEAR_REQUEST_QUIET_MS, CLIENT_QUIET_MS, GREETING_MARKER, LOOKING_TEXT } from './junior-manager.constants';
 
 /** `greeted`: the shop greeted her recently; `helloPending`: she said hello («Добрий день», «Привіт»…) after the shop's last greeting — in the test status that starts a new test conversation. */
 export type PendingTurn =
   | { due: true; clientMessages: ChatMessage[]; greeted: boolean; helloPending: boolean }
-  | { due: false; reason: 'client-typing'; clientMessages: ChatMessage[]; greeted: boolean; helloPending: boolean }
+  | { due: false; reason: 'client-typing'; dueInMs: number; clientMessages: ChatMessage[]; greeted: boolean; helloPending: boolean }
   | { due: false; reason: 'shop-spoke-last' | 'window-closed' | 'empty' };
 
 /**
@@ -14,6 +14,13 @@ export type PendingTurn =
  */
 /** «Добрий день», «Доброго вечора», «Вітаю», «Привіт», «Здравствуйте»…: JS \b does not work with Cyrillic, hence the explicit word ends. */
 const HELLO = /(^|[^а-яіїєґa-z])(добр(ий|ого|ый|ое|ого|ий)\s+(день|дня|вечір|вечора|вечер|ранок|ранку|утро|утра)|вітаю|привіт|привет|здравствуй|здрастуй|здраст|hello|hi)(?=[^а-яіїєґa-z]|$)/i;
+
+/** A question, or a photo with words next to it: what she wants is clear, a long wait only costs her time. */
+function isClearRequest(clientMessages: ChatMessage[]): boolean {
+  const words = clientMessages.map((message) => (message.text ?? '').trim()).join(' ');
+  const hasPhoto = clientMessages.some((message) => message.messageType === 'image');
+  return words.includes('?') || (hasPhoto && words.trim().length > 0);
+}
 
 function isInterim(message: ChatMessage): boolean {
   const text = (message.text ?? '').trim();
@@ -45,5 +52,6 @@ export function findPendingTurn(params: { messagesNewestFirst: ChatMessage[]; cl
   const lastGreeting = Math.max(0, ...greetings.map((message) => Date.parse(message.createdAt)));
   const helloPending = sinceAnswer.some((message) => isClient(message) && HELLO.test(message.text ?? '') && Date.parse(message.createdAt) > lastGreeting);
   const turn = { clientMessages: [...sinceAnswer].reverse(), greeted, helloPending };
-  return age < CLIENT_QUIET_MS ? { due: false, reason: 'client-typing', ...turn } : { due: true, ...turn };
+  const dueInMs = (isClearRequest(turn.clientMessages) ? CLEAR_REQUEST_QUIET_MS : CLIENT_QUIET_MS) - age;
+  return dueInMs > 0 ? { due: false, reason: 'client-typing', dueInMs, ...turn } : { due: true, ...turn };
 }

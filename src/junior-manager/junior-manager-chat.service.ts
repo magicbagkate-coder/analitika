@@ -69,29 +69,29 @@ export class JuniorManagerChatService implements OnModuleInit {
     void this.videoCompressor.ensureCompressed(VIDEO_CARD_FILE_ID);
   }
 
-  /** True when nothing more is due in this chat until a new message comes (so the clock may skip it till then). */
-  async handleChat(listed: ChatListItem): Promise<boolean> {
+  /** Null when nothing more is due in this chat until a new message comes; otherwise in how many ms to look again. */
+  async handleChat(listed: ChatListItem): Promise<number | null> {
     let chat = listed;
-    if (chat.userId === undefined || SKIPPED_CHAT_IDS.includes(chat.id)) return true;
+    if (chat.userId === undefined || SKIPPED_CHAT_IDS.includes(chat.id)) return null;
     const testMode = this.appConfig.getJuniorResetTagsOnNewConversation();
     const messages = await this.readMessages(chat.id);
     const takenOver = personTookOver({ tags: chat.tags, messagesNewestFirst: messages });
-    if (takenOver && !testMode) return true;
+    if (takenOver && !testMode) return null;
     const greetingFreshMs = this.appConfig.getJuniorGreetingFreshMinutes(GREETING_FRESH_MINUTES) * 60_000;
     const turn = findPendingTurn({ messagesNewestFirst: messages, clientId: String(chat.userId), now: new Date(), greetingFreshMs });
     // The greeting does not wait for her to finish typing (owner, 2026-12-11: «они должны её не ждать»).
     if (!turn.due && turn.reason === 'client-typing') {
       await this.greetEarly({ chat, turn, testMode });
-      return false;
+      return turn.dueInMs;
     }
-    if (!turn.due) return true;
+    if (!turn.due) return null;
     const clientId = String(chat.userId);
     const hasPhoto = turn.clientMessages.some((message) => message.messageType === 'image');
     // Test status (owner, 2026-12-16): a new test starts when she says hello again — greeting, video card, clean slate; between
     // her hellos it is one conversation, however many screenshots («не через каждое сообщение»).
     const greeted = this.isGreeted({ turn, testMode });
-    if (takenOver && !(testMode && turn.helloPending)) return true;
-    if (this.answeredAt.get(chat.id) === messages[0].id) return true;
+    if (takenOver && !(testMode && turn.helloPending)) return null;
+    if (this.answeredAt.get(chat.id) === messages[0].id) return null;
     this.triedAt.set(chat.id, messages[0].id);
     if (!greeted) chat = await this.startConversation(chat);
     // The greeting and the video card go out at once (owner, 2026-12-10: «чего так долго?»): recognising a photo takes a minute.
@@ -146,7 +146,7 @@ export class JuniorManagerChatService implements OnModuleInit {
       },
     });
     // She may have written again while Alina was thinking: then the next tick answers everything together (2026-12-09).
-    if (this.newestClientMessageId(await this.readMessages(chat.id), clientId) !== newestClient.id) return false;
+    if (this.newestClientMessageId(await this.readMessages(chat.id), clientId) !== newestClient.id) return 0;
 
     this.answeredAt.set(chat.id, messages[0].id);
     const lastClientText = joinTexts(turn.clientMessages);
@@ -161,13 +161,13 @@ export class JuniorManagerChatService implements OnModuleInit {
     if (reply.modelKey && this.knowledge.findProduct(reply.modelKey)) this.modelByChat.set(chat.id, reply.modelKey);
     if (!live) {
       await this.sender.notifyOwner({ chat, title: 'черновик (не отправлено)', details: this.describeParts(parts) });
-      return true;
+      return null;
     }
     // The video card uploads while she thinks; the answer follows it, so the video is not left behind the text.
     await this.videoSending.get(chat.id);
     await this.sender.sendParts({ chatId: chat.id, parts });
     await this.handOver({ chat, reply });
-    return true;
+    return null;
   }
 
   /** A greeting is "done" when it is fresh; in the test status her new «Добрий день» starts a new conversation that needs its own. */

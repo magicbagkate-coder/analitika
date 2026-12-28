@@ -8,7 +8,7 @@ import { isProxyFailure } from './proxy-failure';
 import { RateWindow } from './rate-window';
 import { retryOnRateLimit } from './retry-on-rate-limit';
 import { SitniksEgressService, type SitniksEgress } from './sitniks-egress.service';
-import { currentSitniksLane } from './sitniks-lane';
+import { currentSitniksLane, type SitniksLane } from './sitniks-lane';
 
 type QueryParams = Record<string, string | number | boolean | string[] | undefined>;
 /** The axios options that send one request through a proxy; empty = straight from the server. */
@@ -33,7 +33,7 @@ const STRAIGHT_LIMIT = { limit: 7, windowMs: 10_000 };
 @Injectable()
 export class SitniksClientService {
   private readonly logger = new Logger(SitniksClientService.name);
-  private readonly proxyRestUntil = new Map<string, number>();
+  private readonly proxyRestUntil = new Map<SitniksEgress['agent'], number>();
   private readonly straightWindow = new RateWindow(STRAIGHT_LIMIT);
 
   constructor(
@@ -64,28 +64,41 @@ export class SitniksClientService {
   }
 
   private async send<Response>(params: SendParams<Response>): Promise<Response> {
-    const egress = this.egressService.forLane(currentSitniksLane());
-    const via = egress.agent ? 'proxy' : 'server';
-    const response = await retryOnRateLimit(() => this.attempt({ params, egress }), {
-      onRateLimited: (attempt) => this.logger.warn(`Sitniks 429 for "${egress.lane}" (${via}): ${params.method} ${params.path}, try ${attempt}`),
+    const lane = currentSitniksLane();
+    const response = await retryOnRateLimit(() => this.attempt({ params, egress: this.pickEgress(lane) }), {
+      onRateLimited: (attempt) => this.logger.warn(`Sitniks 429 for "${lane}" (${this.hasWorkingProxy(lane) ? 'proxy' : 'server'}): ${params.method} ${params.path}, try ${attempt}`),
     });
     return response.data;
   }
 
+  /** False when the lane has no proxy, or every one of them failed lately: its requests then share the server's own address. */
+  hasWorkingProxy(lane: SitniksLane): boolean {
+    const egress = this.pickEgress(lane);
+    return egress.agent !== null && !this.isResting(egress);
+  }
+
+  private pickEgress(lane: SitniksLane): SitniksEgress {
+    return this.egressService.forLane(lane, (egress) => this.isResting(egress));
+  }
+
+  private isResting(egress: SitniksEgress): boolean {
+    return (this.proxyRestUntil.get(egress.agent) ?? 0) > Date.now();
+  }
+
   private async attempt<Response>(input: { params: SendParams<Response>; egress: SitniksEgress }): Promise<AxiosResponse<Response>> {
     const { params, egress } = input;
-    await egress.limiter?.acquire();
     if (!egress.agent) return params.makeRequest(STRAIGHT);
-    if ((this.proxyRestUntil.get(egress.lane) ?? 0) > Date.now()) return this.requestInstead(params);
+    if (this.isResting(egress)) return this.requestInstead(params);
+    await egress.limiter?.acquire();
     try {
       return await params.makeRequest({ httpsAgent: egress.agent, proxy: false });
     } catch (error) {
       if (!isProxyFailure({ error, method: params.method })) throw error;
-      this.proxyRestUntil.set(egress.lane, Date.now() + PROXY_REST_MS);
+      this.proxyRestUntil.set(egress.agent, Date.now() + PROXY_REST_MS);
       // The code only: the error message holds the proxy's address.
       const failure = error as { code?: string; response?: { status?: number } };
       const code = failure.response?.status ?? failure.code ?? 'no answer';
-      this.logger.warn(`Sitniks proxy of "${egress.lane}" failed (${code}): ${params.method} ${params.path} repeated straight, the lane goes straight for 10 minutes`);
+      this.logger.warn(`Sitniks proxy of "${egress.lane}" failed (${code}): ${params.method} ${params.path} repeated straight, that proxy rests for 10 minutes`);
       return this.requestInstead(params);
     }
   }

@@ -6,14 +6,18 @@ import type { ResultContent } from '../claude/junior-goods-tools';
 import type { JuniorReply, ReplyInput } from '../claude/junior-reply-shared';
 import type { MistralMessage, MistralResponse, MistralUsage } from './mistral.types';
 
+import { fetchWithRateLimit } from '../ai-limits/fetch-with-rate-limit';
 import { runJuniorTool } from '../claude/claude-junior-manager.service';
 import { GOODS_TOOLS } from '../claude/junior-goods-tools';
 import { buildJuniorInstructions, buildPlaybookBlock } from '../claude/junior-manager-prompt';
 import { buildJuniorReplyTools, buildTurnTask, parseJuniorReply, REPLY_TOOL } from '../claude/junior-reply-shared';
 import { AppConfigService } from '../config/app-config.service';
 import { buildReplyStructureGuide } from '../gemini/reply-structure-guide';
+import { RateWindow } from '../sitniks-client/rate-window';
 
 const MISTRAL_URL = 'https://api.mistral.ai/v1/chat/completions';
+/** The account's limit is 120 requests a minute (read from the answer's headers, 2026-12-28). */
+const REQUESTS_PER_MINUTE = { limit: 110, windowMs: 60_000 };
 const MAX_STEPS = 8;
 const REQUEST_TIMEOUT_MS = 90_000;
 /** $ per million tokens for DeepSeek V4.1 Flash on Mistral (docs.mistral.ai/inference/pricing, read 2026-12-14). */
@@ -28,6 +32,8 @@ const RATES = { input: 0.3, cached: 0.007, output: 1.2 };
 @Injectable()
 export class MistralJuniorManagerService {
   private readonly logger = new Logger(MistralJuniorManagerService.name);
+
+  private readonly requestWindow = new RateWindow(REQUESTS_PER_MINUTE);
 
   constructor(private readonly appConfig: AppConfigService) {}
 
@@ -66,12 +72,13 @@ export class MistralJuniorManagerService {
   }
 
   private async call(params: { apiKey: string; body: unknown }): Promise<MistralResponse> {
-    const response = await fetch(MISTRAL_URL, {
+    await this.requestWindow.acquire();
+    const response = await fetchWithRateLimit(() => fetch(MISTRAL_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${params.apiKey}` },
       body: JSON.stringify(params.body),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    }));
     const body = (await response.json()) as MistralResponse;
     if (!response.ok) throw new Error(`Mistral HTTP ${response.status}: ${JSON.stringify(body).slice(0, 300)}`);
     return body;

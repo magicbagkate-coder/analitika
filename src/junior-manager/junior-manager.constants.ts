@@ -1,9 +1,17 @@
-/** The agent's clock (owner, 2026-12-10: «надо быстро»): a cheap look every 15 s, only changed chats are read. */
+/** The agent's clock (owner, 2026-12-10: «надо быстро»): a cheap look every 8 s, only changed chats are read. */
 export const JUNIOR_TICK_MS = 8 * 1000;
+/** Chats handled at the same time (owner, 2026-12-28: 30-100 dialogs at once); Sitniks' limit is kept by the lane's own queue, not by this number. */
+export const MAX_CHATS_IN_FLIGHT = 40;
+/** The whole list of a status is read this often (a tag taken off wakes a chat without a message); between that only chats with new messages are asked for. */
+export const FULL_LIST_EVERY_MS = 3 * 60 * 1000;
+/** Each quick look reaches back past the previous one, so a message that Sitniks lists late is not missed. */
+export const QUICK_LIST_OVERLAP_MS = 60 * 1000;
+/** A message this recent comes from a client who is waiting now: such chats go before the older ones, which after a restart are mostly quiet. */
+export const WAITING_NOW_MS = 15 * 60 * 1000;
 /** A client often writes two or three messages in a row: answer only after she has been quiet this long. */
-/** Chats handled at the same time: enough that one slow chat blocks nobody, few enough for Sitniks' rate limit. */
-export const MAX_CHATS_IN_FLIGHT = 4;
 export const CLIENT_QUIET_MS = 25 * 1000;
+/** Her request is already clear (a question, a photo with words): no need to wait that long (2026-12-28). */
+export const CLEAR_REQUEST_QUIET_MS = 11 * 1000;
 /** Meta lets the shop write only within 24 hours of the client's last message; older chats are left alone. */
 export const ANSWER_WINDOW_MS = 21 * 60 * 60 * 1000;
 export const MESSAGES_TO_READ = 40;

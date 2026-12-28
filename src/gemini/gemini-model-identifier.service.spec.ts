@@ -35,10 +35,10 @@ describe('GeminiModelIdentifierService', () => {
   });
 
   it('throws on an HTTP error so the caller can fall back to Claude', async () => {
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'quota' }), { status: 429 }));
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'quota' }), { status: 503 }));
     const service = new GeminiModelIdentifierService(CONFIG as never);
 
-    await expect(service.identify(PARAMS)).rejects.toThrow('HTTP 429');
+    await expect(service.identify(PARAMS)).rejects.toThrow('HTTP 503');
   });
 
   it('throws without a key instead of calling Google', async () => {

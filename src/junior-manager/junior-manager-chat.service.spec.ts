@@ -33,7 +33,7 @@ describe('JuniorManagerChatService', () => {
   it('takes the handover tag off together with the early greeting, or she would stay silent afterwards', async () => {
     const { service, sender, planner, sent } = createService([message({ id: 'm2', seconds: 5, text: 'Вітаю, що є в шоколаді?' }), lastAnswer]);
 
-    await expect(service.handleChat(chatWith(['НБ', NEEDS_MANAGER_TAG]))).resolves.toBe(false);
+    await expect(service.handleChat(chatWith(['НБ', NEEDS_MANAGER_TAG]))).resolves.toBeGreaterThan(0);
 
     expect(sender.removeTags).toHaveBeenCalledTimes(1);
     expect(planner.reset).toHaveBeenCalledWith('chat');
@@ -43,7 +43,7 @@ describe('JuniorManagerChatService', () => {
   it('answers her question on the next look, without a second greeting', async () => {
     const { service, sent } = createService([message({ id: 'm3', seconds: 30, text: GREETING_TEXT, fromShop: true }), message({ id: 'm2', seconds: 40, text: 'Вітаю, що є в шоколаді?' }), lastAnswer]);
 
-    await expect(service.handleChat(chatWith(['НБ']))).resolves.toBe(true);
+    await expect(service.handleChat(chatWith(['НБ']))).resolves.toBeNull();
 
     expect(sent).toEqual([{ text: ANSWER.text }]);
   });
@@ -51,7 +51,7 @@ describe('JuniorManagerChatService', () => {
   it('goes on answering after she called a manager: one more question must not meet silence', async () => {
     const { service, sent } = createService([message({ id: 'm2', seconds: 40, text: 'а така є?' }), lastAnswer, message({ id: 'm0', seconds: 950, text: GREETING_TEXT, fromShop: true })]);
 
-    await expect(service.handleChat(chatWith([NEEDS_MANAGER_TAG]))).resolves.toBe(true);
+    await expect(service.handleChat(chatWith([NEEDS_MANAGER_TAG]))).resolves.toBeNull();
 
     expect(sent).toEqual([{ text: ANSWER.text }]);
   });
@@ -63,14 +63,14 @@ describe('JuniorManagerChatService', () => {
 
     await service.giveUp({ chat: chatWith([]), reason: '504' });
 
-    await expect(service.handleChat(chatWith([NEEDS_MANAGER_TAG]))).resolves.toBe(true);
+    await expect(service.handleChat(chatWith([NEEDS_MANAGER_TAG]))).resolves.toBeNull();
     expect(sent).toEqual([]);
   });
 
   it('leaves an order to the senior manager until she says hello again', async () => {
     const { service, sender, sent } = createService([message({ id: 'm2', seconds: 40, text: 'а фото є?' }), lastAnswer]);
 
-    await expect(service.handleChat(chatWith([ORDER_TAG]))).resolves.toBe(true);
+    await expect(service.handleChat(chatWith([ORDER_TAG]))).resolves.toBeNull();
 
     expect(sender.removeTags).not.toHaveBeenCalled();
     expect(sent).toEqual([]);

@@ -29,13 +29,13 @@ export class JuniorManagerSenderService {
   async sendParts(params: { chatId: string; parts: OutgoingPart[] }): Promise<number> {
     let sent = 0;
     for (const part of params.parts) {
+      if (sent > 0) await pause(SEND_GAP_MS);
       const result = await this.sendService.sendMessage('text' in part ? { chatId: params.chatId, text: part.text } : { chatId: params.chatId, attachments: [part.attachment] });
       if (result.outcome === 'rejected') {
         this.logger.warn(`Junior manager: Sitniks refused a message in chat ${params.chatId} (${result.detail}), the rest is not sent`);
         return sent;
       }
       sent += 1;
-      await pause(SEND_GAP_MS);
     }
     return sent;
   }

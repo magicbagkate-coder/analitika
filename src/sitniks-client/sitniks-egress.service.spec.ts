@@ -17,4 +17,15 @@ describe('SitniksEgressService', () => {
     expect(service.forLane('reports').limiter).toBe(junior.limiter);
     expect(service.forLane('touch-vybir').agent).toBeNull();
   });
+
+  it('takes several proxies of a lane in turn and skips a failed one', () => {
+    const service = new SitniksEgressService(config({ SITNIKS_PROXY_JUNIOR: 'http://u:p@1.1.1.1:80, http://u:p@2.2.2.2:80, http://u:p@3.3.3.3:80' }));
+    const taken = [1, 2, 3, 4].map(() => service.forLane('junior').agent);
+    expect(new Set(taken).size).toBe(3);
+    expect(taken[3]).toBe(taken[0]);
+
+    const working = [1, 2, 3, 4].map(() => service.forLane('junior', (egress) => egress.agent === taken[0]).agent);
+    expect(working).not.toContain(taken[0]);
+    expect(service.forLane('junior', () => true).agent).not.toBeNull();
+  });
 });

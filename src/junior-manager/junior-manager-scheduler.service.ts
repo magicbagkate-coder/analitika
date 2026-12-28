@@ -5,27 +5,28 @@ import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types'
 
 import { ReportRunStatusService } from '../report-run-status/report-run-status.service';
 import { SitniksChatListService } from '../sitniks-chat-list/sitniks-chat-list.service';
-import { listChatsInStatus } from '../touch/list-chats-in-status';
-import { ANSWER_WINDOW_MS, JUNIOR_TICK_MS, MAX_CHATS_IN_FLIGHT } from './junior-manager.constants';
-
-const MAX_TRIES = 3;
+import { JuniorChatFeed } from './junior-chat-feed';
+import { JUNIOR_TICK_MS, MAX_CHATS_IN_FLIGHT } from './junior-manager.constants';
 import { JuniorManagerChatService } from './junior-manager-chat.service';
 import { DiscountSheetService } from './discount-sheet.service';
 import { OneCStockService } from './onec-stock.service';
 import { ReservedStockService } from './reserved-stock.service';
 import { ShopKnowledgeService } from './shop-knowledge.service';
+import { SitniksClientService } from '../sitniks-client/sitniks-client.service';
 import { runInSitniksLane } from '../sitniks-client/sitniks-lane';
+
+const MAX_TRIES = 3;
 
 /**
  * The agent's clock (owner, 2026-12-10): once a minute it looks at the chats of its statuses (the test status first)
- * that were active within the Meta window. Off unless JUNIOR_MANAGER_MODE is set; it yields while the report runs.
+ * that were active within the Meta window. Off unless JUNIOR_MANAGER_MODE is set; without a working proxy of its own it yields
+ * while the report runs, because both then share the server's one address.
  */
 @Injectable()
 export class JuniorManagerSchedulerService implements OnModuleInit {
   private readonly logger = new Logger(JuniorManagerSchedulerService.name);
   private running = false;
-  /** The last message time of each chat that needed nothing more: unchanged chats are not read again (owner: «надо быстро»). */
-  private readonly settledAt = new Map<string, string>();
+  private readonly feeds = new Map<string, JuniorChatFeed>();
   private readonly inFlight = new Set<string>();
   /** Failed tries per chat state: a few retries for a passing hiccup, then a person takes over (owner, 2026-12-10). */
   private readonly failures = new Map<string, { state: string; count: number }>();
@@ -39,6 +40,7 @@ export class JuniorManagerSchedulerService implements OnModuleInit {
     private readonly knowledge: ShopKnowledgeService,
     private readonly oneCStock: OneCStockService,
     private readonly discountSheet: DiscountSheetService,
+    private readonly sitniksClient: SitniksClientService,
   ) {}
 
   onModuleInit(): void {
@@ -54,7 +56,7 @@ export class JuniorManagerSchedulerService implements OnModuleInit {
   }
 
   private async tick(): Promise<void> {
-    if (this.running || this.reportRunStatusService.isBusy()) return;
+    if (this.running || (this.reportRunStatusService.isBusy() && !this.sitniksClient.hasWorkingProxy('junior'))) return;
     this.running = true;
     try {
       if (await this.reservedStock.refreshIfStale()) this.knowledge.reload();
@@ -72,31 +74,34 @@ export class JuniorManagerSchedulerService implements OnModuleInit {
       .catch((error: Error) => this.logger.warn(`1С refresh failed: ${error.message}`));
   }
 
-  private async onFailure(params: { chat: ChatListItem; state: string; error: Error }): Promise<void> {
-    const { chat, state, error } = params;
+  private async onFailure(params: { feed: JuniorChatFeed; chat: ChatListItem; error: Error }): Promise<void> {
+    const { feed, chat, error } = params;
+    const state = `${chat.lastMessageCreatedAt}|${chat.tags.join(',')}`;
     const known = this.failures.get(chat.id);
     const count = known?.state === state ? known.count + 1 : 1;
     this.failures.set(chat.id, { state, count });
     this.logger.warn(`Junior manager failed on chat ${chat.id} (try ${count}/${MAX_TRIES}): ${error.message}`);
     if (count < MAX_TRIES) return;
     // Each try costs money: after the last one the chat waits for a person instead of being retried every 15 s.
-    this.settledAt.set(chat.id, state);
+    feed.settle(chat);
     await this.chatService.giveUp({ chat, reason: error.message }).catch((notifyError: Error) => this.logger.warn(`Could not hand chat ${chat.id} over: ${notifyError.message}`));
   }
 
   private async runStatus(status: string): Promise<void> {
-    const chats = await listChatsInStatus({ chatListService: this.chatListService, status, lastMessageAfter: new Date(Date.now() - ANSWER_WINDOW_MS) });
+    const feed = this.feeds.get(status) ?? new JuniorChatFeed(this.chatListService, status);
+    this.feeds.set(status, feed);
+    await feed.refresh(Date.now());
     // Each chat runs on its own: a slow photo recognition in one chat must not hold up the others (2026-12-10).
-    // Tags are part of the key: taking a handoff tag off must wake the chat without a new message (2026-12-10).
-    const stateOf = (item: ChatListItem): string => `${item.lastMessageCreatedAt}|${item.tags.join(',')}`;
-    const due = chats.filter((item) => this.settledAt.get(item.id) !== stateOf(item) && !this.inFlight.has(item.id));
-    for (const chat of due.slice(0, Math.max(0, MAX_CHATS_IN_FLIGHT - this.inFlight.size))) {
-      this.inFlight.add(chat.id);
-      this.chatService
-        .handleChat(chat)
-        .then((settled) => settled && this.settledAt.set(chat.id, stateOf(chat)))
-        .catch((error: Error) => this.onFailure({ chat, state: stateOf(chat), error }))
-        .finally(() => this.inFlight.delete(chat.id));
-    }
+    const waiting = feed.due(Date.now()).filter((item) => !this.inFlight.has(item.id));
+    waiting.slice(0, Math.max(0, MAX_CHATS_IN_FLIGHT - this.inFlight.size)).forEach((chat) => this.startChat(feed, chat));
+  }
+
+  private startChat(feed: JuniorChatFeed, chat: ChatListItem): void {
+    this.inFlight.add(chat.id);
+    this.chatService
+      .handleChat(chat)
+      .then((lookAgainInMs) => (lookAgainInMs === null ? feed.settle(chat) : feed.lookAgainAt(chat, Date.now() + lookAgainInMs)))
+      .catch((error: Error) => this.onFailure({ feed, chat, error }))
+      .finally(() => this.inFlight.delete(chat.id));
   }
 }

@@ -31,7 +31,7 @@ describe('findPendingTurn', () => {
 
   it('waits while the client may still be typing, but already tells whether she was greeted (the greeting must not wait)', () => {
     const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 0.2, fromClient: true })] });
-    expect(turn).toEqual({ due: false, reason: 'client-typing', greeted: false, helloPending: false, clientMessages: [expect.objectContaining({ id: 'c1' })] });
+    expect(turn).toEqual({ due: false, reason: 'client-typing', dueInMs: 13_000, greeted: false, helloPending: false, clientMessages: [expect.objectContaining({ id: 'c1' })] });
   });
 
   it('keeps one conversation while she sends new screenshots without a new hello (owner, 2026-12-16)', () => {
@@ -73,5 +73,12 @@ describe('findPendingTurn', () => {
   it('marks a chat never greeted by Alina', () => {
     const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 1, fromClient: true })] });
     expect(turn).toMatchObject({ due: true, greeted: false });
+  });
+
+  it('waits less when her request is already clear', () => {
+    const look = (text: string) => findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c1', minutesAgo: 0.2, fromClient: true, text })] });
+
+    expect(look('Скільки коштує?')).toMatchObject({ due: true });
+    expect(look('Добрий день')).toMatchObject({ due: false, dueInMs: 13_000 });
   });
 });

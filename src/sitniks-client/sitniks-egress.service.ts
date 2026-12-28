@@ -19,26 +19,33 @@ export type SitniksEgress = { lane: SitniksLane; agent: HttpsProxyAgent<string> 
 @Injectable()
 export class SitniksEgressService {
   private readonly logger = new Logger(SitniksEgressService.name);
-  private readonly egressByLane = new Map<SitniksLane, SitniksEgress>();
+  /** A lane may have several proxies («address1, address2»): its requests take them in turn, each under its own limit. */
+  private readonly egressByLane = new Map<SitniksLane, SitniksEgress[]>();
+  private readonly turnByLane = new Map<SitniksLane, number>();
 
   constructor(configService: ConfigService) {
     const byProxy = new Map<string, Omit<SitniksEgress, 'lane'>>();
     for (const [lane, envName] of LANE_PROXY_ENV) {
-      const proxyUrl = (configService.get<string>(envName) ?? '').trim();
-      if (!proxyUrl) {
-        this.egressByLane.set(lane, { lane, agent: null, limiter: null });
-        continue;
-      }
-      const shared = byProxy.get(proxyUrl) ?? { agent: new HttpsProxyAgent(proxyUrl), limiter: new RateWindow({ limit: PROXY_LIMIT, windowMs: PROXY_WINDOW_MS }) };
-      byProxy.set(proxyUrl, shared);
-      this.egressByLane.set(lane, { lane, ...shared });
+      const proxyUrls = (configService.get<string>(envName) ?? '').split(/[\s,;]+/).filter((url) => url.length > 0);
+      this.egressByLane.set(lane, proxyUrls.map((proxyUrl) => {
+        const shared = byProxy.get(proxyUrl) ?? { agent: new HttpsProxyAgent(proxyUrl), limiter: new RateWindow({ limit: PROXY_LIMIT, windowMs: PROXY_WINDOW_MS }) };
+        byProxy.set(proxyUrl, shared);
+        return { lane, ...shared };
+      }));
     }
-    const proxied = [...this.egressByLane.values()].filter((egress) => egress.agent).map((egress) => egress.lane);
+    const proxied = [...this.egressByLane].filter(([, list]) => list.length > 0).map(([lane, list]) => (list.length > 1 ? `${lane} (${list.length})` : lane));
     this.logger.log(proxied.length ? `Sitniks through proxies for: ${proxied.join(', ')}` : 'Sitniks: no proxies set, every request goes straight from the server');
   }
 
-  forLane(lane: SitniksLane): SitniksEgress {
-    return this.egressByLane.get(lane) ?? { lane, agent: null, limiter: null };
+  /** The lane's next proxy in turn, skipping those `isResting` names as failed; when all of them rest, one of them. */
+  forLane(lane: SitniksLane, isResting: (egress: SitniksEgress) => boolean = () => false): SitniksEgress {
+    const list = this.egressByLane.get(lane) ?? [];
+    const working = list.filter((egress) => !isResting(egress));
+    const usable = working.length > 0 ? working : list;
+    if (usable.length === 0) return { lane, agent: null, limiter: null };
+    const turn = this.turnByLane.get(lane) ?? 0;
+    this.turnByLane.set(lane, turn + 1);
+    return usable[turn % usable.length];
   }
 
   /** True when the lane leaves through a proxy with its own rate limit, so callers need no pause of their own. */
