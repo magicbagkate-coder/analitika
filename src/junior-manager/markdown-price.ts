@@ -9,14 +9,15 @@ export const isMarkedDown = (variant: string): boolean => MARKDOWN.test(variant)
 
 const withFullPrice = (colour: ProductColour): string => (colour.fullPrice ? ` замість повної ціни ${colour.fullPrice} грн` : '');
 
-/** The card's warning next to a marked-down colour. */
+/** The card's note next to a marked-down or discounted colour. */
 export function describeMarkdown(colour: ProductColour): string {
+  if (!isMarkedDown(colour.variant) && colour.fullPrice && colour.price) return ` — ЗІ ЗНИЖКОЮ: ${colour.price} грн${withFullPrice(colour).replace('повної ціни ', '')}`;
   if (!isMarkedDown(colour.variant)) return '';
   const price = colour.price ? `${colour.price} грн${withFullPrice(colour)}` : 'ціна зі знижкою';
   return ` — З УЦІНКОЮ: ${price}; називаєш її — обов'язково скажи, що сумка з уцінкою, повну ціну і що є нюанси`;
 }
 
-const namesPrice = (text: string, price: number): boolean => new RegExp(`(?<!\\d)${price}(?!\\d)`).test(text.replace(/(\d)[\s\u00A0](?=\d{3}(?!\d))/g, '$1'));
+export const namesPrice = (text: string, price: number): boolean => new RegExp(`(?<!\\d)${price}(?!\\d)`).test(text.replace(/(\d)[\s\u00A0](?=\d{3}(?!\d))/g, '$1'));
 
 /**
  * A marked-down price must never reach a client as the bag's normal price (owner, 2026-12-23: «чтобы клиент понимал, что это не

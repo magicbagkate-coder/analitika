@@ -1,0 +1,57 @@
+import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
+import type { OutgoingPart } from './junior-manager-sender.service';
+
+import { GREETING_TEXT, NEEDS_MANAGER_TAG } from './junior-manager.constants';
+import { JuniorManagerChatService } from './junior-manager-chat.service';
+
+type Dependencies = ConstructorParameters<typeof JuniorManagerChatService>;
+
+const ANSWER = { text: 'Який колір Вам до душі? 🌸', offers: [], question: '', modelKey: '', photosArticle: '', photoNumbers: [], sendOrderForm: false, handoff: 'none', handoffReason: '' };
+const ago = (seconds: number): string => new Date(Date.now() - seconds * 1000).toISOString();
+const message = (params: { id: string; seconds: number; text: string; fromShop?: boolean }) => ({ id: params.id, createdAt: ago(params.seconds), messageType: 'text', text: params.text, sentBy: params.fromShop ? 'shop' : '7' });
+
+function createService(messages: unknown[]) {
+  const sent: OutgoingPart[] = [];
+  const config = { getJuniorResetTagsOnNewConversation: () => true, getJuniorGreetingFreshMinutes: (minutes: number) => minutes, getJuniorManagerMode: () => 'live', getJuniorVideoCard: () => ({ mode: 'off', link: '' }) };
+  const sender = {
+    sendParts: jest.fn(async (params: { parts: OutgoingPart[] }) => sent.push(...params.parts)),
+    removeTags: jest.fn(async (params: { chat: ChatListItem; tags: string[] }) => ({ ...params.chat, tags: params.chat.tags.filter((tag) => !params.tags.includes(tag)) })),
+  };
+  const knowledge = { getData: () => ({ golden: [], exchanges: [], playbooks: [], products: [] }), findProduct: () => null };
+  const planner = { reset: jest.fn(), describeModel: () => '', describeOffered: () => '', offeredKeys: () => [], plan: (params: { reply: typeof ANSWER }) => ({ reply: params.reply, parts: [{ text: params.reply.text }] }) };
+  const parts = [config, { listMessages: async () => ({ data: messages }) }, knowledge, { replyToClient: async () => ANSWER }, {}, planner, { download: async () => [] }, sender, {}, {}];
+  return { service: new JuniorManagerChatService(...(parts as unknown as Dependencies)), sender, planner, sent };
+}
+
+const chatWith = (tags: string[]): ChatListItem => ({ id: 'chat', userId: 7, userName: 'Клієнтка', tags }) as unknown as ChatListItem;
+
+describe('JuniorManagerChatService', () => {
+  const lastAnswer = message({ id: 'm1', seconds: 900, text: 'Звісно, надсилаю фото 🌸', fromShop: true });
+
+  it('takes the handover tag off together with the early greeting, or she would stay silent afterwards', async () => {
+    const { service, sender, planner, sent } = createService([message({ id: 'm2', seconds: 5, text: 'Вітаю, що є в шоколаді?' }), lastAnswer]);
+
+    await expect(service.handleChat(chatWith(['НБ', NEEDS_MANAGER_TAG]))).resolves.toBe(false);
+
+    expect(sender.removeTags).toHaveBeenCalledTimes(1);
+    expect(planner.reset).toHaveBeenCalledWith('chat');
+    expect(sent).toEqual([{ text: GREETING_TEXT }]);
+  });
+
+  it('answers her question on the next look, without a second greeting', async () => {
+    const { service, sent } = createService([message({ id: 'm3', seconds: 30, text: GREETING_TEXT, fromShop: true }), message({ id: 'm2', seconds: 40, text: 'Вітаю, що є в шоколаді?' }), lastAnswer]);
+
+    await expect(service.handleChat(chatWith(['НБ']))).resolves.toBe(true);
+
+    expect(sent).toEqual([{ text: ANSWER.text }]);
+  });
+
+  it('stays silent in a handed-over chat until she says hello again', async () => {
+    const { service, sender, sent } = createService([message({ id: 'm2', seconds: 40, text: 'а фото є?' }), lastAnswer]);
+
+    await expect(service.handleChat(chatWith([NEEDS_MANAGER_TAG]))).resolves.toBe(true);
+
+    expect(sender.removeTags).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+});

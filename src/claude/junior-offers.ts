@@ -5,19 +5,27 @@ export type JuniorOffer = { text: string; article: string; colour: string };
 
 type OfferInput = { text?: unknown; article?: unknown; colour?: unknown };
 
-const MAX_OFFERS = 3;
+/** More than are shown: the code leaves the first three that are in stock and have a photo. */
+const MAX_OFFERS = 6;
 const readText = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
 /** Warehouse words from 1С are not for clients: «поцілуйчик» is a «фермуар» (owner, 2026-12-14). */
-export const cleanClientText = (text: string): string => softenMissingPhrases(text.trim().replace(/«?поцілуйчик[а-яіїєґ]*»?/gi, 'фермуар'));
+export const cleanClientText = (text: string): string =>
+  softenMissingPhrases(
+    text
+      .trim()
+      .replace(/«?поцілуйчик[а-яіїєґ]*»?/gi, 'фермуар')
+      // «Сумка-клапан» is not a word a client knows (owner, 2026-12-28: «как-то не очень грамотно»).
+      .replace(/(с)умк([аиуі])-(клапан|планшет)[а-яіїєґ]*/gi, '$1умочк$2'),
+  );
 
 export const OFFERS_SCHEMA = {
   type: 'array',
-  description: 'Bags you suggest for her choice, 1-3. Each goes out as a separate message, and the system sends its photo right after it. Empty when you suggest nothing new.',
+  description: 'Bags you suggest for her choice: give 4-5 candidates, the best first; the system shows the first three that are in stock and have a photo of that colour. Each goes out as a separate message, and the system sends its photo right after it. Empty when you suggest nothing new.',
   items: {
     type: 'object',
     properties: {
-      text: { type: 'string', description: 'One short line in Ukrainian about THIS bag only: kind, material, price (and size if she asked). No promise of a photo.' },
+      text: { type: 'string', description: 'One or two short, natural sentences in correct Ukrainian about THIS bag only, the way a friendly manager writes, ending with the price, 20 words at most, one detail. Not a stock line with dashes and commas. Example: "Замшева сумочка шоколадного кольору, закривається на поворотний замочок 🤎 Вартість 2800 грн". Add the size only if she asked about size or what fits. No promise of a photo.' },
       article: { type: 'string', description: 'Model key from search_products.' },
       colour: { type: 'string', description: 'Colour word of the in-stock variant to show, as in the card: "BLACK", "D.APRICOT".' },
     },

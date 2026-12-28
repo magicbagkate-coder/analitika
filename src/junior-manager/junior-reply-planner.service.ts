@@ -8,15 +8,25 @@ import type { Product } from './shop-data.types';
 import { formatProductCard } from './format-product-card';
 import { GREETING_TEXT, MAX_PHOTOS_PER_REPLY, ORDER_ACK_TEXT, ORDER_FORM_TEXT, VIDEO_CARD_URL } from './junior-manager.constants';
 import { callManagerForPhotos, photosForPromise, promisesPhoto } from './photo-promise';
+import { colourWord, sameColour } from './photo-menu';
 import { photoMark, planOffers } from './plan-offers';
 import { ShopKnowledgeService } from './shop-knowledge.service';
+import { varyPhotos } from './varied-photos';
 
 type PlanParams = { reply: JuniorReply; greeted: boolean; chatId: string; modelKey: string };
 export type PlannedReply = { parts: OutgoingPart[]; reply: JuniorReply };
 
 const OFFERS_CLOSING = 'Яка Вам ближче? 🌸';
+const ONE_OFFER_CLOSING = 'Як Вам ця сумочка? 🌸';
+/** «Підібрала три варіанти» is wrong once the code has left two of them. */
+const COUNT = /(^|[^а-яіїєґ])(дв[аіо]|обидв[аі]|три|трьох|чотири|п['’]ять)(?![а-яіїєґ])/i;
+const NEUTRAL_INTRO = 'Показую, що є гарного 🌸';
 const NOTHING_TO_OFFER = 'Підберу для Вас гарні варіанти і одразу надішлю фото 🌸';
 const MAX_REMEMBERED_OFFERS = 4;
+const MORE_PHOTOS = /(більше|ще|інші|додаткові)\s+фото/i;
+const INSIDE_OF_ANOTHER_COLOUR = 'А так вона виглядає всередині, на фото інший колір 🌸';
+/** The question belongs after the last photo: «Яка Вам ближче?» once stood both before and after the bags (2026-12-28). */
+const QUESTION = /[^.!?\n\p{Extended_Pictographic}\uFE0F]*\?\s*[\p{Extended_Pictographic}\uFE0F]*/gu;
 
 /** Turns Alina's answer into the messages to send, and remembers what each chat has already been shown. Lost on restart. */
 @Injectable()
@@ -76,8 +86,14 @@ export class JuniorReplyPlannerService {
     this.rememberOffers(chatId, offers);
     const bags = offers.flatMap((offer): OutgoingPart[] => [{ text: offer.text }, ...(offer.photoNumber === null ? [] : this.toAttachments({ chatId, product: offer.product, numbers: [offer.photoNumber] }))]);
     const reply = offers.some((offer) => offer.photoNumber !== null) ? chosen : callManagerForPhotos(chosen);
-    const intro: OutgoingPart[] = reply.text.length > 0 ? [{ text: reply.text }] : [];
-    return { reply, parts: [...intro, ...bags, { text: reply.question || OFFERS_CLOSING }] };
+    const statement = reply.text.replace(QUESTION, '').trim();
+    const introText = COUNT.test(statement) ? NEUTRAL_INTRO : statement;
+    const intro: OutgoingPart[] = introText.length > 0 ? [{ text: introText }] : [];
+    // Her question once named a bag that had been dropped («…чи багет?», 2026-12-28): then the neutral one goes out.
+    const allShown = offers.length === (params.reply.offers ?? []).length;
+    const neutral = offers.length === 1 ? ONE_OFFER_CLOSING : OFFERS_CLOSING;
+    const closing = allShown && reply.question ? reply.question : neutral;
+    return { reply, parts: [...intro, ...bags, { text: closing }] };
   }
 
   private planAnswer(params: PlanParams): PlannedReply {
@@ -101,8 +117,22 @@ export class JuniorReplyPlannerService {
       return [];
     }
     const named = reply.photoNumbers.filter((n) => this.isSendable(product, n) && !this.isSent(chatId, photoMark(product, n)) && typeof product.photoIds[n - 1] === 'string').slice(0, MAX_PHOTOS_PER_REPLY);
-    if (named.length > 0 || !promised) return this.toAttachments({ chatId, product, numbers: named });
-    return this.toAttachments({ chatId, product, numbers: photosForPromise({ product, isSent: (photo) => this.isSent(chatId, photo) }) });
+    const isSent = (photo: string): boolean => this.isSent(chatId, photo);
+    const wanted = named.length > 0 ? varyPhotos({ product, numbers: named, wantsMore: MORE_PHOTOS.test(reply.text), isSent }) : [];
+    const numbers = wanted.length === 0 && promised ? photosForPromise({ product, isSent }) : wanted;
+    return this.withInsideCaption({ parts: this.toAttachments({ chatId, product, numbers }), product, numbers, text: reply.text });
+  }
+
+  /** An open bag of another colour among the photos she asked for must not look like a mistake. */
+  private withInsideCaption(params: { parts: OutgoingPart[]; product: Product; numbers: number[]; text: string }): OutgoingPart[] {
+    const { parts, product, numbers } = params;
+    const tags = numbers.map((number) => product.photoTags?.[number - 1]);
+    const shown = tags.find((tag) => tag && tag.view !== 'open');
+    if (!shown || /інш(ий|ого|ому) кол/i.test(params.text)) return parts;
+    return parts.flatMap((part, index): OutgoingPart[] => {
+      const tag = tags[index];
+      return tag?.view === 'open' && !sameColour(tag.colour, colourWord(shown.colour)) ? [{ text: INSIDE_OF_ANOTHER_COLOUR }, part] : [part];
+    });
   }
 
   private toAttachments(params: { chatId: string; product: Product; numbers: number[] }): OutgoingPart[] {

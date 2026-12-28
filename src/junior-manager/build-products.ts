@@ -40,6 +40,12 @@ const toLatin = (text: string): string => text.toUpperCase().replace(/[АВЕК�
 const compact = (text: string): string => toLatin(text).replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
 const spaced = (text: string): string => toLatin(text).replace(/[^0-9A-ZА-ЯІЇЄҐ]+/g, ' ').trim();
 
+/** The price before a markdown or a discount from the owner's sheet; undefined for a bag sold at its usual price. */
+function fullPriceOf(params: { variant: string; price?: number; regular?: number }): number | undefined {
+  if (isMarkedDown(params.variant)) return params.regular;
+  return params.price !== undefined && params.regular !== undefined && params.regular > params.price ? params.regular : undefined;
+}
+
 /**
  * The longest key a stock variant (or a size article) starts with. "1245-05" must not fall under "124": a key ending in
  * a digit may not be followed by another digit, unless the whole model equals the key.
@@ -109,7 +115,7 @@ export function buildProducts(params: BuildProductsParams): Product[] {
     const available = item.available - (reserved.get(compact(item.variant)) ?? 0);
     if (available <= 0) continue;
     const product = ensure(findProductKey({ label: item.variant, model: item.model, keys: photoKeys }) ?? item.model);
-    const colour: ProductColour = { variant: item.variant, available, salePrice: salePrices.get(compact(item.variant)), price: params.onecPrices?.[item.variant], name: item.name, fullPrice: isMarkedDown(item.variant) ? params.regularPrices?.[item.variant] : undefined };
+    const colour: ProductColour = { variant: item.variant, available, salePrice: salePrices.get(compact(item.variant)), price: params.onecPrices?.[item.variant], name: item.name, fullPrice: fullPriceOf({ variant: item.variant, price: params.onecPrices?.[item.variant], regular: params.regularPrices?.[item.variant] }) };
     product.colours.push(colour);
     product.price ??= colour.price ?? null;
     if (!product.names.includes(item.name)) product.names.push(item.name);

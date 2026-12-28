@@ -8,8 +8,8 @@ describe('parseOffers', () => {
     expect(parseOffers(JSON.stringify([OFFER]))).toEqual([OFFER]);
   });
 
-  it('keeps only complete offers and at most three', () => {
-    expect(parseOffers([null, 'x', { text: 'без ключа' }, OFFER, OFFER, OFFER, OFFER])).toHaveLength(3);
+  it('keeps only complete offers and at most six', () => {
+    expect(parseOffers([null, 'x', { text: 'без ключа' }, OFFER, OFFER, OFFER, OFFER, OFFER, OFFER, OFFER])).toHaveLength(6);
     expect(parseOffers(undefined)).toEqual([]);
   });
 

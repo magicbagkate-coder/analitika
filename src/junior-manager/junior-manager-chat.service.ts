@@ -75,7 +75,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     const turn = findPendingTurn({ messagesNewestFirst: messages, clientId: String(chat.userId), now: new Date(), greetingFreshMs });
     // The greeting does not wait for her to finish typing (owner, 2026-12-11: «они должны её не ждать»).
     if (!turn.due && turn.reason === 'client-typing') {
-      await this.greetEarly({ chatId: chat.id, turn, testMode });
+      await this.greetEarly({ chat, turn, testMode });
       return false;
     }
     if (!turn.due) return true;
@@ -84,11 +84,8 @@ export class JuniorManagerChatService implements OnModuleInit {
     // her hellos it is one conversation, however many screenshots («не через каждое сообщение»).
     const greeted = this.isGreeted({ turn, testMode });
     if (handedOver && !(testMode && turn.helloPending)) return true;
-    if (handedOver) chat = await this.sender.removeTags({ chat, tags: [ORDER_TAG, NEEDS_MANAGER_TAG] });
     if (this.answeredAt.get(chat.id) === messages[0].id) return true;
-    // A new conversation starts from a clean slate: last time's model must not stick to a new request.
-    if (!greeted) this.modelByChat.delete(chat.id);
-    if (!greeted) this.planner.reset(chat.id);
+    if (!greeted) chat = await this.startConversation(chat);
     // The greeting and the video card go out at once (owner, 2026-12-10: «чего так долго?»): recognising a photo takes a minute.
     const live = this.appConfig.getJuniorManagerMode() === 'live';
     if (live && !greeted) await this.sendGreeting(chat.id);
@@ -167,9 +164,19 @@ export class JuniorManagerChatService implements OnModuleInit {
     return params.turn.greeted && !(params.testMode && params.turn.helloPending);
   }
 
-  private async greetEarly(params: { chatId: string; turn: { greeted: boolean; helloPending: boolean }; testMode: boolean }): Promise<void> {
+  /** A new conversation starts from a clean slate: last time's model, photos and handover tags must not stick to a new request. */
+  private async startConversation(chat: ChatListItem): Promise<ChatListItem> {
+    this.modelByChat.delete(chat.id);
+    this.planner.reset(chat.id);
+    const handedOver = chat.tags.includes(ORDER_TAG) || chat.tags.includes(NEEDS_MANAGER_TAG);
+    return handedOver ? this.sender.removeTags({ chat, tags: [ORDER_TAG, NEEDS_MANAGER_TAG] }) : chat;
+  }
+
+  /** The tags go before the greeting: once greeted, her hello no longer reopens a handed-over chat, and Alina went silent (2026-12-28). */
+  private async greetEarly(params: { chat: ChatListItem; turn: { greeted: boolean; helloPending: boolean }; testMode: boolean }): Promise<void> {
     if (this.appConfig.getJuniorManagerMode() !== 'live' || this.isGreeted(params)) return;
-    await this.sendGreeting(params.chatId);
+    await this.startConversation(params.chat);
+    await this.sendGreeting(params.chat.id);
   }
 
   /** The text greeting goes out at once; the video card (15-20 s to upload in Sitniks) is left to finish on its own. */

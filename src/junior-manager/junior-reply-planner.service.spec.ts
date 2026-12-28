@@ -27,10 +27,11 @@ describe('JuniorReplyPlannerService', () => {
   });
 
   it('drops a suggestion with no photo of that colour while another one has it', () => {
-    const { parts } = plan(createPlanner(), { ...REPLY, offers: [offer('Y2689-F'), offer('M1200')] });
+    const { parts } = plan(createPlanner(), { ...REPLY, question: 'Тоут чи шопер?', offers: [offer('Y2689-F'), offer('M1200')] });
 
     expect(parts.filter((part) => 'attachment' in part)).toEqual([{ attachment: 'url/m1' }]);
     expect(parts).toHaveLength(4);
+    expect(parts[3]).toEqual({ text: 'Як Вам ця сумочка? 🌸' });
   });
 
   it('calls a manager when none of the suggested bags has a photo or is in stock', () => {
@@ -67,5 +68,16 @@ describe('JuniorReplyPlannerService', () => {
     const text = 'Підкажіть, будь ласка, назву або ціну рюкзака з допису — я одразу надішлю фото і всі деталі 🌸';
 
     expect(plan(createPlanner(), { ...REPLY, text }).reply.handoff).toBe('none');
+  });
+
+  it('asks her choice once, after the last photo', () => {
+    const { parts } = plan(createPlanner(), { ...REPLY, text: 'Ось гарні варіанти 💗 Яка Вам ближче?', offers: [offer('M1200')] });
+
+    expect(parts[0]).toEqual({ text: 'Ось гарні варіанти 💗' });
+    expect(parts).toHaveLength(4);
+  });
+
+  it('does not say how many bags there are, as some may be dropped', () => {
+    expect(plan(createPlanner(), { ...REPLY, text: 'Підібрала для Вас три варіанти 💗', offers: [offer('M1200')] }).parts[0]).toEqual({ text: 'Показую, що є гарного 🌸' });
   });
 });
