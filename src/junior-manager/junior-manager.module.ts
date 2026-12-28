@@ -17,6 +17,7 @@ import { ClientImagesService } from './client-images.service';
 import { JuniorReplyPlannerService } from './junior-reply-planner.service';
 import { JuniorReplyService } from './junior-reply.service';
 import { ModelRecognitionService } from './model-recognition.service';
+import { PictureSearchService } from './picture-search.service';
 import { JuniorManagerSchedulerService } from './junior-manager-scheduler.service';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { DiscountSheetService } from './discount-sheet.service';
@@ -24,10 +25,11 @@ import { OneCStockService } from './onec-stock.service';
 import { ReservedStockService } from './reserved-stock.service';
 import { ShopKnowledgeService } from './shop-knowledge.service';
 import { StockUploadService } from './stock-upload.service';
+import { TwinCheckService } from './twin-check.service';
 
 /** The junior-manager agent «Аліна» (owner, 2026-12-10): answers clients up to the order form, see JuniorManagerSchedulerService. */
 @Module({
   imports: [ClaudeModule, GeminiModule, MistralModule, ReportRunStatusModule, SitniksChatListModule, SitniksChatMessagesModule, SitniksChatSendModule, SitniksChatUpdateModule, SitniksClientModule, SitniksOrdersModule, TelegramModule, TouchVideoLibraryModule],
-  providers: [ClientImagesService, DiscountSheetService, JuniorReplyPlannerService, JuniorReplyService, ModelRecognitionService, OneCStockService, ReservedStockService, ShopKnowledgeService, JuniorManagerSenderService, JuniorManagerChatService, JuniorManagerSchedulerService, StockUploadService],
+  providers: [ClientImagesService, DiscountSheetService, JuniorReplyPlannerService, JuniorReplyService, ModelRecognitionService, OneCStockService, PictureSearchService, ReservedStockService, ShopKnowledgeService, JuniorManagerSenderService, JuniorManagerChatService, JuniorManagerSchedulerService, StockUploadService, TwinCheckService],
 })
 export class JuniorManagerModule {}

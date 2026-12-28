@@ -15,9 +15,7 @@ export function toFunctionDeclarations(tools: Anthropic.Tool[]): GeminiFunctionD
 /** A goods tool result as Gemini parts: text stays text, catalogue photos are downloaded (Gemini does not fetch our URLs itself). */
 export async function toGeminiParts(result: ResultContent): Promise<GeminiPart[]> {
   if (typeof result === 'string') return [{ text: result }];
-  const parts: GeminiPart[] = [];
-  for (const block of result) parts.push(block.type === 'text' ? { text: block.text } : await toInlineImage(block.source));
-  return parts;
+  return Promise.all(result.map((block) => (block.type === 'text' ? { text: block.text } : toInlineImage(block.source))));
 }
 
 async function toInlineImage(source: Anthropic.ImageBlockParam['source']): Promise<GeminiPart> {

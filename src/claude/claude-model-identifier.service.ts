@@ -32,7 +32,7 @@ export class ClaudeModelIdentifierService {
       { type: 'text', text: `Фото від клієнтки №${index + 1}:` },
       { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
     ]);
-    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...images, { type: 'text', text: buildIdentifyTask(params) }] }];
+    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: [...images, ...(params.pictureCandidates ?? []), { type: 'text', text: buildIdentifyTask(params) }] }];
 
     let costUsd = 0;
     for (let step = 0; step < MAX_STEPS; step += 1) {

@@ -2,10 +2,11 @@ import { ModelRecognitionService } from './model-recognition.service';
 
 const FOUND = { text: 'визначив', modelKey: 'M1103', sure: true };
 const PARAMS = { question: 'q', transcript: 't', clientImages: [], lookup: jest.fn(), previews: jest.fn() };
+const CANDIDATES = [{ type: 'text', text: 'Схожа за картинкою №1: модель M1103' }];
 
 function build(provider: 'gemini' | 'claude', gemini: jest.Mock) {
   const claude = { identify: jest.fn().mockResolvedValue({ ...FOUND, modelKey: 'FROM-CLAUDE' }) };
-  const service = new ModelRecognitionService({ getRecognitionProvider: () => provider } as never, claude as never, { identify: gemini } as never);
+  const service = new ModelRecognitionService({ getRecognitionProvider: () => provider } as never, claude as never, { identify: gemini } as never, { findCandidates: async () => CANDIDATES } as never, { confirm: async (params: { found: unknown }) => params.found } as never);
   return { service, claude };
 }
 
@@ -15,6 +16,7 @@ describe('ModelRecognitionService', () => {
     const { service, claude } = build('gemini', gemini);
 
     expect(await service.identify(PARAMS)).toEqual(FOUND);
+    expect(gemini).toHaveBeenCalledWith({ ...PARAMS, pictureCandidates: CANDIDATES });
     expect(claude.identify).not.toHaveBeenCalled();
   });
 

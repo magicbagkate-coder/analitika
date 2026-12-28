@@ -29,7 +29,7 @@ export class GeminiModelIdentifierService {
     if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
     const model = this.appConfig.getGeminiRecognitionModel();
     const images = params.clientImages.flatMap((image, index): GeminiPart[] => [{ text: `Фото від клієнтки №${index + 1}:` }, { inline_data: { mime_type: image.mediaType, data: image.data } }]);
-    const contents: GeminiContent[] = [{ role: 'user', parts: [...images, { text: buildIdentifyTask(params) }] }];
+    const contents: GeminiContent[] = [{ role: 'user', parts: [...images, ...(await toGeminiParts(params.pictureCandidates ?? [])), { text: buildIdentifyTask(params) }] }];
     const tools = [{ functionDeclarations: toFunctionDeclarations([...GOODS_TOOLS, buildSubmitTool()]) }];
 
     let costUsd = 0;

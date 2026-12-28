@@ -20,7 +20,7 @@ export type Product = {
   photoIds: string[];
   /** Aligned with photoIds; null where the photo is not tagged yet. */
   photoTags?: (PhotoTag | null)[];
-  /** Arrival-group photos of a model that has no catalogue photo: used only to recognise it, never sent to a client. */
+  /** Arrival-group photos of the model: used only to recognise it, never sent to a client. */
   recognitionFiles?: string[];
   /** How the model looks (silhouette, handles, texture, synonyms), made once from its photos: the 1С name often says nothing of it (a drawstring bag is «планшет»). */
   look?: string;

@@ -135,13 +135,13 @@ export class ShopKnowledgeService {
     return products;
   }
 
-  /** A model in stock without a catalogue photo keeps the arrival photos that carry its article, so a screenshot of it can still be recognised. */
+  /** Every model in stock keeps the arrival photos that carry its article, so a screenshot of it can still be recognised. */
   private attachRecognitionPhotos(products: Product[], root: string): Product[] {
     const dir = join(root, 'arrival-photos');
     if (!existsSync(dir)) return products;
-    const bare = products.filter((product) => product.colours.length > 0 && product.photoIds.length === 0);
-    const matched = matchArrivalPhotos({ files: readdirSync(dir), modelKeys: bare.map((product) => product.key) });
-    bare.forEach((product) => {
+    const inStock = products.filter((product) => product.colours.length > 0);
+    const matched = matchArrivalPhotos({ files: readdirSync(dir), modelKeys: inStock.map((product) => product.key) });
+    inStock.forEach((product) => {
       product.recognitionFiles = matched[product.key];
     });
     return products;

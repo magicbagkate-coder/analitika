@@ -1,25 +1,33 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
 import type { ClientImage } from './claude-junior-manager.service';
-import type { PhotoPreviews, ProductLookup } from './junior-goods-tools';
+import type { PhotoPreviews, ProductLookup, ResultBlocks } from './junior-goods-tools';
 
 export const SUBMIT_IDENTIFICATION_TOOL = 'submit_identification';
 
 /** What recognition found: the text for Alina, and the model key the code loads the card of (`sure` = exactly one model fits). */
 export type Identification = { text: string; modelKey: string; sure: boolean };
 
-export type IdentifyParams = { question: string; transcript: string; clientImages: ClientImage[]; lookup: ProductLookup; previews: PhotoPreviews };
+export type IdentifyParams = { question: string; transcript: string; clientImages: ClientImage[]; lookup: ProductLookup; previews: PhotoPreviews; /** Bags whose photos look most like the client's picture (PictureSearchService). */ pictureCandidates?: ResultBlocks };
 
 export type SubmitInput = { found?: unknown; modelKey?: unknown; colour?: unknown; reason?: unknown };
 
 /** The answer when recognition ran out of steps: Alina must not guess. */
 export const IDENTIFICATION_TIMED_OUT: Identification = { text: 'Claude не встиг визначити модель. ДІЯ: модель не називай — скажи, що уточниш саме цю модель, і handoff=manager.', modelKey: '', sure: false };
 
+/** The picture search only suggests: a wrong bag among look-alikes must not be taken for the answer. */
+const PICTURE_CANDIDATES_RULE = [
+  'ПОЧНИ ЗВІДСИ. Вище, після фото клієнтки, є "Схожі за картинкою": сумки, чиї фото найбільше схожі на її фото. Це підказка, НЕ відповідь: правильної серед них може не бути.',
+  'Порівняй кожну з фото клієнтки: замок і колір металу, як розкривається, підкладка, ручки, кути, фактура. Сумка на фото клієнтки може бути відкрита, збоку або частково за кадром.',
+  'Явно підходить одна — звір її view_photos (є view="open") і відповідай. Є позначка "Не плутай" — перевір саме ці ознаки на фото клієнтки; якщо їх на ньому не видно, став found=false і назви обидві моделі. Жодна не підходить або є розмір чи назва в тексті на фото — шукай ще й словами, як нижче.',
+].join('\n');
+
 /** The task every recognising model gets, word for word, so Claude and Gemini are judged on the same request (owner, 2026-12-14). */
 export function buildIdentifyTask(params: IdentifyParams): string {
   return [
     'Ти — експерт магазину сумок MagicBag. Менеджерка не може зрозуміти, яку сумку має на увазі клієнтка. Визнач модель з нашої наявності.',
     `Питання менеджерки: ${params.question}`,
+    ...(params.pictureCandidates?.length ? [PICTURE_CANDIDATES_RULE] : []),
     '1) Прочитай усе на фото клієнтки: текст рілсу, розміри ("16/9,5/23 см"), ручку, ремінець, матеріал, ціну. Розмір шукай у search_products — це найнадійніше.',
     '2) Назви в 1С короткі: бочонок, трапец, клатч, лодочка, планшет, шопер, рюкзак, кісет, ділова; карм попереду, клапан, хлястик, застібка, поцілуйчик,',
     'пряжк, ланцюг, плетіння; шкіра, замш, текстиль, пітон, глянець, ламана шкіра; чорний, шоколад, бежевий, бордо, сірий, хакі, априкот. Зроби кілька пошуків.',

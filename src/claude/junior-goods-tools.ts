@@ -10,7 +10,8 @@ export type PhotoPreview = { source: PhotoSource; colour?: string; view?: string
 /** Previews of a model's photos, in photo-base order (number = index + 1); empty if the model is unknown. */
 export type PhotoPreviews = (article: string) => PhotoPreview[];
 export type GoodsAccess = { lookup: ProductLookup; previews: PhotoPreviews };
-export type ResultContent = string | Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam>;
+export type ResultBlocks = Array<Anthropic.TextBlockParam | Anthropic.ImageBlockParam>;
+export type ResultContent = string | ResultBlocks;
 /** Only the name and the input are read: a Gemini function call fits as well as a Claude tool_use block (2026-12-14). */
 export type GoodsToolCall = Pick<Anthropic.ToolUseBlock, 'name' | 'input'>;
 
