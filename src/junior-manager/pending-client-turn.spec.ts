@@ -81,4 +81,9 @@ describe('findPendingTurn', () => {
     expect(look('Скільки коштує?')).toMatchObject({ due: true });
     expect(look('Добрий день')).toMatchObject({ due: false, dueInMs: 13_000 });
   });
+
+  it('does not start waiting over because of «))» after her words (2026-12-28)', () => {
+    const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c2', minutesAgo: 0.05, fromClient: true, text: '))' }), message({ id: 'c1', minutesAgo: 0.2, fromClient: true, text: 'Мені світлий подобається?' })] });
+    expect(turn).toMatchObject({ due: true });
+  });
 });

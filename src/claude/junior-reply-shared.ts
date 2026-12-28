@@ -11,7 +11,9 @@ const MAX_TEXT_LENGTH = 1200;
 export type JuniorHandoff = 'none' | 'order' | 'manager';
 const HANDOFFS: JuniorHandoff[] = ['none', 'order', 'manager'];
 /** With offers, `text` opens the answer, each offer follows with its photo, and `question` closes it. */
-export type JuniorReply = { text: string; offers?: JuniorOffer[]; question?: string; modelKey: string; photosArticle: string; photoNumbers: number[]; sendOrderForm: boolean; handoff: JuniorHandoff; handoffReason: string };
+/** How the client chose to pay; without it the order form asks her. */
+export type OrderPayment = 'full' | 'on-delivery';
+export type JuniorReply = { text: string; offers?: JuniorOffer[]; question?: string; modelKey: string; photosArticle: string; photoNumbers: number[]; sendOrderForm: boolean; payment?: OrderPayment; handoff: JuniorHandoff; handoffReason: string };
 export type ReplyInput = { text?: unknown; offers?: unknown; question?: unknown; modelKey?: unknown; photosArticle?: unknown; photoNumbers?: unknown; sendOrderForm?: unknown; handoff?: unknown; handoffReason?: unknown };
 
 /** What one turn tells the model about the conversation; the same words whichever model writes the reply (2026-12-14). */

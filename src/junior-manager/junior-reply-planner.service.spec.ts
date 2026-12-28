@@ -53,7 +53,7 @@ describe('JuniorReplyPlannerService', () => {
   it('picks the photos itself when the text promises them without numbers', () => {
     const { parts, reply } = plan(createPlanner(), { ...REPLY, text: 'Звісно, надсилаю фото 🌸' }, 'C1157H');
 
-    expect(parts).toEqual([{ text: 'Звісно, надсилаю фото 🌸' }, { attachment: 'url/c3' }, { attachment: 'url/c1' }]);
+    expect(parts).toEqual([{ text: 'Звісно, надсилаю фото 🌸' }, { attachment: 'url/c3' }, { attachment: 'url/c1' }, { text: REPLY.question }]);
     expect(reply.handoff).toBe('none');
   });
 
@@ -68,6 +68,12 @@ describe('JuniorReplyPlannerService', () => {
     const text = 'Підкажіть, будь ласка, назву або ціну рюкзака з допису — я одразу надішлю фото і всі деталі 🌸';
 
     expect(plan(createPlanner(), { ...REPLY, text }).reply.handoff).toBe('none');
+  });
+
+  it('sends the separate question after the photos, unless the text already asks (2026-12-28)', () => {
+    const question = 'Як Вам така? 🌸';
+    expect(plan(createPlanner(), { ...REPLY, question, text: 'Надсилаю фото 🌸' }, 'M1200').parts).toEqual([{ text: 'Надсилаю фото 🌸' }, { attachment: 'url/m1' }, { text: question }]);
+    expect(plan(createPlanner(), { ...REPLY, question, text: 'Є чорна. Показати?' }).parts).toHaveLength(1);
   });
 
   it('asks her choice once, after the last photo', () => {

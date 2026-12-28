@@ -22,6 +22,9 @@ function isClearRequest(clientMessages: ChatMessage[]): boolean {
   return words.includes('?') || (hasPhoto && words.trim().length > 0);
 }
 
+/** «))» or a lone emoji after her words adds nothing: it must not start the waiting over (2026-12-28: 29 s of silence). A photo has no words but counts. */
+const isBareSmile = (message: ChatMessage): boolean => (message.text ?? '').trim().length > 0 && !/[\p{L}\p{N}?]/u.test(message.text ?? '');
+
 function isInterim(message: ChatMessage): boolean {
   const text = (message.text ?? '').trim();
   return text.includes(GREETING_MARKER) || text === LOOKING_TEXT || (message.messageType === 'video' && text.length === 0);
@@ -52,6 +55,8 @@ export function findPendingTurn(params: { messagesNewestFirst: ChatMessage[]; cl
   const lastGreeting = Math.max(0, ...greetings.map((message) => Date.parse(message.createdAt)));
   const helloPending = sinceAnswer.some((message) => isClient(message) && HELLO.test(message.text ?? '') && Date.parse(message.createdAt) > lastGreeting);
   const turn = { clientMessages: [...sinceAnswer].reverse(), greeted, helloPending };
-  const dueInMs = (isClearRequest(turn.clientMessages) ? CLEAR_REQUEST_QUIET_MS : CLIENT_QUIET_MS) - age;
+  const lastWords = sinceAnswer.find((message) => !isBareSmile(message)) ?? newest;
+  const quietMs = now.getTime() - Date.parse(lastWords.createdAt);
+  const dueInMs = (isClearRequest(turn.clientMessages) ? CLEAR_REQUEST_QUIET_MS : CLIENT_QUIET_MS) - quietMs;
   return dueInMs > 0 ? { due: false, reason: 'client-typing', dueInMs, ...turn } : { due: true, ...turn };
 }

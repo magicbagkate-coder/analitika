@@ -1,5 +1,7 @@
 /** The agent's clock (owner, 2026-12-10: «надо быстро»): a cheap look every 8 s, only changed chats are read. */
 export const JUNIOR_TICK_MS = 8 * 1000;
+/** How often the chats already known are checked for one whose waiting time is over; asks Sitniks nothing. */
+export const JUNIOR_DUE_CHECK_MS = 1000;
 /** Chats handled at the same time (owner, 2026-12-28: 30-100 dialogs at once); Sitniks' limit is kept by the lane's own queue, not by this number. */
 export const MAX_CHATS_IN_FLIGHT = 40;
 /** The whole list of a status is read this often (a tag taken off wakes a chat without a message); between that only chats with new messages are asked for. */
@@ -35,7 +37,7 @@ export const VIDEO_CARD_FILE_ID = '1ZmgYETqvfRaN6YjbliCybeF4QDpwGAaW';
 export const VIDEO_CARD_URL = 'https://drive.usercontent.google.com/download?id=1ZmgYETqvfRaN6YjbliCybeF4QDpwGAaW&export=download&name=video-vizytka.mp4';
 
 /** The shop's order form, verbatim (owner, 2026-12-09). */
-export const ORDER_FORM_TEXT = [
+export const ORDER_FORM_FIELDS = [
   '💙💛 Для оформлення замовлення, будь ласка, вкажіть наступні дані: ',
   '',
   '📌 ПІБ отримувача ',
@@ -43,11 +45,15 @@ export const ORDER_FORM_TEXT = [
   '📌місто',
   '📌номер відділення нової пошти',
   '📌дата вашого народження (щоб ми мали змогу Вас привітати🥰)',
-  '',
+].join('\n');
+export const PAYMENT_CHOICE_TEXT = [
   'А також оберіть спосіб оплати:',
   '1. Переказ на рахунок 💳',
   '2. При отриманні на пошті (накладний платіж). Передоплата 200 грн.',
 ].join('\n');
+/** Instead of the choice, when she has already said how she pays: the form once asked it again (owner's test, 2026-12-28). */
+export const PAYMENT_FULL_TEXT = 'Оплата: повна передплата на рахунок ФОП 💳';
+export const PAYMENT_ON_DELIVERY_TEXT = 'Оплата: при отриманні на пошті (накладний платіж). Передоплата 200 грн.';
 /** Said once the client has filled in the form; the senior manager then sends the requisites (owner, 2026-12-09). */
 export const ORDER_ACK_TEXT = 'Дякую, все отримала🥰 Зараз я оформлю Ваше замовлення і надішлю реквізити для передплати💗';
 

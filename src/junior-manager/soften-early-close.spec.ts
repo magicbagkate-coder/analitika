@@ -22,6 +22,11 @@ describe('softenEarlyClose', () => {
     expect(softenEarlyClose({ reply: form, clientText: 'так' })).toBe(form);
   });
 
+  it('does not ask how she likes a bag she has just praised (2026-12-28)', () => {
+    const text = 'Відправляємо Новою поштою 💗 Оформлюємо кремовий клатч для Вас?';
+    expect(softenEarlyClose({ reply: reply(text), clientText: '', lastClientText: 'Кремовий гарний, які умови доставки?' }).text).toBe('Відправляємо Новою поштою 💗 Можливо, маєте ще запитання?');
+  });
+
   it('does not take a plain question for a wish to buy', () => {
     ['яка ціна?', 'Доставка за кордон є?', 'я подумаю', 'Можна фото всередині?'].forEach((text) => expect(saysBuying(text)).toBe(false));
   });

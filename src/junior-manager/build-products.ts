@@ -37,8 +37,20 @@ export type BuildProductsParams = {
 const LOOKALIKES: { [cyrillic: string]: string } = { А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', С: 'C', Т: 'T', У: 'Y', Х: 'X', І: 'I' };
 const toLatin = (text: string): string => text.toUpperCase().replace(/[АВЕКМНОРСТУХІ]/g, (letter) => LOOKALIKES[letter]);
 
-const compact = (text: string): string => toLatin(text).replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
-const spaced = (text: string): string => toLatin(text).replace(/[^0-9A-ZА-ЯІЇЄҐ]+/g, ' ').trim();
+const compactForms = new Map<string, string>();
+const spacedForms = new Map<string, string>();
+
+/** Every label is compared with every key, millions of times: cleaning the text anew each time froze the whole service for 8 s (2026-12-28). */
+function remembered(params: { forms: Map<string, string>; text: string; clean: (text: string) => string }): string {
+  const known = params.forms.get(params.text);
+  if (known !== undefined) return known;
+  const cleaned = params.clean(params.text);
+  params.forms.set(params.text, cleaned);
+  return cleaned;
+}
+
+const compact = (text: string): string => remembered({ forms: compactForms, text, clean: (raw) => toLatin(raw).replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '') });
+const spaced = (text: string): string => remembered({ forms: spacedForms, text, clean: (raw) => toLatin(raw).replace(/[^0-9A-ZА-ЯІЇЄҐ]+/g, ' ').trim() });
 
 /** The price before a markdown or a discount from the owner's sheet; undefined for a bag sold at its usual price. */
 function fullPriceOf(params: { variant: string; price?: number; regular?: number }): number | undefined {
@@ -57,10 +69,11 @@ export function findProductKey(params: { label: string; model?: string; keys: st
     const short = compact(key);
     if (short.length === 0) return false;
     if (short === model || short === label) return true;
+    if (!label.startsWith(short)) return false;
     // "1881-15" belongs to "1881": the key ends right where the label has a separator.
     if (spaced(params.label).startsWith(`${spaced(key)} `)) return true;
     const splitsNumber = /[0-9]/.test(short.charAt(short.length - 1)) && /[0-9]/.test(label.charAt(short.length));
-    return label.startsWith(short) && !splitsNumber;
+    return !splitsNumber;
   };
   const found = params.keys.filter(fits);
   if (found.length === 0) return null;
@@ -89,6 +102,9 @@ function describeSize(record: SizeRecord): string {
  * keep their photos. Prices are to come from 1С; until it is connected the CRM catalogue price stands in.
  */
 export function buildProducts(params: BuildProductsParams): Product[] {
+  // Yesterday's names must not pile up in memory.
+  compactForms.clear();
+  spacedForms.clear();
   const photoKeys = Object.keys(params.photos);
   const salePrices = new Map(params.sale.map((item) => [compact(item.variant), item.salePrice]));
   const reserved = new Map<string, number>();

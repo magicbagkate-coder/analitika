@@ -6,7 +6,9 @@ import type { PlannedOffer } from './plan-offers';
 import type { Product } from './shop-data.types';
 
 import { formatProductCard } from './format-product-card';
-import { GREETING_TEXT, MAX_PHOTOS_PER_REPLY, ORDER_ACK_TEXT, ORDER_FORM_TEXT, VIDEO_CARD_URL } from './junior-manager.constants';
+import { GREETING_TEXT, MAX_PHOTOS_PER_REPLY, ORDER_ACK_TEXT, VIDEO_CARD_URL } from './junior-manager.constants';
+import { photosOfNamedColours } from './named-colour-photos';
+import { orderFormText } from './order-form';
 import { callManagerForPhotos, photosForPromise, promisesPhoto } from './photo-promise';
 import { colourWord, sameColour } from './photo-menu';
 import { photoMark, planOffers } from './plan-offers';
@@ -107,16 +109,20 @@ export class JuniorReplyPlannerService {
     const photos = this.photoParts(params);
     const reply = photos.length === 0 && promisesPhoto(params.reply.text) ? callManagerForPhotos(params.reply) : params.reply;
     const text: OutgoingPart[] = reply.text.length > 0 ? [{ text: reply.text }] : [];
-    const form: OutgoingPart[] = reply.sendOrderForm ? [{ text: ORDER_FORM_TEXT }] : [];
+    const form: OutgoingPart[] = reply.sendOrderForm ? [{ text: orderFormText(reply.payment) }] : [];
     const ack: OutgoingPart[] = reply.handoff === 'order' ? [{ text: ORDER_ACK_TEXT }] : [];
-    return { reply, parts: [...text, ...photos, ...form, ...ack] };
+    // Her separate question used to be lost here: «Який світлий Вам ближче?» was written and never sent (2026-12-28).
+    const asksLater = reply.handoff === 'none' && !reply.sendOrderForm && !reply.text.includes('?') && (reply.question ?? '').length > 0;
+    const question: OutgoingPart[] = asksLater ? [{ text: reply.question ?? '' }] : [];
+    return { reply, parts: [...text, ...photos, ...question, ...form, ...ack] };
   }
 
   /** The photos she named; if she only promised them, the code picks them for the bag being discussed. */
   private photoParts(params: PlanParams): OutgoingPart[] {
     const { reply, chatId } = params;
     const promised = promisesPhoto(reply.text) && reply.handoff === 'none';
-    const key = reply.photosArticle || (promised ? reply.modelKey || params.modelKey : '');
+    const spoken = reply.modelKey || params.modelKey;
+    const key = reply.photosArticle || (promised || this.offersUnseenColours({ reply, chatId, key: spoken }) ? spoken : '');
     if (key.length === 0) return [];
     const product = this.knowledge.findProduct(key);
     if (!product) {
@@ -125,9 +131,24 @@ export class JuniorReplyPlannerService {
     }
     const named = reply.photoNumbers.filter((n) => this.isSendable(product, n) && !this.isSent(chatId, photoMark(product, n)) && typeof product.photoIds[n - 1] === 'string').slice(0, MAX_PHOTOS_PER_REPLY);
     const isSent = (photo: string): boolean => this.isSent(chatId, photo);
+    const byColour = photosOfNamedColours({ product, reply, isUnsent: (n) => this.isSendable(product, n) && !isSent(photoMark(product, n)) });
+    if (byColour && byColour.length > 0) return this.toAttachments({ chatId, product, numbers: this.fewerBeforeForm(reply, byColour) });
     const wanted = named.length > 0 ? varyPhotos({ product, numbers: named, wantsMore: MORE_PHOTOS.test(reply.text), isSent }) : [];
-    const numbers = wanted.length === 0 && promised ? photosForPromise({ product, isSent }) : wanted;
+    const numbers = this.fewerBeforeForm(reply, wanted.length === 0 && promised ? photosForPromise({ product, isSent }) : wanted);
     return this.withInsideCaption({ parts: this.toAttachments({ chatId, product, numbers }), product, numbers, text: reply.text });
+  }
+
+  /** She is buying already: one photo is enough, the order form comes right after it (rehearsal, 2026-12-28). */
+  private fewerBeforeForm(reply: JuniorReply, numbers: number[]): number[] {
+    return reply.sendOrderForm ? numbers.slice(0, 1) : numbers;
+  }
+
+  /** «Чорний, шоколадний, кремовий чи білий?» about a bag she has seen no photo of: the colours are shown, not only named. */
+  private offersUnseenColours(params: { reply: JuniorReply; chatId: string; key: string }): boolean {
+    const product = params.key ? this.knowledge.findProduct(params.key) : null;
+    const hasSeen = [...(this.sentPhotos.get(params.chatId) ?? [])].some((photo) => photo.startsWith(`${params.key}#`));
+    if (!product || hasSeen || params.reply.handoff !== 'none') return false;
+    return photosOfNamedColours({ product, reply: params.reply, isUnsent: () => true }) !== null;
   }
 
   /** An open bag of another colour among the photos she asked for must not look like a mistake. */
