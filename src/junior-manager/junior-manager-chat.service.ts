@@ -19,7 +19,7 @@ import { AppConfigService } from '../config/app-config.service';
 import { TouchVideoCompressorService } from '../touch-video-library/touch-video-compressor.service';
 import { TouchVideoStoreService } from '../touch-video-library/touch-video-store.service';
 import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-chat-messages.service';
-import { readConversationTexts } from './conversation-texts';
+import { joinTexts, readConversationTexts } from './conversation-texts';
 import { buildPhotoPreviews } from './photo-previews';
 import { fitOffersToWish } from './fit-offers-to-wish';
 import { askForeignAddress } from './ask-foreign-address';
@@ -29,6 +29,7 @@ import { formatProductCard } from './format-product-card';
 import { GREETING_FRESH_MINUTES, GREETING_TEXT, LOOKING_TEXT, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_FILE_ID } from './junior-manager.constants';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { findPendingTurn } from './pending-client-turn';
+import { HANDOVER_TAGS, isHandedOver, personTookOver } from './person-took-over';
 import { describeGoldenAnswers } from './golden-answers';
 import { dropPlaceholders } from './drop-placeholders';
 import { selectPlaybooks } from './select-playbooks';
@@ -45,6 +46,8 @@ export class JuniorManagerChatService implements OnModuleInit {
   private readonly logger = new Logger(JuniorManagerChatService.name);
   /** The client message each chat was last answered at: a failed send must not make the agent answer twice. */
   private readonly answeredAt = new Map<string, string>();
+  /** The message each chat is being answered at: after the last failed try only a newer one wakes her. */
+  private readonly triedAt = new Map<string, string>();
   /** The model each chat is about, once Alina is sure of it: a screenshot is not re-read every turn. Lost on restart. */
   private readonly modelByChat = new Map<string, string>();
   /** The video card being uploaded for each chat: the answer waits for it, the recognition does not. */
@@ -72,10 +75,10 @@ export class JuniorManagerChatService implements OnModuleInit {
   async handleChat(listed: ChatListItem): Promise<boolean> {
     let chat = listed;
     if (chat.userId === undefined || SKIPPED_CHAT_IDS.includes(chat.id)) return true;
-    const handedOver = chat.tags.includes(ORDER_TAG) || chat.tags.includes(NEEDS_MANAGER_TAG);
     const testMode = this.appConfig.getJuniorResetTagsOnNewConversation();
-    if (handedOver && !testMode) return true;
     const messages = await this.readMessages(chat.id);
+    const takenOver = personTookOver({ tags: chat.tags, messagesNewestFirst: messages });
+    if (takenOver && !testMode) return true;
     const greetingFreshMs = this.appConfig.getJuniorGreetingFreshMinutes(GREETING_FRESH_MINUTES) * 60_000;
     const turn = findPendingTurn({ messagesNewestFirst: messages, clientId: String(chat.userId), now: new Date(), greetingFreshMs });
     // The greeting does not wait for her to finish typing (owner, 2026-12-11: «они должны её не ждать»).
@@ -88,15 +91,15 @@ export class JuniorManagerChatService implements OnModuleInit {
     // Test status (owner, 2026-12-16): a new test starts when she says hello again — greeting, video card, clean slate; between
     // her hellos it is one conversation, however many screenshots («не через каждое сообщение»).
     const greeted = this.isGreeted({ turn, testMode });
-    if (handedOver && !(testMode && turn.helloPending)) return true;
+    if (takenOver && !(testMode && turn.helloPending)) return true;
     if (this.answeredAt.get(chat.id) === messages[0].id) return true;
+    this.triedAt.set(chat.id, messages[0].id);
     if (!greeted) chat = await this.startConversation(chat);
     // The greeting and the video card go out at once (owner, 2026-12-10: «чего так долго?»): recognising a photo takes a minute.
     const live = this.appConfig.getJuniorManagerMode() === 'live';
     if (live && !greeted) await this.sendGreeting(chat.id);
     const newestClientId = turn.clientMessages[turn.clientMessages.length - 1].id;
-    // While the photo is recognised she should not wait in silence (owner, 2026-12-10: «долго, что происходит?»).
-    // A retry after a failure must not say «Хвилинку» twice.
+    // While the photo is recognised she should not wait in silence (owner, 2026-12-10: «долго, что происходит?»). A retry after a failure must not say «Хвилинку» twice.
     const alreadyLooking = messages.some((message) => (message.text ?? '').trim() === LOOKING_TEXT && Date.parse(message.createdAt) > Date.parse(turn.clientMessages[turn.clientMessages.length - 1].createdAt));
     if (live && hasPhoto && !alreadyLooking) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: LOOKING_TEXT }] });
 
@@ -145,7 +148,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     if (this.newestClientMessageId(await this.readMessages(chat.id), String(chat.userId)) !== newestClientId) return false;
 
     this.answeredAt.set(chat.id, messages[0].id);
-    const lastClientText = turn.clientMessages.map((message) => message.text ?? '').join(' ');
+    const lastClientText = joinTexts(turn.clientMessages);
     const guarded = guardUnknownModel({ reply: dropPlaceholders(written), modelKnown, offeredKeys: this.planner.offeredKeys(chat.id), clientText: lastClientText });
     if (guarded.stripped) this.logger.warn(`Alina named a bag nobody identified in chat ${chat.id} (${written.photosArticle || written.modelKey || (written.offers ?? []).map((offer) => offer.article).join(', ')}): dropped`);
     const spokenModel = guarded.reply.modelKey || guarded.reply.photosArticle || this.modelByChat.get(chat.id) || '';
@@ -177,8 +180,7 @@ export class JuniorManagerChatService implements OnModuleInit {
   private async startConversation(chat: ChatListItem): Promise<ChatListItem> {
     this.modelByChat.delete(chat.id);
     this.planner.reset(chat.id);
-    const handedOver = chat.tags.includes(ORDER_TAG) || chat.tags.includes(NEEDS_MANAGER_TAG);
-    return handedOver ? this.sender.removeTags({ chat, tags: [ORDER_TAG, NEEDS_MANAGER_TAG] }) : chat;
+    return isHandedOver(chat.tags) ? this.sender.removeTags({ chat, tags: HANDOVER_TAGS }) : chat;
   }
 
   /** The tags go before the greeting: once greeted, her hello no longer reopens a handed-over chat, and Alina went silent (2026-12-28). */
@@ -206,6 +208,7 @@ export class JuniorManagerChatService implements OnModuleInit {
 
   /** After the last failed try: the chat goes to a person and the owner hears why. */
   async giveUp(params: { chat: ChatListItem; reason: string }): Promise<void> {
+    this.answeredAt.set(params.chat.id, this.triedAt.get(params.chat.id) ?? '');
     await this.sender.addTag({ chat: params.chat, tag: NEEDS_MANAGER_TAG });
     await this.sender.notifyOwner({ chat: params.chat, title: 'не смогла ответить после 3 попыток — нужен менеджер', details: params.reason.slice(0, 300) });
   }
@@ -220,14 +223,12 @@ export class JuniorManagerChatService implements OnModuleInit {
 
   /** The ideal answers closest to what she wrote now; the raw manager replies are only a fallback (owner, 2026-12-23). */
   private findGolden(clientMessages: ChatMessage[]): RealExchange[] {
-    const clientText = clientMessages.map((message) => message.text ?? '').join(' ');
-    return findGoldenAnswers({ exchanges: this.knowledge.getData().golden, clientText, limit: GOLDEN_ANSWERS });
+    return findGoldenAnswers({ exchanges: this.knowledge.getData().golden, clientText: joinTexts(clientMessages), limit: GOLDEN_ANSWERS });
   }
 
   /** The real answers of our managers closest to what she wrote now. */
   private findSimilar(clientMessages: ChatMessage[]): RealExchange[] {
-    const clientText = clientMessages.map((message) => message.text ?? '').join(' ');
-    return findSimilarReplies({ exchanges: this.knowledge.getData().exchanges, clientText, limit: SIMILAR_REPLIES });
+    return findSimilarReplies({ exchanges: this.knowledge.getData().exchanges, clientText: joinTexts(clientMessages), limit: SIMILAR_REPLIES });
   }
 
   private lookup(params: { query: string; maxPrice?: number }): string {

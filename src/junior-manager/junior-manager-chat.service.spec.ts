@@ -1,7 +1,7 @@
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
 import type { OutgoingPart } from './junior-manager-sender.service';
 
-import { GREETING_TEXT, NEEDS_MANAGER_TAG } from './junior-manager.constants';
+import { GREETING_TEXT, NEEDS_MANAGER_TAG, ORDER_TAG } from './junior-manager.constants';
 import { JuniorManagerChatService } from './junior-manager-chat.service';
 
 type Dependencies = ConstructorParameters<typeof JuniorManagerChatService>;
@@ -15,6 +15,8 @@ function createService(messages: unknown[]) {
   const config = { getJuniorResetTagsOnNewConversation: () => true, getJuniorGreetingFreshMinutes: (minutes: number) => minutes, getJuniorManagerMode: () => 'live', getJuniorVideoCard: () => ({ mode: 'off', link: '' }) };
   const sender = {
     sendParts: jest.fn(async (params: { parts: OutgoingPart[] }) => sent.push(...params.parts)),
+    addTag: jest.fn(async () => undefined),
+    notifyOwner: jest.fn(async () => undefined),
     removeTags: jest.fn(async (params: { chat: ChatListItem; tags: string[] }) => ({ ...params.chat, tags: params.chat.tags.filter((tag) => !params.tags.includes(tag)) })),
   };
   const knowledge = { getData: () => ({ golden: [], exchanges: [], playbooks: [], products: [] }), findProduct: () => null };
@@ -46,10 +48,29 @@ describe('JuniorManagerChatService', () => {
     expect(sent).toEqual([{ text: ANSWER.text }]);
   });
 
-  it('stays silent in a handed-over chat until she says hello again', async () => {
-    const { service, sender, sent } = createService([message({ id: 'm2', seconds: 40, text: 'а фото є?' }), lastAnswer]);
+  it('goes on answering after she called a manager: one more question must not meet silence', async () => {
+    const { service, sent } = createService([message({ id: 'm2', seconds: 40, text: 'а така є?' }), lastAnswer, message({ id: 'm0', seconds: 950, text: GREETING_TEXT, fromShop: true })]);
 
     await expect(service.handleChat(chatWith([NEEDS_MANAGER_TAG]))).resolves.toBe(true);
+
+    expect(sent).toEqual([{ text: ANSWER.text }]);
+  });
+
+  it('does not try the same message again after giving up on it', async () => {
+    const { service, sender, sent } = createService([message({ id: 'm2', seconds: 40, text: 'а така є?' }), lastAnswer, message({ id: 'm0', seconds: 950, text: GREETING_TEXT, fromShop: true })]);
+    sender.sendParts.mockRejectedValueOnce(new Error('504'));
+    await expect(service.handleChat(chatWith([]))).rejects.toThrow('504');
+
+    await service.giveUp({ chat: chatWith([]), reason: '504' });
+
+    await expect(service.handleChat(chatWith([NEEDS_MANAGER_TAG]))).resolves.toBe(true);
+    expect(sent).toEqual([]);
+  });
+
+  it('leaves an order to the senior manager until she says hello again', async () => {
+    const { service, sender, sent } = createService([message({ id: 'm2', seconds: 40, text: 'а фото є?' }), lastAnswer]);
+
+    await expect(service.handleChat(chatWith([ORDER_TAG]))).resolves.toBe(true);
 
     expect(sender.removeTags).not.toHaveBeenCalled();
     expect(sent).toEqual([]);

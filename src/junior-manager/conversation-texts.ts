@@ -17,3 +17,6 @@ export function readConversationTexts(messagesNewestFirst: ChatMessage[], client
     shop: shop.filter((message) => !isClient(message)).map((message) => message.text ?? ''),
   };
 }
+
+/** Everything the given messages say, as one line. */
+export const joinTexts = (messages: ChatMessage[]): string => messages.map((message) => message.text ?? '').join(' ');
