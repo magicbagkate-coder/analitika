@@ -94,7 +94,7 @@ export class DashboardDataService {
     return summarizeSales({ days: parseStatistics({ rows: (await this.sheets.readTab({ key: 'statistics', tab: 'октябрь' })).values, today: now }), now });
   }
 
-  /** Top / ending / lying from 1С sales and stock of every warehouse; reels from «анализ по товару». */
+  /** Top / ending / lying from 1С sales of every warehouse and stock of the four sale warehouses; reels from «анализ по товару». */
   private async products(now: Date): Promise<object> {
     const [sales, stock, costs, reels] = await Promise.all([this.onecDocuments.documents({ ...productsPeriod(now), kind: 'sales' }), this.bas.listAll(), this.purchaseCosts.costs(), this.reelsByArticle()]);
     return summarizeProducts({ sales, stock: stock.rows, costs, reels, photoOf: (item) => this.photos.find(item), now });

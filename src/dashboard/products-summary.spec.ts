@@ -25,7 +25,7 @@ describe('products summary from 1С', () => {
     stock: [
       stock('1881-05 BLACK', [['INSTAGRAM', 2], ['Сайт', 1]], [], 'HIMAWARI рюкзак-сумка карм попереду чорний текстиль'),
       stock('Y2116F COFFEE', [['INSTAGRAM', 40]]),
-      stock('LYING OLD', [['Склад Галант 2', 6], ['INSTAGRAM', 1]]),
+      stock('LYING OLD', [['Склад Галант 2', 6], ['Склад _Одесса', 4], ['INSTAGRAM', 1]]),
       stock('LYING NEW', [['INSTAGRAM', 8]], ['111']),
       stock('СЕРТИФІКАТ ГАЛАНТ 1000', [['Склад Раса', 11]], [], 'СЕРТИФІКАТ ГАЛАНТ 1000'),
       stock('TB800-1 BLACK', [['Склад Раса', 12]], [], 'Рем TONY BELLUCCI TB800-1 BLACK'),
@@ -48,8 +48,8 @@ describe('products summary from 1С', () => {
     expect(summary.window_2w).toEqual(['2026-12-07', '2026-12-20']);
   });
 
-  it('sums every warehouse for sales and stock and keeps only bags and backpacks of the 1С catalog', () => {
-    expect(summary.top.map((row) => [row.article, row.sold_month, row.sold_day, row.stock, row.reels, row.photo_link])).toEqual([['1881-05 BLACK', 8, 5, 3, 3, 'l'], ['Y2116F COFFEE', 2, 0, 40, 0, undefined]]);
+  it('sums every warehouse for sales, the four sale warehouses for stock (owner, 2026-12-29) and keeps only bags and backpacks of the 1С catalog', () => {
+    expect(summary.top.map((row) => [row.article, row.sold_month, row.sold_day, row.stock, row.reels, row.photo_link])).toEqual([['1881-05 BLACK', 8, 5, 2, 3, 'l'], ['Y2116F COFFEE', 2, 0, 40, 0, undefined]]);
     expect(summary.top_day.map((row) => row.article)).toEqual(['1881-05 BLACK']);
   });
 
@@ -58,6 +58,6 @@ describe('products summary from 1С', () => {
   });
 
   it('lists unsold bags with stock of 5+ (no belts, umbrellas or certificates) only when its latest invoice, by article or barcode, is older than 4 weeks', () => {
-    expect(summary.lying.map((row) => [row.article, row.stock])).toEqual([['LYING OLD', 7]]);
+    expect(summary.lying.map((row) => [row.article, row.stock])).toEqual([['LYING OLD', 5]]);
   });
 });

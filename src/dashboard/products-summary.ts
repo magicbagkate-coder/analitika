@@ -1,6 +1,7 @@
 import type { BasProduct } from '../mcp/mcp.types';
 import type { OneCDocument } from '../onec-sales/onec-sales.types';
 
+import { SALE_WAREHOUSES } from '../junior-manager/onec-stock.constants';
 import { lastReceiptDate, type PurchaseCosts } from '../onec-sales/purchase-costs';
 import { isBag } from './is-bag';
 import { monthWindows, shiftDate, yesterdayOf } from './periods';
@@ -36,7 +37,7 @@ function soldByArticle(sales: OneCDocument[], from: string): Map<string, number>
 
 /**
  * Top sellers, items running out and items lying unsold, all from 1С (owner, 2026-12-21): sales of every warehouse for the
- * month, yesterday (owner, 2026-12-22) and the last 2 and 4 weeks, stock over every warehouse, arrival = the latest receipt invoice; bags and backpacks
+ * month, yesterday (owner, 2026-12-22) and the last 2 and 4 weeks, stock only in the four warehouses the shop sells from (owner, 2026-12-29), arrival = the latest receipt invoice; bags and backpacks
  * only («D-», certificates, belts and the like are not). Reels still come from «анализ по товару».
  */
 export function summarizeProducts(input: ProductsInput): object {
@@ -58,7 +59,7 @@ export function summarizeProducts(input: ProductsInput): object {
     sold_day: soldDay.get(key) ?? 0,
     sold_2w: sold2w.get(key) ?? 0,
     sold_4w: sold4w.get(key) ?? 0,
-    stock: row.stock_by_warehouse.reduce((sum, item) => sum + item.qty, 0),
+    stock: row.stock_by_warehouse.filter((item) => SALE_WAREHOUSES.includes(item.warehouse)).reduce((sum, item) => sum + item.qty, 0),
     reels: input.reels.get(key) ?? 0,
   }));
   const top = rows.filter((row) => row.sold_month > 0).sort((a, b) => b.sold_month - a.sold_month).slice(0, TOP_SIZE);

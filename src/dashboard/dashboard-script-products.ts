@@ -47,7 +47,7 @@ export const PRODUCT_RENDERERS = String.raw`
     return link;
   }
   function renderProducts(p) {
-    var note = 'продажи и остаток — 1С, все склады; рилсы — «анализ по товару»; нажмите на фото — откроется крупно';
+    var note = 'продажи — 1С, все склады; остаток — INSTAGRAM, Одесса, Galantyle_Сумки, Раса; рилсы — «анализ по товару»; нажмите на фото — откроется крупно';
     var first = card('Топ продаж за день', false, (p && p.day ? span(p.day) + '; ' : '') + note);
     if (failed(first, p)) return;
     table(first, ['Модель', 'Продано за день', 'С начала месяца', 'Остаток', 'Рилсов'], p.top_day.map(function (r) { return [productCell(r.article, r), fmt(r.sold_day), fmt(r.sold_month), fmt(r.stock), fmt(r.reels)]; }));
