@@ -57,6 +57,15 @@ describe('JuniorReplyPlannerService', () => {
     expect(reply.handoff).toBe('none');
   });
 
+  it('shows the open bag with the size, and the question after it', () => {
+    const bag: Product = { ...PRODUCTS[1], key: '8911', photoIds: ['i1', 'i2'], photoTags: [{ colour: 'BLACK', view: 'front' }, { colour: 'RED', view: 'open', sameModel: 'yes' }] };
+    PRODUCTS.push(bag);
+    const { parts } = plan(createPlanner(), { ...REPLY, text: 'Ширина 22 см, висота 13 см 🖤 Як Вам він?', question: '', modelKey: '8911', showInside: true });
+    PRODUCTS.pop();
+
+    expect(parts).toEqual([{ text: 'Ширина 22 см, висота 13 см 🖤' }, { text: 'А так виглядає всередині, на фото інший колір 🌸' }, { attachment: 'url/i2' }, { text: 'Як Вам він?' }]);
+  });
+
   it('never leaves «надсилаю фото» without a photo: a manager is called', () => {
     const { parts, reply } = plan(createPlanner(), { ...REPLY, text: 'Звісно, надсилаю фото 🌸' });
 

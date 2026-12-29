@@ -1,6 +1,7 @@
 import type { PhotoTag, Product, ProductColour, StockItem } from './shop-data.types';
 
 import { isMarkedDown } from './markdown-price';
+import { describeDimensions } from './size-words';
 
 /** `c`: the colour from the file name, only office photos have it. */
 type PhotoRef = { n: number; id: string; c?: string };
@@ -108,7 +109,7 @@ function familyOf(params: { article: string; products: Map<string, Product> }): 
 }
 
 function describeSize(record: SizeRecord): string {
-  return [record.size, record.handle, record.strap].filter((part): part is string => Boolean(part)).join(', ');
+  return [record.size ? describeDimensions(record.size) : null, record.handle, record.strap].filter((part): part is string => Boolean(part)).join(', ');
 }
 
 /**

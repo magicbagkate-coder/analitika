@@ -13,6 +13,11 @@ describe('buildTurnTask', () => {
 });
 
 describe('parseJuniorReply', () => {
+  it('says «фермуар» for «поцілунчик» and «поцілунок» too (rehearsal, 2026-12-29)', () => {
+    expect(parseJuniorReply({ text: 'Клатч із застібкою-поцілунком' }).text).toBe('Клатч із застібкою-фермуаром');
+    expect(parseJuniorReply({ text: 'Застібка у вигляді поцілунчика' }).text).toBe('Застібка у вигляді фермуара');
+  });
+
   it('turns the warehouse word «поцілуйчик» into «фермуар»', () => {
     const reply = parseJuniorReply({ text: 'Застібка-рамка «поцілуйчик» і ремінець 🤎', handoff: 'none' });
 

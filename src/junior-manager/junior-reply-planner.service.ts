@@ -7,6 +7,7 @@ import type { Product } from './shop-data.types';
 
 import { formatProductCard } from './format-product-card';
 import { GREETING_TEXT, MAX_PHOTOS_PER_REPLY, ORDER_ACK_TEXT, VIDEO_CARD_URL } from './junior-manager.constants';
+import { neutralPhotoColour, pickInsidePhoto } from './inside-photo';
 import { photosOfNamedColours } from './named-colour-photos';
 import { orderFormText } from './order-form';
 import { callManagerForPhotos, dropPhotoPromise, photosForPromise, promisesPhoto } from './photo-promise';
@@ -32,7 +33,8 @@ const MAX_REMEMBERED_OFFERS = 4;
 /** Several bags in one shot: under «шоколадна» the grey one stood in front (2026-12-28). */
 const GROUP_VIEW = 'group';
 const MORE_PHOTOS = /(більше|ще|інші|додаткові)\s+фото/i;
-const INSIDE_OF_ANOTHER_COLOUR = 'А так вона виглядає всередині, на фото інший колір 🌸';
+const INSIDE_OF_ANOTHER_COLOUR = 'А так виглядає всередині, на фото інший колір 🌸';
+const OTHER_COLOUR_SAID = /інш(ий|ого|ому) кол/i;
 /** The question belongs after the last photo: «Яка Вам ближче?» once stood both before and after the bags (2026-12-28). */
 const QUESTION = /[^.!?\n\p{Extended_Pictographic}\uFE0F]*\?\s*[\p{Extended_Pictographic}\uFE0F]*/gu;
 
@@ -119,16 +121,23 @@ export class JuniorReplyPlannerService {
       const asking = { ...params.reply, text: dropPhotoPromise(params.reply.text), photosArticle: '', photoNumbers: [] };
       return { reply: asking, parts: [asking.text, asking.text.includes('?') ? '' : (asking.question ?? '')].filter((text) => text.length > 0).map((text) => ({ text })) };
     }
-    const photos = this.photoParts(params);
+    const named = this.photoParts(params);
+    const photos = [...named, ...this.insideParts({ ...params, alreadySending: named.length })];
     const written = photos.length === 0 && promisesPhoto(params.reply.text) ? callManagerForPhotos(params.reply) : params.reply;
     const reply = photos.length > 0 ? this.askAfterPhotos(written) : written;
-    const text: OutgoingPart[] = reply.text.length > 0 ? [{ text: reply.text }] : [];
+    const spoken = neutralPhotoColour({ text: reply.text, meant: this.meantPhotos(params), sent: named.flatMap((part) => ('attachment' in part ? [part.attachment] : [])) });
+    const text: OutgoingPart[] = spoken.length > 0 ? [{ text: spoken }] : [];
     const form: OutgoingPart[] = reply.sendOrderForm ? [{ text: orderFormText(reply.payment) }] : [];
     const ack: OutgoingPart[] = reply.handoff === 'order' ? [{ text: ORDER_ACK_TEXT }] : [];
     // Her separate question used to be lost here: «Який світлий Вам ближче?» was written and never sent (2026-12-28).
     const asksLater = reply.handoff === 'none' && !reply.sendOrderForm && !reply.text.includes('?') && (reply.question ?? '').length > 0;
     const question: OutgoingPart[] = asksLater ? [{ text: reply.question ?? '' }] : [];
     return { reply, parts: [...text, ...photos, ...question, ...form, ...ack] };
+  }
+
+  private meantPhotos(params: PlanParams): string[] {
+    const product = this.knowledge.findProduct(params.reply.photosArticle || params.reply.modelKey || params.modelKey);
+    return product ? params.reply.photoNumbers.flatMap((n) => product.photoIds[n - 1] ?? []).map((id) => this.knowledge.photoUrl(id)) : [];
   }
 
   /** The photos she named; if she only promised them, the code picks them for the bag being discussed. */
@@ -150,6 +159,17 @@ export class JuniorReplyPlannerService {
     const wanted = named.length > 0 ? varyPhotos({ product, numbers: named, wantsMore: MORE_PHOTOS.test(reply.text), isSent }) : [];
     const numbers = this.fewerBeforeForm(reply, wanted.length === 0 && promised ? photosForPromise({ product, isSent }) : wanted);
     return this.withInsideCaption({ parts: this.toAttachments({ chatId, product, numbers }), product, numbers, text: reply.text });
+  }
+
+  /** She asks about the size: the open bag shows what fits in better than numbers (owner's test, 2026-12-29). */
+  private insideParts(params: PlanParams & { alreadySending: number }): OutgoingPart[] {
+    const { reply, chatId } = params;
+    const product = this.knowledge.findProduct(reply.photosArticle || reply.modelKey || params.modelKey);
+    if (!reply.showInside || reply.handoff !== 'none' || reply.sendOrderForm || !product || params.alreadySending >= MAX_PHOTOS_PER_REPLY) return [];
+    const inside = pickInsidePhoto({ product, isSent: (photo) => this.isSent(chatId, photo) });
+    if (!inside) return [];
+    const caption: OutgoingPart[] = inside.isOtherColour && !OTHER_COLOUR_SAID.test(reply.text) ? [{ text: INSIDE_OF_ANOTHER_COLOUR }] : [];
+    return [...caption, ...this.toAttachments({ chatId, product, numbers: [inside.number] })];
   }
 
   /** Too many colours to show, or not all have a photo: she names them and waits for the answer (owner, 2026-12-28). */
@@ -186,7 +206,7 @@ export class JuniorReplyPlannerService {
     const { parts, product, numbers } = params;
     const tags = numbers.map((number) => product.photoTags?.[number - 1]);
     const shown = tags.find((tag) => tag && tag.view !== 'open');
-    if (!shown || /інш(ий|ого|ому) кол/i.test(params.text)) return parts;
+    if (!shown || OTHER_COLOUR_SAID.test(params.text)) return parts;
     return parts.flatMap((part, index): OutgoingPart[] => {
       const tag = tags[index];
       return tag?.view === 'open' && !sameColour(tag.colour, colourWord(shown.colour)) ? [{ text: INSIDE_OF_ANOTHER_COLOUR }, part] : [part];

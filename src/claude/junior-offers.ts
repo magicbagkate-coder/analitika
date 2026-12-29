@@ -15,6 +15,7 @@ export const cleanClientText = (text: string): string =>
     text
       .trim()
       .replace(/«?поцілуйчик[а-яіїєґ]*»?/gi, 'фермуар')
+      .replace(/поцілун(?:чик|ок|к)(ом|а)?(?![а-яіїєґ])/gi, (_, ending?: string) => `фермуар${ending ?? ''}`)
       // «Сумка-клапан» is not a word a client knows (owner, 2026-12-28: «как-то не очень грамотно»).
       .replace(/(с)умк([аиуі])-(клапан|планшет|кошик|боулер|коробк)[а-яіїєґ]*/gi, '$1умочк$2'),
   );

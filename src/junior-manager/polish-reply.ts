@@ -7,11 +7,14 @@ import { askForeignAddress } from './ask-foreign-address';
 import { confirmCandidate } from './confirm-candidate';
 import { correctDispatchDay } from './correct-dispatch-day';
 import { dropPlaceholders } from './drop-placeholders';
+import { dropRepeatedPrice } from './drop-repeated-price';
 import { dropUnclearPronoun } from './drop-unclear-pronoun';
 import { finishOrder } from './finish-order';
 import { fitOffersToWish } from './fit-offers-to-wish';
 import { guardUnknownModel } from './guard-unknown-model';
 import { askBeforeOffering } from './leading-question';
+import { asksSize } from './size-question';
+import { wordSizes } from './size-words';
 import { softenEarlyClose } from './soften-early-close';
 
 /** `candidate`: the bag the recognition took her new photo for, but not surely. */
@@ -31,5 +34,6 @@ export function polishReply(params: PolishParams): { reply: JuniorReply; strippe
   const addressed = askForeignAddress({ reply: asked, clientText: said.client, lastClientText, shopTexts: said.shop });
   const softened = softenEarlyClose({ reply: fitOffersToWish({ reply: addressed, clientText: said.client }), clientText: said.client, lastClientText });
   const dated = correctDispatchDay({ reply: softened, lastClientText, now: new Date() });
-  return { reply: finishOrder({ reply: dated, lastClientText }), stripped: guarded.stripped };
+  const finished = finishOrder({ reply: dropRepeatedPrice({ reply: dated, lastClientText, said, offeredKeys }), lastClientText });
+  return { reply: { ...wordSizes(finished), showInside: asksSize(lastClientText) }, stripped: guarded.stripped };
 }
