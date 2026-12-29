@@ -21,6 +21,11 @@ describe('finishOrder', () => {
     ['Наложеним можна?', 'не хочу повну передплату', 'на рахунок або при отриманні', 'беру'].forEach((text) => expect(paymentFor(text)).toBeUndefined());
   });
 
+  it('does not say «оформлюємо замовлення» again when it was her question (owner, 2026-12-29)', () => {
+    expect(finishOrder({ reply: reply('Чудово, оформлюємо замовлення 🌸'), lastClientText: 'так', wasOffered: true }).text).toBe('Чудово 💗');
+    expect(finishOrder({ reply: reply('Відправимо завтра 🌸 Оформлюємо замовлення 🌸'), lastClientText: 'так, а коли?', wasOffered: true }).text).toBe('Відправимо завтра 🌸');
+  });
+
   it('leaves other replies alone', () => {
     const other = reply('Давайте оформимо?', false);
     expect(finishOrder({ reply: other, lastClientText: '' })).toBe(other);

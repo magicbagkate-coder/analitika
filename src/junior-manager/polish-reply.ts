@@ -4,8 +4,10 @@ import type { Product } from './shop-data.types';
 
 import { answerUnknownPhoto } from './answer-unknown-photo';
 import { askForeignAddress } from './ask-foreign-address';
+import { closeReadyClient, countOrderOffers } from './close-ready-client';
 import { confirmCandidate } from './confirm-candidate';
 import { correctDispatchDay } from './correct-dispatch-day';
+import { dropDeliveryPrice } from './drop-delivery-price';
 import { dropPlaceholders } from './drop-placeholders';
 import { dropRepeatedPrice } from './drop-repeated-price';
 import { dropUnclearPronoun } from './drop-unclear-pronoun';
@@ -33,7 +35,8 @@ export function polishReply(params: PolishParams): { reply: JuniorReply; strippe
   const asked = askBeforeOffering({ reply: checked, clientText: said.client, shopTexts: said.shop, hasOffered, modelKnown: modelKnown || said.hasPhoto });
   const addressed = askForeignAddress({ reply: asked, clientText: said.client, lastClientText, shopTexts: said.shop });
   const softened = softenEarlyClose({ reply: fitOffersToWish({ reply: addressed, clientText: said.client }), clientText: said.client, lastClientText });
-  const dated = correctDispatchDay({ reply: softened, lastClientText, now: new Date() });
-  const finished = finishOrder({ reply: dropRepeatedPrice({ reply: dated, lastClientText, said, offeredKeys }), lastClientText });
-  return { reply: { ...wordSizes(finished), showInside: asksSize(lastClientText) }, stripped: guarded.stripped };
+  const closed = closeReadyClient({ reply: softened, clientText: said.client, lastClientText, shopTexts: said.shop, modelKnown });
+  const dated = correctDispatchDay({ reply: closed, lastClientText, now: new Date() });
+  const finished = finishOrder({ reply: dropRepeatedPrice({ reply: dated, lastClientText, said, offeredKeys }), lastClientText, wasOffered: countOrderOffers(said.shop) > 0 });
+  return { reply: { ...wordSizes(dropDeliveryPrice(finished)), showInside: asksSize(lastClientText) }, stripped: guarded.stripped };
 }

@@ -6,17 +6,19 @@ import { SENTENCE_BREAK } from './drop-placeholders';
 const BUYING = /хочу\s+(її|цю|його|цей|придб|куп|замов|взят|оформ|заказ|приобр)|(^|[^а-яіїєґ])(беру|візьму|возьму|куплю|купую|замовляю|заказываю)(?![а-яіїєґ])|оформ(іть|ить|ляй|люй|ляєм|люєм|ити)|(як|можна|як можна|как|можно)\s+(її\s+|цю\s+|ее\s+|её\s+)?(замовити|придбати|купити|заказать|купить|оформити)|готова\s+(замов|оплат|внести|купити)/i;
 /** A question about how to pay is a step to buying too: «Наложеним можна?» (owner, 2026-12-23: «человек уже готов купить, вот здесь можно закрывать»). */
 const PAYING = /нал[ао]ж|накладен|накладн|при отриманн|при получен|післяплат|перед?о?плат|предоплат|частинами|частями|реквізит|реквизит|(як|как)\s+(можна\s+|можно\s+)?оплатит/i;
+/** «Гарно, думаю підходить»: she has chosen (owner, 2026-12-29); «чи підходить для ноутбука?» is a question about the bag. */
+const SUITS = /(?<!(?:^|[^а-яіїєґ])(?:не|чи|ли)\s)(?:підходить|подходит|влаштовує|устраивает)(?!\s+(?:для|під|под|на|чи|ли|до|к)(?![а-яіїєґ]))/i;
 /** The closing question of a reply: «Оформлюємо для Вас синю?», «Бажаєте замовити?». */
 const CLOSING_QUESTION = /[^.!?\n\p{Extended_Pictographic}\uFE0F]*(?:оформл|оформит|оформим|оформля|замовити|замовляємо)[^.!?\n]*\?/giu;
 /** «Так», «давайте» after her offer to place the order. */
-const AGREES = /(^|[^а-яіїєґ])(так|да|давай|давайте|добре|хорошо|ок|окей|гаразд|згодна|согласна|хочу)(?![а-яіїєґ])/i;
+const AGREES = /(^|[^а-яіїєґ])(так|да|давай|давайте|добре|хорошо|ок|окей|гаразд|згодна|согласна|хочу|нормально)(?![а-яіїєґ])/i;
 const ORDER_STATEMENT = /оформл|оформим|оформит|анкет/i;
 const OPEN_QUESTION = 'Як Вам ця модель?';
 /** «Кремовий гарний, які умови доставки?» was answered with «Як Вам ця модель?» (owner's test, 2026-12-28). */
 const ALREADY_LIKES = /гарн|подоба|нрав|красив|клас(на|ний|но)|супер|чудов/i;
 const NEXT_QUESTION = 'Можливо, маєте ще запитання?';
 
-export const saysBuying = (clientText: string): boolean => BUYING.test(clientText) || PAYING.test(clientText);
+export const saysBuying = (clientText: string): boolean => [BUYING, PAYING, SUITS].some((sign) => sign.test(clientText));
 
 /** «Мені чорна подобається» got the order form at once (rehearsal, 2026-12-28): liking a bag is not buying it. */
 function holdOrderForm(params: { reply: JuniorReply; open: string }): JuniorReply {

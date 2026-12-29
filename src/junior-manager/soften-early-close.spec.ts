@@ -33,6 +33,11 @@ describe('softenEarlyClose', () => {
     ['Гарна, давайте, по повній передплаті', 'беру', 'так'].forEach((text) => expect(softenEarlyClose({ reply: written, clientText: text, lastClientText: text }).sendOrderForm).toBe(true));
   });
 
+  it('hears that the bag suits her, but not a question whether it does (2026-12-29)', () => {
+    ['Гарно, думаю підходить?', 'мене влаштовує', 'так, подходит'].forEach((text) => expect(saysBuying(text)).toBe(true));
+    ['не підходить', 'чи підходить для ноутбука?', 'підходить під А4?'].forEach((text) => expect(saysBuying(text)).toBe(false));
+  });
+
   it('does not take a plain question for a wish to buy', () => {
     ['яка ціна?', 'Доставка за кордон є?', 'я подумаю', 'Можна фото всередині?'].forEach((text) => expect(saysBuying(text)).toBe(false));
   });

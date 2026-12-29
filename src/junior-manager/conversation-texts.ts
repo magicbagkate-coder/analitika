@@ -2,6 +2,9 @@ import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages
 
 import { GREETING_MARKER } from './junior-manager.constants';
 
+/** Two spaces in «при  отриманні» once hid that she was buying (owner's test, 2026-12-29). */
+const plainText = (message: ChatMessage): string => (message.text ?? '').replace(/\s+/g, ' ').trim();
+
 export type ConversationTexts = { client: string; shop: string[]; hasPhoto: boolean };
 
 /** What both sides wrote in this conversation, from her message that caused the greeting: a wish to buy said two messages ago still counts. */
@@ -13,11 +16,11 @@ export function readConversationTexts(messagesNewestFirst: ChatMessage[], client
   const current = greeting === -1 || before === -1 ? messagesNewestFirst : messagesNewestFirst.slice(0, before);
   const shop = greeting === -1 ? messagesNewestFirst : messagesNewestFirst.slice(0, greeting);
   return {
-    client: current.filter(isClient).map((message) => message.text ?? '').join(' / '),
+    client: current.filter(isClient).map(plainText).join(' / '),
     hasPhoto: current.some((message) => isClient(message) && message.messageType === 'image'),
     shop: shop.filter((message) => !isClient(message)).map((message) => message.text ?? ''),
   };
 }
 
 /** Everything the given messages say, as one line. */
-export const joinTexts = (messages: ChatMessage[]): string => messages.map((message) => message.text ?? '').join(' ');
+export const joinTexts = (messages: ChatMessage[]): string => messages.map(plainText).join(' ');
