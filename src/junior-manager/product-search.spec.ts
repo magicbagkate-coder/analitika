@@ -31,4 +31,10 @@ describe('searchProducts', () => {
     const bag = { ...product({ key: 'Y2695', names: ['BALINA планшет ручка плетена бордо шкіра'], price: 3500 }), look: 'М\u0027яка сумка-кісет зі шнурком, жата шкіра. Слова: кісет, мішок, ручка-коса' };
     expect(searchProducts({ products: [product({ key: 'M1103', names: ['сумка кросбоді'], price: 3600 }), bag], query: 'кісет мішок шнурок' }).map((found) => found.key)).toEqual(['Y2695']);
   });
+
+  it('puts a bag with a photo of the colour she named before an equal one without it (2026-12-29)', () => {
+    const white = (key: string, tagged: boolean): Product => ({ key, title: '', names: ['клатч білий шкіра'], price: 2800, size: null, colours: [{ variant: `${key} WHITE`, available: 1, name: 'клатч білий шкіра' }], photoIds: ['p'], photoTags: [tagged ? { colour: 'WHITE', view: 'front' } : null] });
+
+    expect(searchProducts({ products: [white('A1', false), white('B2', true)], query: 'білий клатч' }).map((product) => product.key)).toEqual(['B2', 'A1']);
+  });
 });

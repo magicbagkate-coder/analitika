@@ -89,10 +89,25 @@ describe('JuniorReplyPlannerService', () => {
   });
 
   it('does not say how many bags there are, as some may be dropped', () => {
-    expect(plan(createPlanner(), { ...REPLY, text: 'Підібрала для Вас три варіанти 💗', offers: [offer('M1200')] }).parts[0]).toEqual({ text: 'Показую, що є гарного 🌸' });
+    expect(plan(createPlanner(), { ...REPLY, text: 'Підібрала для Вас три варіанти 💗', offers: [offer('M1200')] }).parts[0]).toEqual({ text: 'Підібрала для Вас 🌸' });
   });
 
   it('does not open with «кілька» twice (2026-12-28)', () => {
-    expect(plan(createPlanner(), { ...REPLY, text: 'Шоколадних у нас кілька гарних 🌸 Ось кілька варіантів на кожен день.', offers: [offer('M1200')] }).parts[0]).toEqual({ text: 'Показую, що є гарного 🌸' });
+    expect(plan(createPlanner(), { ...REPLY, text: 'Шоколадних у нас кілька гарних 🌸 Ось кілька варіантів на кожен день.', offers: [offer('M1200')] }).parts[0]).toEqual({ text: 'Підібрала для Вас 🌸' });
+  });
+
+  it('keeps the opening and drops only the sentence that counts the bags (2026-12-29)', () => {
+    expect(plan(createPlanner(), { ...REPLY, text: 'Чудово, на свято підберу щось світле 🌸 Ось три варіанти — і клатчі, і кросбоді.', offers: [offer('M1200')] }).parts[0]).toEqual({ text: 'Чудово, на свято підберу щось світле 🌸' });
+  });
+
+  it('shows a bag for a party on the model', () => {
+    expect(plan(createPlanner(), { ...REPLY, isFestive: true, offers: [offer('C1157H')] }).parts).toContainEqual({ attachment: 'url/c2' });
+  });
+
+  it('does not suggest a bag she has just seen while there is a new one', () => {
+    const planner = createPlanner();
+    plan(planner, { ...REPLY, offers: [offer('C1157H')] });
+
+    expect(plan(planner, { ...REPLY, offers: [offer('C1157H'), offer('M1200')] }).parts.filter((part) => 'attachment' in part)).toEqual([{ attachment: 'url/m1' }]);
   });
 });

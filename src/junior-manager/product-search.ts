@@ -1,10 +1,15 @@
 import type { Product } from './shop-data.types';
 
+import { colourFamilies } from './offer-colour';
+import { colourWord, photosOfColour } from './photo-menu';
+
 export type SearchProductsParams = { products: Product[]; query: string; maxPrice?: number; inStockOnly?: boolean; limit?: number };
 
 const DEFAULT_LIMIT = 8;
 const ARTICLE_HIT = 10;
 const WORD_HIT = 1;
+/** Less than a word: only decides between equals. */
+const SHOWABLE_COLOUR = 0.5;
 
 const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
 const words = (text: string): string[] => text.toLowerCase().split(/[^0-9a-zа-яіїєґ'’,./]+/i).map((word) => word.replace(/^[,./]+|[,./]+$/g, '')).filter((word) => word.length >= 3);
@@ -22,6 +27,12 @@ function scoreProduct(product: Product, query: string): number {
   return articleHit + wordHits;
 }
 
+/** The bag is in stock in a colour she named and has a photo of it: white clutches without photos came first, and only beige ones were shown (2026-12-29). */
+function hasShowableColour(product: Product, query: string): boolean {
+  const wanted = colourFamilies(query);
+  return product.colours.some((colour) => colour.available > 0 && wanted.some((family) => family.stock.test(colour.name ?? '')) && photosOfColour(product, colourWord(colour.variant)).length > 0);
+}
+
 /**
  * Finds models for the agent by article or by words (kind, colour, material, brand). Out-of-stock models are left
  * out unless asked: the agent must never offer what is gone (owner, 2026-12-08).
@@ -34,6 +45,7 @@ export function searchProducts(params: SearchProductsParams): Product[] {
     .filter((product) => params.maxPrice === undefined || product.price === null || product.price <= params.maxPrice)
     .map((product) => ({ product, score: scoreProduct(product, params.query) }))
     .filter((item) => item.score > 0)
+    .map((item) => (hasShowableColour(item.product, params.query) ? { ...item, score: item.score + SHOWABLE_COLOUR } : item))
     .sort((first, second) => second.score - first.score)
     .slice(0, params.limit ?? DEFAULT_LIMIT)
     .map((item) => item.product);

@@ -35,4 +35,11 @@ describe('findOfferColour', () => {
     expect(find('COFFEE', 'Сумочка через плече')).toBe('C1025H COFFEE_УЦІНКА');
     expect(find('', 'Сумочка через плече')).toBe('C1025H L.GREY');
   });
+
+  it('believes either half of a double colour (2026-12-29: «сіро-бежевий» about a bag that is «бежевий» in 1С)', () => {
+    const taupe: Product = { ...PRODUCT, key: '6083', colours: [{ variant: '6083 TAUPE', available: 6, name: 'BALINA клатч плетіння бежевий шкіра 6083 TAUPE' }], photoIds: ['t'], photoTags: [{ colour: 'TAUPE', view: 'front' }] };
+
+    expect(findOfferColour({ product: taupe, wanted: 'TAUPE', text: 'Сіро-бежевий клатч на свято' })?.variant).toBe('6083 TAUPE');
+    expect(findOfferColour({ product: taupe, wanted: 'TAUPE', text: 'Чорний клатч' })).toBeUndefined();
+  });
 });

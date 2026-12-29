@@ -25,7 +25,7 @@ export const OFFERS_SCHEMA = {
   items: {
     type: 'object',
     properties: {
-      text: { type: 'string', description: 'One or two short, natural sentences in correct Ukrainian about THIS bag only, the way a friendly manager writes, ending with the price, 20 words at most, one detail. Not a stock line with dashes and commas. Example: "Замшева сумочка шоколадного кольору, закривається на поворотний замочок 🤎 Вартість 2800 грн". Add the size only if she asked about size or what fits. No promise of a photo.' },
+      text: { type: 'string', description: 'One or two short, natural sentences in correct Ukrainian about THIS bag only, the way a friendly manager writes, naming its colour and one detail, ending with the price, 20 words at most. Check the grammar ("дві ручки", not "два ручки"). Not a stock line with dashes and commas. Example: "Замшева сумочка шоколадного кольору, закривається на поворотний замочок 🤎 Вартість 2800 грн". Add the size only if she asked about size or what fits. No promise of a photo.' },
       article: { type: 'string', description: 'Model key from search_products.' },
       colour: { type: 'string', description: 'Colour word of the in-stock variant to show, as in the card: "BLACK", "D.APRICOT".' },
     },

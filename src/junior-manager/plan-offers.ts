@@ -10,7 +10,9 @@ import { colourWord, photosOfColour } from './photo-menu';
 /** An offer ready to go out: its text and the photo number that follows it (null when the model has no photo of that colour). */
 export type PlannedOffer = { text: string; product: Product; photoNumber: number | null };
 
-type PlanParams = { offers: JuniorOffer[]; findProduct: (key: string) => Product | null; isSent: (photo: string) => boolean };
+type CheckedOffer = PlannedOffer & { wasShown: boolean };
+
+type PlanParams = { offers: JuniorOffer[]; wornFirst?: boolean; findProduct: (key: string) => Product | null; isSent: (photo: string) => boolean };
 
 const EMPTY_REPLY: JuniorReply = { text: '', modelKey: '', photosArticle: '', photoNumbers: [], sendOrderForm: false, handoff: 'none', handoffReason: '' };
 
@@ -18,15 +20,25 @@ const MAX_SHOWN = 3;
 
 export const photoMark = (product: Product, number: number): string => `${product.key}#${number}`;
 
-function planOffer(params: { offer: JuniorOffer; findProduct: PlanParams['findProduct']; isSent: PlanParams['isSent'] }): PlannedOffer | null {
+/** For a party the bag is shown on the model (2026-12-29); a phone photo in jeans is no better than the bag itself. */
+function putWornFirst(product: Product, numbers: number[]): number[] {
+  const isWorn = (number: number): boolean => {
+    const tag = product.photoTags?.[number - 1];
+    return tag?.view === 'on_model' && tag.office !== true;
+  };
+  return [...numbers.filter(isWorn), ...numbers.filter((number) => !isWorn(number))];
+}
+
+function planOffer(params: { wornFirst?: boolean; offer: JuniorOffer; findProduct: PlanParams['findProduct']; isSent: PlanParams['isSent'] }): CheckedOffer | null {
   const product = params.findProduct(params.offer.article);
   const colour = product ? findOfferColour({ product, wanted: params.offer.colour, text: params.offer.text }) : undefined;
   if (!product || !colour) return null;
   const clean = dropPlaceholders({ ...EMPTY_REPLY, text: params.offer.text });
   if (clean.handoff !== 'none') return null;
-  const photos = photosOfColour(product, colourWord(colour.variant));
+  const found = photosOfColour(product, colourWord(colour.variant));
+  const photos = params.wornFirst ? putWornFirst(product, found) : found;
   const photoNumber = photos.find((number) => !params.isSent(photoMark(product, number))) ?? null;
-  return { text: correctOfferPrice({ text: clean.text, product, colour }), product, photoNumber };
+  return { text: correctOfferPrice({ text: clean.text, product, colour }), product, photoNumber, wasShown: photos.some((number) => params.isSent(photoMark(product, number))) };
 }
 
 /**
@@ -35,8 +47,11 @@ function planOffer(params: { offer: JuniorOffer; findProduct: PlanParams['findPr
  * предлагает, пусть сразу отправляет фотографии»).
  */
 export function planOffers(params: PlanParams): PlannedOffer[] {
-  const planned = params.offers.map((offer) => planOffer({ ...params, offer })).filter((offer): offer is PlannedOffer => offer !== null);
+  const planned = params.offers.map((offer) => planOffer({ ...params, offer })).filter((offer): offer is CheckedOffer => offer !== null);
   const unique = planned.filter((offer, index) => planned.findIndex((other) => other.product.key === offer.product.key && other.photoNumber === offer.photoNumber) === index);
   const withPhoto = unique.filter((offer) => offer.photoNumber !== null);
-  return (withPhoto.length > 0 ? withPhoto : unique).slice(0, MAX_SHOWN);
+  // «А є ще?» once brought back a bag she had just seen (rehearsal, 2026-12-29).
+  const fresh = withPhoto.filter((offer) => !offer.wasShown);
+  const best = [fresh, withPhoto, unique].find((list) => list.length > 0) ?? [];
+  return best.slice(0, MAX_SHOWN).map(({ text, product, photoNumber }) => ({ text, product, photoNumber }));
 }

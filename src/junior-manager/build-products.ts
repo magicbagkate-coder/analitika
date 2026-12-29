@@ -2,7 +2,8 @@ import type { PhotoTag, Product, ProductColour, StockItem } from './shop-data.ty
 
 import { isMarkedDown } from './markdown-price';
 
-type PhotoRef = { n: number; id: string };
+/** `c`: the colour from the file name, only office photos have it. */
+type PhotoRef = { n: number; id: string; c?: string };
 type PhotoIndex = { [key: string]: PhotoRef[] };
 type SizeRecord = { article: string; size: string | null; handle: string | null; strap: string | null };
 type SaleItem = { variant: string; salePrice: number };
@@ -92,9 +93,11 @@ function isSeparateArticle(params: { model: string; key: string; stockModels: Se
 }
 
 /** The tag of one catalogue photo, or null while it is not tagged. */
-function tagOf(params: { tags: BuildProductsParams['photoTags']; article: string; number: number }): PhotoTag | null {
-  const tag = params.tags?.[params.article]?.[String(params.number)];
-  return tag ? { colour: tag.c, view: tag.v, sameModel: tag.m } : null;
+function tagOf(params: { tags: BuildProductsParams['photoTags']; article: string; photo: PhotoRef }): PhotoTag | null {
+  const tag = params.tags?.[params.article]?.[String(params.photo.n)];
+  if (!tag) return null;
+  const seen: PhotoTag = { colour: tag.c, view: tag.v, sameModel: tag.m };
+  return params.photo.c === undefined ? seen : { ...seen, office: true };
 }
 
 /** A size written for "G07" belongs to the models G07.355, G07.285 ...: the record's article followed by a dot, a dash or a space. */
@@ -132,7 +135,7 @@ export function buildProducts(params: BuildProductsParams): Product[] {
     if (existing) return existing;
     const catalogPrice = params.catalogPrices[key]?.price;
     const agreed = !params.onecPrices && catalogPrice !== undefined && params.invoicePrices[key] === catalogPrice ? catalogPrice : null;
-    const created: Product = { key, title: '', names: [], price: agreed, size: null, colours: [], photoIds: (params.photos[key] ?? []).map((photo) => photo.id), photoTags: (params.photos[key] ?? []).map((photo) => tagOf({ tags: params.photoTags, article: key, number: photo.n })) };
+    const created: Product = { key, title: '', names: [], price: agreed, size: null, colours: [], photoIds: (params.photos[key] ?? []).map((photo) => photo.id), photoTags: (params.photos[key] ?? []).map((photo) => tagOf({ tags: params.photoTags, article: key, photo })) };
     products.set(key, created);
     return created;
   };

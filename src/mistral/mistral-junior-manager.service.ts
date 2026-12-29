@@ -19,6 +19,8 @@ const MISTRAL_URL = 'https://api.mistral.ai/v1/chat/completions';
 /** The account's limit is 120 requests a minute (read from the answer's headers, 2026-12-28). */
 const REQUESTS_PER_MINUTE = { limit: 110, windowMs: 60_000 };
 const MAX_STEPS = 8;
+/** Enough for all her suggestions: with 300 the log hid which bag the checks had dropped (2026-12-29). */
+const LOGGED_CHARS = 1500;
 const REQUEST_TIMEOUT_MS = 90_000;
 /** $ per million tokens for DeepSeek V4.1 Flash on Mistral (docs.mistral.ai/inference/pricing, read 2026-12-14). */
 const RATES = { input: 0.3, cached: 0.007, output: 1.2 };
@@ -55,7 +57,7 @@ export class MistralJuniorManagerService {
       const message = response.choices?.[0]?.message;
       if (!message) throw new Error(`Mistral ${model} returned no message`);
       const calls = message.tool_calls ?? [];
-      calls.forEach((call) => this.logger.log(`Alina tool ${call.function.name}: ${call.function.arguments.slice(0, 300)}`));
+      calls.forEach((call) => this.logger.log(`Alina tool ${call.function.name}: ${call.function.arguments.slice(0, LOGGED_CHARS)}`));
       const reply = calls.find((call) => call.function.name === REPLY_TOOL);
       if (reply) {
         this.logger.log(`Alina turn cost ≈ $${costUsd.toFixed(4)} (${step + 1} steps, ${model}, without the recognition)`);

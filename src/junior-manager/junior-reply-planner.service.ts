@@ -26,7 +26,7 @@ const COUNT = /(^|[^а-яіїєґ])(дв[аіо]|обидв[аі]|три|трь�
 const CLUMSY = /кілька[^]*кілька|кілька гарних(?!\s+[а-яіїєґ])/i;
 const MAX_INTRO = 70;
 const SENTENCE_BREAK = /(?<=[.!?…\p{Extended_Pictographic}])\s+/u;
-const NEUTRAL_INTRO = 'Показую, що є гарного 🌸';
+const NEUTRAL_INTRO = 'Підібрала для Вас 🌸';
 const NOTHING_TO_OFFER = 'Підберу для Вас гарні варіанти і одразу надішлю фото 🌸';
 const MAX_REMEMBERED_OFFERS = 4;
 /** Several bags in one shot: under «шоколадна» the grey one stood in front (2026-12-28). */
@@ -85,7 +85,7 @@ export class JuniorReplyPlannerService {
   /** The bag, its photo, the next bag, its photo, and one question at the end (owner, 2026-12-28). */
   private planSuggestions(params: PlanParams): PlannedReply {
     const { chatId } = params;
-    const offers = planOffers({ offers: params.reply.offers ?? [], findProduct: (key) => this.knowledge.findProduct(key), isSent: (photo) => this.isSent(chatId, photo) });
+    const offers = planOffers({ offers: params.reply.offers ?? [], wornFirst: params.reply.isFestive === true, findProduct: (key) => this.knowledge.findProduct(key), isSent: (photo) => this.isSent(chatId, photo) });
     const chosen = { ...params.reply, modelKey: '', photosArticle: '', photoNumbers: [] };
     if (offers.length === 0) {
       this.logger.warn(`Alina suggested bags that are not in stock or not known in chat ${chatId}: ${(params.reply.offers ?? []).map((offer) => `${offer.article} ${offer.colour}`).join(', ')}`);
@@ -95,14 +95,23 @@ export class JuniorReplyPlannerService {
     const bags = offers.flatMap((offer): OutgoingPart[] => [{ text: offer.text }, ...(offer.photoNumber === null ? [] : this.toAttachments({ chatId, product: offer.product, numbers: [offer.photoNumber] }))]);
     const reply = offers.some((offer) => offer.photoNumber !== null) ? chosen : callManagerForPhotos(chosen);
     const statement = reply.text.replace(QUESTION, '').trim();
-    const short = statement.length > MAX_INTRO ? statement.split(SENTENCE_BREAK)[0] : statement;
-    const introText = COUNT.test(statement) || CLUMSY.test(statement) ? NEUTRAL_INTRO : short;
+    const introText = this.shortIntro(statement);
     const intro: OutgoingPart[] = introText.length > 0 ? [{ text: introText }] : [];
     // Her question once named a bag that had been dropped («…чи багет?», 2026-12-28): then the neutral one goes out.
     const allShown = offers.length === (params.reply.offers ?? []).length;
     const neutral = offers.length === 1 ? ONE_OFFER_CLOSING : OFFERS_CLOSING;
     const closing = allShown && reply.question ? reply.question : neutral;
     return { reply, parts: [...intro, ...bags, { text: closing }] };
+  }
+
+  /** Only the sentence that counts the bags is dropped: «Чудово, на свято підберу щось світле 🌸» before it is a good opening (2026-12-29). */
+  private shortIntro(statement: string): string {
+    if (statement.length === 0) return '';
+    if (CLUMSY.test(statement)) return NEUTRAL_INTRO;
+    const kept = statement.split(SENTENCE_BREAK).filter((sentence) => !COUNT.test(sentence));
+    if (kept.length === 0) return NEUTRAL_INTRO;
+    const joined = kept.join(' ');
+    return joined.length > MAX_INTRO ? kept[0] : joined;
   }
 
   private planAnswer(params: PlanParams): PlannedReply {

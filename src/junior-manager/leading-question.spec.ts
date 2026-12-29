@@ -30,6 +30,23 @@ describe('askBeforeOffering', () => {
     expect(ask('чорна', { modelKnown: true })).toBe(REPLY);
   });
 
+  it('asks which light colour and how to carry it for a party (2026-12-29)', () => {
+    expect(ask('Вітаю, чи є щось світле в наявності? на корпоратив').text).toBe('Світла сумочка на свято — дуже гарно 💗 Вам ближче біла, бежева чи світло-сіра? І що зручніше: клатч у руку чи невеличка через плече?');
+    expect(ask('Потрібна чорна сумка на весілля').text).toBe('На свято підберу щось особливе 💗 Що зручніше: клатч у руку чи невеличка через плече?');
+    expect(ask('Клатч на випускний').text).toBe('На свято підберу щось особливе 💗 Який колір розглядаєте?');
+    expect(ask('Є щось темне?').text).toContain('чорна, шоколадна чи бордова');
+    expect(ask('білий клатч на свято')).toBe(REPLY);
+    expect(ask('щось світле', { shopTexts: ['Вам ближче біла, бежева чи світло-сіра?'] })).toBe(REPLY);
+  });
+
+  it('rewrites her own question about «щось світле», but not an answer about the delivery (2026-12-29)', () => {
+    const own = { ...REPLY, offers: [], text: 'Світлих дуже гарно 💗 Який колір?' };
+    const run = (clientText: string): string => askBeforeOffering({ reply: own, clientText, shopTexts: [], hasOffered: false, modelKnown: false }).text;
+
+    expect(run('чи є щось світле?')).toContain('біла, бежева чи світло-сіра');
+    expect(run('чи є щось світле і яка доставка?')).toBe(own.text);
+  });
+
   it('leaves an answer without suggestions alone', () => {
     const plain = { ...REPLY, offers: [] };
 
