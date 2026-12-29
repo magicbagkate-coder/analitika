@@ -1,6 +1,7 @@
 import type { Product, ProductColour } from './shop-data.types';
 
 import { describeMarkdown } from './markdown-price';
+import { describeCapacity } from './must-fit';
 import { formatPhotoMenu } from './photo-menu';
 import { describeProductionCountry } from './production-country';
 
@@ -41,6 +42,7 @@ export function formatProductCard(product: Product): string {
     isHimawari(product) ? HIMAWARI_MATERIAL : '',
     describeProductionCountry(product),
     `Розмір: ${product.size ?? 'невідомий — не вигадуй'}`,
+    describeCapacity(product),
     describeArticles(product),
     `Кольори в наявності: ${colours}`,
     formatPhotoMenu(product),

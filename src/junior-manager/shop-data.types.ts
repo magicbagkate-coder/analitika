@@ -23,6 +23,8 @@ export type Product = {
   photoTags?: (PhotoTag | null)[];
   /** Arrival-group photos of the model: used only to recognise it, never sent to a client. */
   recognitionFiles?: string[];
+  /** The size as the staff wrote it, «16/9,5/23 см»: a reel shows the same numbers and the model is found by them. */
+  sizeRecord?: string;
   /** How the model looks (silhouette, handles, texture, synonyms), made once from its photos: the 1С name often says nothing of it (a drawstring bag is «планшет»). */
   look?: string;
   /** What the model is for and what it has (a luggage-handle strap, a laptop pocket…), from the shop site (owner, 2026-12-16): «model_features.json». */

@@ -14,7 +14,9 @@ const HANDOFFS: JuniorHandoff[] = ['none', 'order', 'manager'];
 /** With offers, `text` opens the answer, each offer follows with its photo, and `question` closes it. */
 /** How the client chose to pay; without it the order form asks her. */
 export type OrderPayment = 'full' | 'on-delivery';
-export type JuniorReply = { text: string; offers?: JuniorOffer[]; /** Set by the code: she needs a bag for a party. */ isFestive?: boolean; /** Set by the code: she asks about the size, the open bag is shown with the answer. */ showInside?: boolean; question?: string; modelKey: string; photosArticle: string; photoNumbers: number[]; sendOrderForm: boolean; payment?: OrderPayment; handoff: JuniorHandoff; handoffReason: string };
+/** The sides in cm a bag must have for what she carries; `inches` of her laptop when it is one. */
+export type FitNeed = { long: number; short: number; inches?: number };
+export type JuniorReply = { text: string; offers?: JuniorOffer[]; /** Set by the code: she needs a bag for a party. */ isFestive?: boolean; /** Set by the code: she asks about the size, the open bag is shown with the answer. */ showInside?: boolean; /** Set by the code: what the suggested bags must hold. */ mustFit?: FitNeed; question?: string; modelKey: string; photosArticle: string; photoNumbers: number[]; sendOrderForm: boolean; payment?: OrderPayment; handoff: JuniorHandoff; handoffReason: string };
 export type ReplyInput = { text?: unknown; offers?: unknown; question?: unknown; modelKey?: unknown; photosArticle?: unknown; photoNumbers?: unknown; sendOrderForm?: unknown; handoff?: unknown; handoffReason?: unknown };
 
 /** What one turn tells the model about the conversation; the same words whichever model writes the reply (2026-12-14). */

@@ -138,7 +138,7 @@ export class JuniorManagerChatService implements OnModuleInit {
       offeredModels: this.planner.describeOffered({ chatId: chat.id, knownKey: this.modelByChat.get(chat.id) ?? '' }),
       playbooks: selectPlaybooks({ similar, playbooks: this.knowledge.getData().playbooks }),
       clientImages,
-      lookup,
+      lookup: (params) => this.lookup({ ...params, wish: readConversationTexts(messages, clientId).client }),
       previews,
       // Without her photo the strongest model has nothing to look at: no call, no cost.
       escalations: {
@@ -231,8 +231,8 @@ export class JuniorManagerChatService implements OnModuleInit {
     return findSimilarReplies({ exchanges: this.knowledge.getData().exchanges, clientText: joinTexts(clientMessages), limit: SIMILAR_REPLIES });
   }
 
-  private lookup(params: { query: string; maxPrice?: number }): string {
-    const found = searchProducts({ products: this.knowledge.getData().products, query: params.query, maxPrice: params.maxPrice });
+  private lookup(params: { query: string; maxPrice?: number; wish?: string }): string {
+    const found = searchProducts({ products: this.knowledge.getData().products, ...params });
     return found.length === 0 ? 'Нічого не знайдено в наявності.' : found.map(formatProductCard).join('\n\n');
   }
 

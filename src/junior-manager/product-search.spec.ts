@@ -32,6 +32,20 @@ describe('searchProducts', () => {
     expect(searchProducts({ products: [product({ key: 'M1103', names: ['сумка кросбоді'], price: 3600 }), bag], query: 'кісет мішок шнурок' }).map((found) => found.key)).toEqual(['Y2695']);
   });
 
+  it('finds a model by the size written on a reel, though the card says it in words (2026-12-29)', () => {
+    const bag: Product = { ...product({ key: 'Q6185', names: ['бочонок'], price: 3600 }), size: 'ширина 23 см, висота 16 см, глибина 9,5 см', sizeRecord: '16/9,5/23 см' };
+    expect(searchProducts({ products: [...products, bag], query: '16/9,5/23' }).map((found) => found.key)).toEqual(['Q6185']);
+  });
+
+  it('leaves out what a laptop does not fit in, but not a model asked for by its article', () => {
+    const small: Product = { ...product({ key: 'C0835B', names: ['сумка бочонок шкіра'], price: 2950 }), size: 'ширина 25 см, висота 16 см' };
+    const big: Product = { ...product({ key: 'C1157H', names: ['сумка шопер шкіра'], price: 3600 }), size: 'ширина 38 см, висота 37 см' };
+    const find = (query: string): string[] => searchProducts({ products: [small, big], query, wish: 'під ноутбук 15,6' }).map((found) => found.key);
+
+    expect(find('сумка шкіра')).toEqual(['C1157H']);
+    expect(find('C0835B')).toEqual(['C0835B']);
+  });
+
   it('puts a bag with a photo of the colour she named before an equal one without it (2026-12-29)', () => {
     const white = (key: string, tagged: boolean): Product => ({ key, title: '', names: ['клатч білий шкіра'], price: 2800, size: null, colours: [{ variant: `${key} WHITE`, available: 1, name: 'клатч білий шкіра' }], photoIds: ['p'], photoTags: [tagged ? { colour: 'WHITE', view: 'front' } : null] });
 

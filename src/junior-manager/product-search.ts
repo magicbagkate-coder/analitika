@@ -1,9 +1,10 @@
 import type { Product } from './shop-data.types';
 
+import { fitsIn, readFitNeed } from './must-fit';
 import { colourFamilies } from './offer-colour';
 import { colourWord, photosOfColour } from './photo-menu';
 
-export type SearchProductsParams = { products: Product[]; query: string; maxPrice?: number; inStockOnly?: boolean; limit?: number };
+export type SearchProductsParams = { products: Product[]; query: string; maxPrice?: number; inStockOnly?: boolean; limit?: number; /** Everything the client wrote: «під ноутбук» leaves out the bags it does not fit in. */ wish?: string };
 
 const DEFAULT_LIMIT = 8;
 const ARTICLE_HIT = 10;
@@ -21,7 +22,7 @@ function stemOf(word: string): string {
 
 function scoreProduct(product: Product, query: string): number {
   // Sizes too: a reel screenshot often shows them ("16/9,5/23 см"), the surest way to the model when the name says little.
-  const haystack = [product.key, product.title, product.size ?? '', ...product.names, product.look ?? '', product.features ?? '', ...product.colours.map((colour) => colour.variant)].join(' ').toLowerCase();
+  const haystack = [product.key, product.title, product.size ?? '', product.sizeRecord ?? '', ...product.names, product.look ?? '', product.features ?? '', ...product.colours.map((colour) => colour.variant)].join(' ').toLowerCase();
   const articleHit = words(query).some((word) => /\d/.test(word) && compact(product.key).startsWith(compact(word))) ? ARTICLE_HIT : 0;
   const wordHits = words(query).filter((word) => haystack.includes(stemOf(word))).length * WORD_HIT;
   return articleHit + wordHits;
@@ -39,12 +40,15 @@ function hasShowableColour(product: Product, query: string): boolean {
  */
 export function searchProducts(params: SearchProductsParams): Product[] {
   const inStockOnly = params.inStockOnly ?? true;
+  const need = readFitNeed([params.query, params.wish ?? ''].join(' '));
   return params.products
     .filter((product) => !inStockOnly || product.colours.length > 0)
     // Without a 1С price the budget cannot be checked: such a model stays, and the agent asks about the price.
     .filter((product) => params.maxPrice === undefined || product.price === null || product.price <= params.maxPrice)
     .map((product) => ({ product, score: scoreProduct(product, params.query) }))
     .filter((item) => item.score > 0)
+    // A model asked for by its article is shown whatever its size.
+    .filter((item) => need === null || item.score >= ARTICLE_HIT || fitsIn(item.product, need))
     .map((item) => (hasShowableColour(item.product, params.query) ? { ...item, score: item.score + SHOWABLE_COLOUR } : item))
     .sort((first, second) => second.score - first.score)
     .slice(0, params.limit ?? DEFAULT_LIMIT)

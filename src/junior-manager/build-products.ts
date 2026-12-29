@@ -157,7 +157,9 @@ export function buildProducts(params: BuildProductsParams): Product[] {
     const key = findProductKey({ label: record.article, keys: [...products.keys()] });
     const matching = key ? [products.get(key)] : familyOf({ article: record.article, products });
     matching.forEach((product) => {
-      if (product && product.size === null) product.size = describeSize(record) || null;
+      if (!product || product.size !== null) return;
+      product.size = describeSize(record) || null;
+      product.sizeRecord = record.size ?? undefined;
     });
   }
   return [...products.values()];

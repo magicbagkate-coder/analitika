@@ -34,6 +34,12 @@ describe('fitOffersToWish', () => {
     expect(fit('чорна, щоб ноутбук вміщався', ['Чорний шопер', 'Чорний клатч', 'Чорна замшева сумочка через плече'])).toEqual(['Чорний шопер']);
   });
 
+  it('does not add a shopper to the backpacks, and says what the bag must hold (2026-12-29)', () => {
+    expect(fit('рюкзак під ноутбук 15.6, чорний', ['Чорний рюкзак', 'Чорний шопер'])).toEqual(['Чорний рюкзак']);
+    const reply: JuniorReply = { text: '', offers: [{ text: 'Шопер', article: 'A1', colour: '' }], modelKey: '', photosArticle: '', photoNumbers: [], sendOrderForm: false, handoff: 'none', handoffReason: '' };
+    expect(fitOffersToWish({ reply, clientText: 'під ноутбук 14' }).mustFit).toEqual({ long: 34, short: 24, inches: 14 });
+  });
+
   it('leaves everything when she named no colour or asked for a backpack', () => {
     expect(fit('який є рюкзак?', ['Чорний рюкзак', 'Сірий рюкзак'])).toHaveLength(2);
   });

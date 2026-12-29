@@ -57,6 +57,14 @@ describe('JuniorReplyPlannerService', () => {
     expect(reply.handoff).toBe('none');
   });
 
+  it('does not suggest a bag her laptop does not fit in (2026-12-29)', () => {
+    PRODUCTS.push({ ...PRODUCTS[1], key: 'BIG', photoIds: ['b1'], size: 'ширина 38 см, висота 37 см' }, { ...PRODUCTS[1], key: 'SMALL', photoIds: ['s1'], size: 'ширина 25 см, висота 16 см' });
+    const { parts } = plan(createPlanner(), { ...REPLY, mustFit: { long: 37, short: 25 }, offers: [offer('SMALL'), offer('BIG')] });
+    PRODUCTS.splice(-2);
+
+    expect(parts.filter((part) => 'attachment' in part)).toEqual([{ attachment: 'url/b1' }]);
+  });
+
   it('shows the open bag with the size, and the question after it', () => {
     const bag: Product = { ...PRODUCTS[1], key: '8911', photoIds: ['i1', 'i2'], photoTags: [{ colour: 'BLACK', view: 'front' }, { colour: 'RED', view: 'open', sameModel: 'yes' }] };
     PRODUCTS.push(bag);

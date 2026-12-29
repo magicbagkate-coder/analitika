@@ -1,6 +1,7 @@
 import type { JuniorOffer } from '../claude/junior-offers';
 import type { JuniorReply } from '../claude/junior-reply-shared';
 
+import { readFitNeed } from './must-fit';
 import { isFestive } from './occasion';
 import { colourFamilies, ownColours } from './offer-colour';
 
@@ -43,7 +44,8 @@ export function fitOffersToWish(params: { reply: JuniorReply; clientText: string
   };
   const ofColour = keepSome(offers, isWantedColour);
   const wantsBag = BAG.test(clientText) && !BACKPACK.test(clientText);
-  const ofKind = wantsBag ? keepSome(ofColour, (offer) => !BACKPACK.test(offer.text)) : ofColour;
+  const wantsBackpack = BACKPACK.test(clientText) && !BAG.test(clientText);
+  const ofKind = wantsBag || wantsBackpack ? keepSome(ofColour, (offer) => BACKPACK.test(offer.text) === wantsBackpack) : ofColour;
   const fitting = keepSome(ofKind, (offer) => !isWrongKind(offer, clientText));
-  return { ...reply, isFestive: isFestive(clientText), offers: wanted.length > 1 ? mixColours(fitting) : fitting };
+  return { ...reply, isFestive: isFestive(clientText), mustFit: readFitNeed(clientText) ?? undefined, offers: wanted.length > 1 ? mixColours(fitting) : fitting };
 }

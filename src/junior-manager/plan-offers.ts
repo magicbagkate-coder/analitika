@@ -1,18 +1,20 @@
 import type { JuniorOffer } from '../claude/junior-offers';
-import type { JuniorReply } from '../claude/junior-reply-shared';
+import type { FitNeed, JuniorReply } from '../claude/junior-reply-shared';
 import type { Product } from './shop-data.types';
 
 import { dropPlaceholders } from './drop-placeholders';
+import { fitsIn } from './must-fit';
 import { findOfferColour } from './offer-colour';
 import { correctOfferPrice } from './offer-price';
 import { colourWord, photosOfColour } from './photo-menu';
+import { sayRealLeather } from './real-leather';
 
 /** An offer ready to go out: its text and the photo number that follows it (null when the model has no photo of that colour). */
 export type PlannedOffer = { text: string; product: Product; photoNumber: number | null };
 
 type CheckedOffer = PlannedOffer & { wasShown: boolean };
 
-type PlanParams = { offers: JuniorOffer[]; wornFirst?: boolean; findProduct: (key: string) => Product | null; isSent: (photo: string) => boolean };
+type PlanParams = { offers: JuniorOffer[]; wornFirst?: boolean; mustFit?: FitNeed; findProduct: (key: string) => Product | null; isSent: (photo: string) => boolean };
 
 const EMPTY_REPLY: JuniorReply = { text: '', modelKey: '', photosArticle: '', photoNumbers: [], sendOrderForm: false, handoff: 'none', handoffReason: '' };
 
@@ -29,16 +31,17 @@ function putWornFirst(product: Product, numbers: number[]): number[] {
   return [...numbers.filter(isWorn), ...numbers.filter((number) => !isWorn(number))];
 }
 
-function planOffer(params: { wornFirst?: boolean; offer: JuniorOffer; findProduct: PlanParams['findProduct']; isSent: PlanParams['isSent'] }): CheckedOffer | null {
+function planOffer(params: { wornFirst?: boolean; mustFit?: FitNeed; offer: JuniorOffer; findProduct: PlanParams['findProduct']; isSent: PlanParams['isSent'] }): CheckedOffer | null {
   const product = params.findProduct(params.offer.article);
   const colour = product ? findOfferColour({ product, wanted: params.offer.colour, text: params.offer.text }) : undefined;
   if (!product || !colour) return null;
+  if (params.mustFit && !fitsIn(product, params.mustFit)) return null;
   const clean = dropPlaceholders({ ...EMPTY_REPLY, text: params.offer.text });
   if (clean.handoff !== 'none') return null;
   const found = photosOfColour(product, colourWord(colour.variant));
   const photos = params.wornFirst ? putWornFirst(product, found) : found;
   const photoNumber = photos.find((number) => !params.isSent(photoMark(product, number))) ?? null;
-  return { text: correctOfferPrice({ text: clean.text, product, colour }), product, photoNumber, wasShown: photos.some((number) => params.isSent(photoMark(product, number))) };
+  return { text: correctOfferPrice({ text: sayRealLeather({ text: clean.text, names: product.names }), product, colour }), product, photoNumber, wasShown: photos.some((number) => params.isSent(photoMark(product, number))) };
 }
 
 /**

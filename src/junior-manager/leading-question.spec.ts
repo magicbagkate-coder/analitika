@@ -24,6 +24,15 @@ describe('askBeforeOffering', () => {
     expect(ask(text)).toBe(REPLY);
   });
 
+  it('asks how big the laptop is, with the colour when it is unknown (owner, 2026-12-29)', () => {
+    expect(ask('Вітаю, під ноутбук що є? Саме сумка').text).toBe('Підберу для Вас 🌸 На скільки дюймів у Вас ноутбук і який колір розглядаєте?');
+    expect(ask('чорна сумка під ноутбук').text).toBe('Підберу для Вас 🌸 На скільки дюймів у Вас ноутбук?');
+    expect(ask('під ноутбук / чорна', { shopTexts: ['Який розмір Вам зручніше: невеличка чи містка?'], hasOffered: true }).text).toContain('дюймів');
+    expect(ask('чорна сумка під ноутбук 15,6')).toBe(REPLY);
+    expect(ask('коричнева / під ноутбук', { shopTexts: ['На скільки дюймів у Вас ноутбук і який колір розглядаєте?'] })).toBe(REPLY);
+    expect(ask('чорна під ноутбук, дюйми не знаю')).toBe(REPLY);
+  });
+
   it('asks only once and never after bags were shown or a model is known', () => {
     expect(ask('чорна', { shopTexts: ['Який розмір Вам зручніше: невеличка чи містка?'] })).toBe(REPLY);
     expect(ask('чорна', { hasOffered: true })).toBe(REPLY);

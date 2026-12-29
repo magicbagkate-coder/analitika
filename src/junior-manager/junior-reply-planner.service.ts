@@ -87,7 +87,7 @@ export class JuniorReplyPlannerService {
   /** The bag, its photo, the next bag, its photo, and one question at the end (owner, 2026-12-28). */
   private planSuggestions(params: PlanParams): PlannedReply {
     const { chatId } = params;
-    const offers = planOffers({ offers: params.reply.offers ?? [], wornFirst: params.reply.isFestive === true, findProduct: (key) => this.knowledge.findProduct(key), isSent: (photo) => this.isSent(chatId, photo) });
+    const offers = planOffers({ offers: params.reply.offers ?? [], wornFirst: params.reply.isFestive === true, mustFit: params.reply.mustFit, findProduct: (key) => this.knowledge.findProduct(key), isSent: (photo) => this.isSent(chatId, photo) });
     const chosen = { ...params.reply, modelKey: '', photosArticle: '', photoNumbers: [] };
     if (offers.length === 0) {
       this.logger.warn(`Alina suggested bags that are not in stock or not known in chat ${chatId}: ${(params.reply.offers ?? []).map((offer) => `${offer.article} ${offer.colour}`).join(', ')}`);

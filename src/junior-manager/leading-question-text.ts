@@ -1,3 +1,4 @@
+import { readInches, wantsLaptop } from './must-fit';
 import { isFestive } from './occasion';
 
 type WishKnown = { clientText: string; knowsColour: boolean; knowsSize: boolean };
@@ -15,6 +16,9 @@ const PARTY_SIZE = 'І що зручніше: клатч у руку чи нев
 const BACKPACK_SIZE = 'Який розмір зручніший: компактний міський чи місткий, щоб вміщався ноутбук?';
 const BACKPACK_BOTH = 'Який колір Вам до душі і який розмір зручніший: компактний міський чи місткий, щоб вміщався ноутбук?';
 const BAG_BOTH = 'Який колір Вам до душі і який розмір зручніший: невеличка чи містка?';
+
+const LAPTOP_SIZE = 'На скільки дюймів у Вас ноутбук?';
+const LAPTOP_BOTH = 'На скільки дюймів у Вас ноутбук і який колір розглядаєте?';
 
 const OPENING = 'Підберу для Вас 🌸';
 const PARTY_OPENING = 'На свято підберу щось особливе 💗';
@@ -37,6 +41,12 @@ function partyQuestion(params: WishKnown): string {
   const asked = colour ? size : size.replace(/^І що/, 'Що');
   return [opening, colour, asked].filter((part) => part.length > 0).join(' ');
 }
+
+/** «Під ноутбук» is not a size yet: 14 and 17 inches are different bags (owner, 2026-12-29: «а размер ноута ты знать не хочешь?»). */
+export const needsInches = (params: { clientText: string; shopTexts: string[] }): boolean =>
+  wantsLaptop(params.clientText) && readInches(params.clientText) === null && !params.shopTexts.some((text) => /дюйм/i.test(text)) && !OTHER_QUESTION.test(params.clientText);
+
+export const laptopQuestion = (knowsColour: boolean): string => `${OPENING} ${knowsColour ? LAPTOP_SIZE : LAPTOP_BOTH}`;
 
 /** The question about what is still unknown, tied to what she has already said; null when both are known. */
 export function leadingQuestionText(params: WishKnown): string | null {
