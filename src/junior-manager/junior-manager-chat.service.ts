@@ -22,6 +22,7 @@ import { buildPhotoPreviews } from './photo-previews';
 import { polishReply } from './polish-reply';
 import { describeRecognition } from './describe-recognition';
 import { formatAgentTranscript } from './format-agent-transcript';
+import { describeKnownFacts } from './known-facts';
 import { formatProductCard } from './format-product-card';
 import { GREETING_FRESH_MINUTES, GREETING_TEXT, LOOKING_TEXT, MESSAGES_TO_READ, NEEDS_MANAGER_TAG, ORDER_TAG, SKIPPED_CHAT_IDS, VIDEO_CARD_FILE_ID } from './junior-manager.constants';
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
@@ -103,8 +104,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     if (live && hasPhoto && !alreadyLooking) await this.sender.sendParts({ chatId: chat.id, parts: [{ text: LOOKING_TEXT }] });
 
     const transcript = formatAgentTranscript({ messagesNewestFirst: messages, clientId });
-    // A new photo is looked at alone (two screenshots once got mixed up, 2026-12-10); without one, her latest photo stays in view
-    // (after «Ні, це не така» she once said the photo was not showing).
+    // A new photo is looked at alone (two screenshots once got mixed up); without one, her latest photo stays in view (2026-12-10).
     const earlier = [...messages].reverse().filter((message) => !message.managerName && message.sentBy === clientId && message.messageType === 'image');
     const clientImages = await this.clientImages.download(hasPhoto ? turn.clientMessages : earlier.slice(-1));
     const lookup = (params: { query: string; maxPrice?: number }): string => this.lookup(params);
@@ -132,7 +132,7 @@ export class JuniorManagerChatService implements OnModuleInit {
       identification,
       similarReplies: golden.length > 0 ? describeGoldenAnswers(golden) : describeSimilarReplies(similar),
       lastClientText: turn.clientMessages.map((message) => (message.text ?? '').trim()).filter((text) => text.length > 0).join(' / '),
-      transcript,
+      transcript: `${describeKnownFacts(readConversationTexts(messages, clientId))}${transcript}`,
       greetingSent: !greeted,
       knownModel: this.planner.describeModel({ chatId: chat.id, key: this.modelByChat.get(chat.id) ?? '' }),
       offeredModels: this.planner.describeOffered({ chatId: chat.id, knownKey: this.modelByChat.get(chat.id) ?? '' }),

@@ -70,7 +70,9 @@ export class JuniorReplyPlannerService {
     if (!product) return '';
     const sent = [...(this.sentPhotos.get(params.chatId) ?? [])].filter((photo) => photo.startsWith(`${product.key}#`)).map((photo) => photo.split('#')[1]);
     const sentLine = sent.length > 0 ? `\nВже надіслані клієнтці фото цієї моделі: ${sent.join(', ')} — повторно НЕ надсилай; інших фото потрібного кольору немає — не обіцяй нових, просто відповідай текстом.` : '';
-    return `${formatProductCard(product)}${sentLine}`;
+    const colours = [...new Set(sent.flatMap((number) => product.photoTags?.[Number(number) - 1]?.colour ?? []))];
+    const colourLine = colours.length > 0 ? `\nТи показала її в кольорі: ${colours.join(', ')} (наявність — у картці, не «уточнюй»). Обирає цю сумку — говори саме про цей колір.` : '';
+    return `${formatProductCard(product)}${sentLine}${colourLine}`;
   }
 
   /** Greeting and video card once per chat, then the text with its photos (or each suggested bag with its photo), the order form, the thank-you. */

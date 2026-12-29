@@ -34,7 +34,7 @@ describe('softenEarlyClose', () => {
   });
 
   it('hears that the bag suits her, but not a question whether it does (2026-12-29)', () => {
-    ['Гарно, думаю підходить?', 'мене влаштовує', 'так, подходит'].forEach((text) => expect(saysBuying(text)).toBe(true));
+    ['добре, а оплата як?', 'яка оплата?', 'Гарно, думаю підходить?', 'мене влаштовує', 'так, подходит'].forEach((text) => expect(saysBuying(text)).toBe(true));
     ['не підходить', 'чи підходить для ноутбука?', 'підходить під А4?'].forEach((text) => expect(saysBuying(text)).toBe(false));
   });
 

@@ -3,7 +3,7 @@ import type { Product, ProductColour } from './shop-data.types';
 import { isMarkedDown } from './markdown-price';
 import { colourWord, photosOfColour, sameColour } from './photo-menu';
 
-type ColourFamily = { said: RegExp; stock: RegExp };
+export type ColourFamily = { said: RegExp; stock: RegExp };
 
 /** How a client-facing colour word relates to the colour words of 1С («т.капучино», «с.сірий»). */
 const FAMILIES: ColourFamily[] = [

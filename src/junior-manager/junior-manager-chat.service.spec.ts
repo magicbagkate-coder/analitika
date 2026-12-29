@@ -41,7 +41,7 @@ describe('JuniorManagerChatService', () => {
   });
 
   it('answers her question on the next look, without a second greeting', async () => {
-    const { service, sent } = createService([message({ id: 'm3', seconds: 30, text: GREETING_TEXT, fromShop: true }), message({ id: 'm2', seconds: 40, text: 'Вітаю, що є в шоколаді?' }), lastAnswer]);
+    const { service, sent } = createService([message({ id: 'm3', seconds: 30, text: GREETING_TEXT, fromShop: true }), message({ id: 'm2', seconds: 40, text: 'Вітаю, що у Вас є?' }), lastAnswer]);
 
     await expect(service.handleChat(chatWith(['НБ']))).resolves.toBeNull();
 
