@@ -26,10 +26,11 @@ export class JuniorManagerSenderService {
   ) {}
 
   /** Stops at the first refused piece; an uncertain one is never repeated (a blind resend duplicated a video, 2026-11-19). */
-  async sendParts(params: { chatId: string; parts: OutgoingPart[] }): Promise<number> {
+  async sendParts(params: { chatId: string; parts: OutgoingPart[]; /** Asked before each next text: true when she has written again and the rest must wait. */ wroteAgain?: () => Promise<boolean> }): Promise<number> {
     let sent = 0;
     for (const part of params.parts) {
       if (sent > 0) await pause(SEND_GAP_MS);
+      if (sent > 0 && 'text' in part && (await params.wroteAgain?.())) return sent;
       const result = await this.sendService.sendMessage('text' in part ? { chatId: params.chatId, text: part.text } : { chatId: params.chatId, attachments: [part.attachment] });
       if (result.outcome === 'rejected') {
         this.logger.warn(`Junior manager: Sitniks refused a message in chat ${params.chatId} (${result.detail}), the rest is not sent`);

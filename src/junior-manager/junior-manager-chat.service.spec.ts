@@ -20,7 +20,7 @@ function createService(messages: unknown[]) {
     removeTags: jest.fn(async (params: { chat: ChatListItem; tags: string[] }) => ({ ...params.chat, tags: params.chat.tags.filter((tag) => !params.tags.includes(tag)) })),
   };
   const knowledge = { getData: () => ({ golden: [], exchanges: [], playbooks: [], products: [] }), findProduct: () => null };
-  const planner = { reset: jest.fn(), describeModel: () => '', describeOffered: () => '', offeredKeys: () => [], pickShown: () => '', plan: (params: { reply: typeof ANSWER }) => ({ reply: params.reply, parts: [{ text: params.reply.text }] }) };
+  const planner = { reset: jest.fn(), describeModel: () => '', describeOffered: () => '', offeredKeys: () => [], pickShown: () => '', forgetUnsent: jest.fn(), plan: (params: { reply: typeof ANSWER }) => ({ reply: params.reply, parts: [{ text: params.reply.text }] }) };
   const parts = [config, { listMessages: async () => ({ data: messages }) }, knowledge, { replyToClient: async () => ANSWER }, {}, planner, { download: async () => [] }, sender, {}, {}];
   return { service: new JuniorManagerChatService(...(parts as unknown as Dependencies)), sender, planner, sent };
 }
@@ -74,5 +74,18 @@ describe('JuniorManagerChatService', () => {
 
     expect(sender.removeTags).not.toHaveBeenCalled();
     expect(sent).toEqual([]);
+  });
+
+  it('answers what she wrote while the bags were going out (2026-12-30)', async () => {
+    const asked = message({ id: 'c1', seconds: 60, text: 'не то, інші є?' });
+    const chatMessages = [asked, lastAnswer, message({ id: 'm0', seconds: 950, text: GREETING_TEXT, fromShop: true })];
+    const { service, sender } = createService(chatMessages);
+    await service.handleChat(chatWith([]));
+
+    chatMessages.unshift(message({ id: 's1', seconds: 20, text: 'Шоколадна сумочка', fromShop: true }), message({ id: 'c2', seconds: 21, text: 'а чорне що є?' }));
+    await service.handleChat(chatWith([]));
+    await service.handleChat(chatWith([]));
+
+    expect(sender.sendParts).toHaveBeenCalledTimes(2);
   });
 });

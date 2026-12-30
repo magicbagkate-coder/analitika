@@ -1,7 +1,7 @@
 import type { JuniorReply } from '../claude/junior-reply-shared';
 import type { Product, ProductColour } from './shop-data.types';
 
-const MARKDOWN = /УЦІНКА|УЦЕНКА/i;
+const MARKDOWN = /УЦІНК|УЦЕНК/i;
 const SAID_MARKDOWN = /уцін/i;
 
 /** 1С sells a marked-down piece (a bag with a flaw) as its own variant: «G07.355 BROWN_УЦІНКА». */

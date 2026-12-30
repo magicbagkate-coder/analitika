@@ -12,7 +12,7 @@ const DOES_NOT_KNOW = /не знаю|без різниц|без разниц|б�
 
 type LeadingQuestionParams = { reply: JuniorReply; clientText: string; shopTexts: string[]; hasOffered: boolean; modelKnown: boolean };
 
-const askOnly = (reply: JuniorReply, question: string): JuniorReply => ({ ...reply, text: question, offers: [], question: '', modelKey: '', photosArticle: '', photoNumbers: [], handoff: 'none', handoffReason: '' });
+export const askOnly = (reply: JuniorReply, question: string): JuniorReply => ({ ...reply, text: question, offers: [], question: '', modelKey: '', photosArticle: '', photoNumbers: [], handoff: 'none', handoffReason: '' });
 
 /**
  * One question about the colour or the size before the first bags (owner, 2026-12-28: «ты же не будешь предлагать все, что у нас есть»).

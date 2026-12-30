@@ -86,4 +86,24 @@ describe('findPendingTurn', () => {
     const turn = findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst: [message({ id: 'c2', minutesAgo: 0.05, fromClient: true, text: '))' }), message({ id: 'c1', minutesAgo: 0.2, fromClient: true, text: 'Мені світлий подобається?' })] });
     expect(turn).toMatchObject({ due: true });
   });
+
+  describe('when she writes while the answer is still going out (2026-12-30)', () => {
+    const shop = (id: string, minutesAgo: number, managerName?: string): ChatMessage => ({ ...message({ id, minutesAgo, fromClient: false, text: 'Шоколадна сумочка' }), managerName });
+    const missed = message({ id: 'c2', minutesAgo: 2, fromClient: true, text: 'а чорне що є?' });
+    const answered = message({ id: 'c1', minutesAgo: 5, fromClient: true, text: 'не дуже' });
+    const look = (messagesNewestFirst: ChatMessage[], answeredId?: string) => findPendingTurn({ clientId: CLIENT, now: NOW, greetingFreshMs: FRESH, messagesNewestFirst, answeredId });
+
+    it('still answers her question, though the shop spoke after it', () => {
+      expect(look([shop('s3', 1), missed, shop('s2', 3), answered], 'c1')).toMatchObject({ due: true, clientMessages: [{ id: 'c2' }] });
+    });
+
+    it('does not answer it twice', () => {
+      expect(look([shop('s3', 1), missed, shop('s2', 3), answered], 'c2')).toEqual({ due: false, reason: 'shop-spoke-last' });
+      expect(look([shop('s3', 1), missed, shop('s2', 3), answered])).toEqual({ due: false, reason: 'shop-spoke-last' });
+    });
+
+    it('leaves it when a manager has written after it', () => {
+      expect(look([shop('s3', 1, 'Оля'), missed, shop('s2', 3), answered], 'c1')).toEqual({ due: false, reason: 'shop-spoke-last' });
+    });
+  });
 });

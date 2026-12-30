@@ -61,4 +61,14 @@ describe('searchProducts', () => {
 
     expect(searchProducts({ products: [white('A1', false), white('B2', true)], query: 'білий клатч' }).map((product) => product.key)).toEqual(['B2', 'A1']);
   });
+
+  it('puts a bag with flaws after the full-price ones and leaves it out when she wants none (2026-12-30)', () => {
+    const brown = (key: string, variant: string): Product => ({ ...product({ key, names: ['сумка шоколад шкіра'], price: 2950 }), colours: [{ variant, available: 1, name: 'сумка шоколад шкіра' }] });
+    const products = [brown('A1', 'A1 COFFEE_УЦІНКА'), brown('B1', 'B1 COFFEE')];
+    const find = (wish: string): string[] => searchProducts({ products, query: 'шоколадна сумка', wish }).map((found) => found.key);
+
+    expect(find('цікавить коричнева')).toEqual(['B1', 'A1']);
+    expect(find('а без уцінок немає?')).toEqual(['B1']);
+    expect(find('а зі знижкою є?')).toEqual(['A1', 'B1']);
+  });
 });

@@ -4,6 +4,7 @@ import type { Product } from './shop-data.types';
 
 import { answerUnknownPhoto } from './answer-unknown-photo';
 import { askForeignAddress } from './ask-foreign-address';
+import { askWhatIsWrong } from './ask-what-is-wrong';
 import { closeReadyClient, countOrderOffers } from './close-ready-client';
 import { confirmCandidate } from './confirm-candidate';
 import { correctDispatchDay } from './correct-dispatch-day';
@@ -12,6 +13,7 @@ import { dropKnownQuestion } from './drop-known-question';
 import { dropPlaceholders } from './drop-placeholders';
 import { dropRepeatedPrice } from './drop-repeated-price';
 import { dropStockPromise } from './drop-stock-promise';
+import { explainDiscount } from './explain-discount';
 import { dropUnclearPronoun } from './drop-unclear-pronoun';
 import { finishOrder } from './finish-order';
 import { fitOffersToWish } from './fit-offers-to-wish';
@@ -40,5 +42,7 @@ export function polishReply(params: PolishParams): { reply: JuniorReply; strippe
   const closed = closeReadyClient({ reply: dropKnownQuestion({ reply: dropStockPromise(softened), clientText: said.client, lastClientText, shopTexts: said.shop, bagKnown: modelKnown || hasOffered }), clientText: said.client, lastClientText, shopTexts: said.shop, modelKnown });
   const dated = correctDispatchDay({ reply: closed, lastClientText, now: new Date() });
   const finished = finishOrder({ reply: dropRepeatedPrice({ reply: dated, lastClientText, said, offeredKeys }), lastClientText, wasOffered: countOrderOffers(said.shop) > 0 });
-  return { reply: { ...wordSizes(dropDeliveryPrice(finished)), showInside: asksSize(lastClientText) || (hasOffered && likesBag(lastClientText)) }, stripped: guarded.stripped };
+  const cleared = askWhatIsWrong({ reply: wordSizes(dropDeliveryPrice(finished)), lastClientText, shopTexts: said.shop, hasOffered });
+  const explained = explainDiscount({ reply: cleared, lastClientText, shopTexts: said.shop, hasOffered });
+  return { reply: { ...explained, showInside: asksSize(lastClientText) || (hasOffered && likesBag(lastClientText)) }, stripped: guarded.stripped };
 }

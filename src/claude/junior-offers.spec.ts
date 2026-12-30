@@ -1,4 +1,4 @@
-import { parseOffers } from './junior-offers';
+import { cleanClientText, parseOffers } from './junior-offers';
 
 const OFFER = { text: 'Шопер — 3600 грн', article: 'C1157H', colour: 'BLACK' };
 
@@ -15,5 +15,9 @@ describe('parseOffers', () => {
 
   it('says so when the string is not JSON', () => {
     expect(() => parseOffers('[{')).toThrow('not JSON');
+  });
+
+  it('drops a word said twice in a row (2026-12-30)', () => {
+    expect(cleanClientText('Клатч з кишенькою спереду спереду 🤎')).toBe('Клатч з кишенькою спереду 🤎');
   });
 });

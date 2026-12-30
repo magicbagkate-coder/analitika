@@ -1,5 +1,6 @@
 import type { Product, ProductColour } from './shop-data.types';
 
+import { SAYS_FLAWED } from './drop-false-markdown';
 import { isMarkedDown, namesPrice } from './markdown-price';
 
 const SENTENCE_BREAK = /(?<=[.!?…\p{Extended_Pictographic}])\s+/u;
@@ -29,8 +30,13 @@ function describePrice(product: Product, colour: ProductColour): PriceWords | nu
  */
 export function correctOfferPrice(params: { text: string; product: Product; colour: ProductColour }): string {
   const known = describePrice(params.product, params.colour);
-  if (!known || (namesPrice(params.text, known.price) && known.said.test(params.text))) return params.text;
-  const description = params.text.split(SENTENCE_BREAK).filter((sentence) => !PRICE.test(sentence)).join(' ').trim();
+  if (!known) return params.text;
+  const sentences = params.text.split(SENTENCE_BREAK);
+  // New bags on sale went out as «з уцінкою, є нюанси» (owner's test, 2026-12-30).
+  const isFalselyFlawed = SAYS_FLAWED.test(params.text) && !isMarkedDown(params.colour.variant);
+  const saysTwice = sentences.filter((sentence) => PRICE.test(sentence)).length > 1;
+  if (namesPrice(params.text, known.price) && known.said.test(params.text) && !isFalselyFlawed && !saysTwice) return params.text;
+  const description = sentences.filter((sentence) => !PRICE.test(sentence) && !(isFalselyFlawed && SAYS_FLAWED.test(sentence))).join(' ').trim();
   const kept = description || params.text.replace(/[\s—–,-]*(вартість\s*)?[—–-]?\s*\d[\d\s\u00A0]*\s*грн.*$/is, '').trim();
   const separator = /[.!?…\p{Extended_Pictographic}]$/u.test(kept) || kept.length === 0 ? ' ' : '. ';
   return `${kept}${separator}${known.line}`.trim();

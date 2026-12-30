@@ -2,12 +2,12 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import type { JuniorReply } from '../claude/claude-junior-manager.service';
 import type { PhotoPreview } from '../claude/junior-goods-tools';
-import type { RealExchange } from './shop-data.types';
 import type { ChatListItem } from '../sitniks-chat-list/sitniks-chat-list.types';
 import type { ChatMessage } from '../sitniks-chat-messages/sitniks-chat-messages.types';
 import type { OutgoingPart } from './junior-manager-sender.service';
 
 import type { Identification } from '../claude/identify-task';
+import { dropFalseMarkdown } from './drop-false-markdown';
 import { explainMarkdown } from './markdown-price';
 import { ClientImagesService } from './client-images.service';
 import { JuniorReplyPlannerService } from './junior-reply-planner.service';
@@ -17,6 +17,7 @@ import { AppConfigService } from '../config/app-config.service';
 import { TouchVideoCompressorService } from '../touch-video-library/touch-video-compressor.service';
 import { TouchVideoStoreService } from '../touch-video-library/touch-video-store.service';
 import { SitniksChatMessagesService } from '../sitniks-chat-messages/sitniks-chat-messages.service';
+import { findClosestAnswers } from './closest-answers';
 import { joinTexts, readConversationTexts } from './conversation-texts';
 import { buildPhotoPreviews } from './photo-previews';
 import { polishReply } from './polish-reply';
@@ -28,14 +29,9 @@ import { GREETING_FRESH_MINUTES, GREETING_TEXT, LOOKING_TEXT, MESSAGES_TO_READ, 
 import { JuniorManagerSenderService } from './junior-manager-sender.service';
 import { findPendingTurn } from './pending-client-turn';
 import { HANDOVER_TAGS, isHandedOver, personTookOver } from './person-took-over';
-import { describeGoldenAnswers } from './golden-answers';
 import { selectPlaybooks } from './select-playbooks';
-import { describeSimilarReplies, findGoldenAnswers, findSimilarReplies } from './similar-replies';
 import { searchProducts } from './product-search';
 import { ShopKnowledgeService } from './shop-knowledge.service';
-
-const SIMILAR_REPLIES = 6;
-const GOLDEN_ANSWERS = 5;
 
 /** One chat, one turn: if the client is waiting, Alina answers; an order or a hard question goes to a person. */
 @Injectable()
@@ -43,6 +39,8 @@ export class JuniorManagerChatService implements OnModuleInit {
   private readonly logger = new Logger(JuniorManagerChatService.name);
   /** The client message each chat was last answered at: a failed send must not make the agent answer twice. */
   private readonly answeredAt = new Map<string, string>();
+  /** Her own last message answered in each chat: what she writes while the bags are still going out is newer and gets its answer too. */
+  private readonly answeredClientId = new Map<string, string>();
   /** The message each chat is being answered at: after the last failed try only a newer one wakes her. */
   private readonly triedAt = new Map<string, string>();
   /** The model each chat is about, once Alina is sure of it: a screenshot is not re-read every turn. Lost on restart. */
@@ -79,7 +77,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     const takenOver = personTookOver({ tags: chat.tags, messagesNewestFirst: messages });
     if (takenOver && !testMode) return null;
     const greetingFreshMs = this.appConfig.getJuniorGreetingFreshMinutes(GREETING_FRESH_MINUTES) * 60_000;
-    const turn = findPendingTurn({ messagesNewestFirst: messages, clientId: String(chat.userId), now: new Date(), greetingFreshMs });
+    const turn = findPendingTurn({ messagesNewestFirst: messages, clientId: String(chat.userId), now: new Date(), greetingFreshMs, answeredId: this.answeredClientId.get(chat.id) });
     // The greeting does not wait for her to finish typing (owner, 2026-12-11: «они должны её не ждать»).
     if (!turn.due && turn.reason === 'client-typing') {
       await this.greetEarly({ chat, turn, testMode });
@@ -125,19 +123,19 @@ export class JuniorManagerChatService implements OnModuleInit {
     if (seenBefore && !recognition) identified = Promise.resolve({ text: seenBefore, modelKey: '', sure: false });
     const candidate = recognition && !recognition.sure && recognition.modelKey ? this.knowledge.findProduct(recognition.modelKey) : null;
     const identification = describeRecognition({ recognition, candidate, seenBefore, knownKey: this.modelByChat.get(chat.id) ?? '' });
-    const golden = this.findGolden(turn.clientMessages);
-    const similar = golden.length > 0 ? golden : this.findSimilar(turn.clientMessages);
+    const { golden, exchanges, playbooks } = this.knowledge.getData();
+    const closest = findClosestAnswers({ golden, exchanges, clientText: lastClientText });
     // Known before she writes: from earlier in the chat, or found or offered as a candidate by the recognition.
     const modelKnown = this.modelByChat.has(chat.id) || Boolean(recognition?.modelKey);
     const written = await this.replies.replyToClient({
       identification,
-      similarReplies: golden.length > 0 ? describeGoldenAnswers(golden) : describeSimilarReplies(similar),
+      similarReplies: closest.described,
       lastClientText: turn.clientMessages.map((message) => (message.text ?? '').trim()).filter((text) => text.length > 0).join(' / '),
       transcript: `${describeKnownFacts(readConversationTexts(messages, clientId))}${transcript}`,
       greetingSent: !greeted,
       knownModel: this.planner.describeModel({ chatId: chat.id, key: this.modelByChat.get(chat.id) ?? '' }),
       offeredModels: this.planner.describeOffered({ chatId: chat.id, knownKey: this.modelByChat.get(chat.id) ?? '', picked }),
-      playbooks: selectPlaybooks({ similar, playbooks: this.knowledge.getData().playbooks }),
+      playbooks: selectPlaybooks({ similar: closest.found, playbooks }),
       clientImages,
       lookup: (params) => this.lookup({ ...params, wish: readConversationTexts(messages, clientId).client }),
       previews,
@@ -147,16 +145,19 @@ export class JuniorManagerChatService implements OnModuleInit {
       },
     });
     // She may have written again while Alina was thinking: then the next tick answers everything together (2026-12-09).
-    if (this.newestClientMessageId(await this.readMessages(chat.id), clientId) !== newestClient.id) return 0;
+    const wroteAgain = async (): Promise<boolean> => this.newestClientMessageId(await this.readMessages(chat.id), clientId) !== newestClient.id;
+    if (await wroteAgain()) return 0;
 
     this.answeredAt.set(chat.id, messages[0].id);
+    this.answeredClientId.set(chat.id, newestClient.id);
     // Asked in this turn by Alina herself, the recognition may have found the bag as well: without this its card was dropped as made up.
     const foundNow = identified ? await identified : null;
     if (foundNow?.sure && this.knowledge.findProduct(foundNow.modelKey)) this.modelByChat.set(chat.id, foundNow.modelKey);
     const polished = polishReply({ written, candidate, modelKnown: modelKnown || Boolean(foundNow?.modelKey), offeredKeys: this.planner.offeredKeys(chat.id), said: readConversationTexts(messages, clientId), lastClientText });
     if (polished.stripped) this.logger.warn(`Alina named a bag nobody identified in chat ${chat.id} (${written.photosArticle || written.modelKey || (written.offers ?? []).map((offer) => offer.article).join(', ')}): dropped`);
     const spokenModel = polished.reply.modelKey || polished.reply.photosArticle || this.modelByChat.get(chat.id) || '';
-    const explained = explainMarkdown({ reply: polished.reply, product: this.knowledge.findProduct(spokenModel) });
+    const product = this.knowledge.findProduct(spokenModel);
+    const explained = explainMarkdown({ reply: dropFalseMarkdown({ reply: polished.reply, product }), product });
     const { reply, parts } = this.planner.plan({ reply: explained, greeted: greeted || live, chatId: chat.id, modelKey: this.modelByChat.get(chat.id) ?? '' });
     if (reply.modelKey && this.knowledge.findProduct(reply.modelKey)) this.modelByChat.set(chat.id, reply.modelKey);
     if (!live) {
@@ -165,9 +166,12 @@ export class JuniorManagerChatService implements OnModuleInit {
     }
     // The video card uploads while she thinks; the answer follows it, so the video is not left behind the text.
     await this.videoSending.get(chat.id);
-    await this.sender.sendParts({ chatId: chat.id, parts });
+    // «А чорне що є?» after the first brown bag: the other two are held back (owner's test, 2026-12-30).
+    const isShowingBags = (reply.offers ?? []).length > 0;
+    const sentCount = await this.sender.sendParts({ chatId: chat.id, parts, wroteAgain: isShowingBags ? wroteAgain : undefined });
+    if (sentCount < parts.length) this.planner.forgetUnsent({ chatId: chat.id, unsent: parts.slice(sentCount) });
     await this.handOver({ chat, reply });
-    return null;
+    return isShowingBags && (await wroteAgain()) ? 0 : null;
   }
 
   /** A greeting is "done" when it is fresh; in the test status her new «Добрий день» starts a new conversation that needs its own. */
@@ -219,16 +223,6 @@ export class JuniorManagerChatService implements OnModuleInit {
 
   private async readMessages(chatId: string): Promise<ChatMessage[]> {
     return (await this.messagesService.listMessages({ chatId, limit: MESSAGES_TO_READ })).data;
-  }
-
-  /** The ideal answers closest to what she wrote now; the raw manager replies are only a fallback (owner, 2026-12-23). */
-  private findGolden(clientMessages: ChatMessage[]): RealExchange[] {
-    return findGoldenAnswers({ exchanges: this.knowledge.getData().golden, clientText: joinTexts(clientMessages), limit: GOLDEN_ANSWERS });
-  }
-
-  /** The real answers of our managers closest to what she wrote now. */
-  private findSimilar(clientMessages: ChatMessage[]): RealExchange[] {
-    return findSimilarReplies({ exchanges: this.knowledge.getData().exchanges, clientText: joinTexts(clientMessages), limit: SIMILAR_REPLIES });
   }
 
   private lookup(params: { query: string; maxPrice?: number; mustFit?: boolean; wish?: string }): string {

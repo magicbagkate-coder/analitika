@@ -1,9 +1,10 @@
 import type { JuniorOffer } from '../claude/junior-offers';
 import type { JuniorReply } from '../claude/junior-reply-shared';
 
+import { readMarkdownWish } from './markdown-wish';
 import { readFitNeed } from './must-fit';
 import { isFestive } from './occasion';
-import { colourFamilies, ownColours } from './offer-colour';
+import { latestColours, ownColours } from './offer-colour';
 import { wantsOnShoulder } from './shoulder-wish';
 
 const BACKPACK = /рюкзак/i;
@@ -38,7 +39,7 @@ export function fitOffersToWish(params: { reply: JuniorReply; clientText: string
   const { reply, clientText } = params;
   const offers = reply.offers ?? [];
   if (offers.length === 0) return reply;
-  const wanted = colourFamilies(clientText);
+  const wanted = latestColours(clientText);
   const isWantedColour = (offer: JuniorOffer): boolean => {
     const own = ownColours(offer.text);
     return own.length === 0 || wanted.length === 0 || own.some((colour) => wanted.includes(colour));
@@ -48,5 +49,5 @@ export function fitOffersToWish(params: { reply: JuniorReply; clientText: string
   const wantsBackpack = BACKPACK.test(clientText) && !BAG.test(clientText);
   const ofKind = wantsBag || wantsBackpack ? keepSome(ofColour, (offer) => BACKPACK.test(offer.text) === wantsBackpack) : ofColour;
   const fitting = keepSome(ofKind, (offer) => !isWrongKind(offer, clientText));
-  return { ...reply, isFestive: isFestive(clientText), onShoulder: wantsOnShoulder(clientText), mustFit: readFitNeed(clientText) ?? undefined, offers: wanted.length > 1 ? mixColours(fitting) : fitting };
+  return { ...reply, isFestive: isFestive(clientText), onShoulder: wantsOnShoulder(clientText), mustFit: readFitNeed(clientText) ?? undefined, markdown: readMarkdownWish(clientText), offers: wanted.length > 1 ? mixColours(fitting) : fitting };
 }

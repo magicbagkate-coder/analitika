@@ -47,4 +47,8 @@ describe('fitOffersToWish', () => {
   it('leaves everything when she named no colour or asked for a backpack', () => {
     expect(fit('який є рюкзак?', ['Чорний рюкзак', 'Сірий рюкзак'])).toHaveLength(2);
   });
+
+  it('goes by the colour she named last (2026-12-30)', () => {
+    expect(fit('а чорне що є? / цікавить коричнева через плече', ['Шоколадна сумочка', 'Чорна сумочка'])).toEqual(['Чорна сумочка']);
+  });
 });

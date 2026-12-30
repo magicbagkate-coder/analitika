@@ -1,5 +1,7 @@
 import type { Product } from './shop-data.types';
 
+import { isMarkedDown } from './markdown-price';
+import { readMarkdownWish } from './markdown-wish';
 import { fitsIn, readFitNeed } from './must-fit';
 import { colourFamilies } from './offer-colour';
 import { colourWord, photosOfColour } from './photo-menu';
@@ -11,6 +13,8 @@ const ARTICLE_HIT = 10;
 const WORD_HIT = 1;
 /** Less than a word: only decides between equals. */
 const SHOWABLE_COLOUR = 0.5;
+/** Three bags with flaws were all that a client looking for a brown one saw (owner's test, 2026-12-30). */
+const ONLY_MARKED_DOWN = -0.75;
 
 const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
 const words = (text: string): string[] => text.toLowerCase().split(/[^0-9a-zа-яіїєґ'’,./]+/i).map((word) => word.replace(/^[,./]+|[,./]+$/g, '')).filter((word) => word.length >= 3);
@@ -34,6 +38,16 @@ function hasShowableColour(product: Product, query: string): boolean {
   return product.colours.some((colour) => colour.available > 0 && wanted.some((family) => family.stock.test(colour.name ?? '')) && photosOfColour(product, colourWord(colour.variant)).length > 0);
 }
 
+const withoutMarkedDown = (product: Product): Product => ({ ...product, colours: product.colours.filter((colour) => !isMarkedDown(colour.variant)) });
+
+/** Bags sold only with flaws in the colour she named go after the full-price ones, unless she asks for a discount. */
+function markdownPenalty(product: Product, query: string): number {
+  const wanted = colourFamilies(query);
+  const named = product.colours.filter((colour) => wanted.some((family) => family.stock.test(colour.name ?? '')));
+  const sold = named.length > 0 ? named : product.colours;
+  return sold.length > 0 && sold.every((colour) => isMarkedDown(colour.variant)) ? ONLY_MARKED_DOWN : 0;
+}
+
 /**
  * Finds models for the agent by article or by words (kind, colour, material, brand). Out-of-stock models are left
  * out unless asked: the agent must never offer what is gone (owner, 2026-12-08).
@@ -42,7 +56,9 @@ export function searchProducts(params: SearchProductsParams): Product[] {
   const inStockOnly = params.inStockOnly ?? true;
   // Her own latest word comes first: the agent went on searching «велика сумка» after «а менша є?» (rehearsal, 2026-12-30).
   const need = readFitNeed(params.wish ?? '') ?? readFitNeed(params.query);
-  return params.products
+  const markdown = readMarkdownWish(params.wish ?? '');
+  const products = markdown === 'none' ? params.products.map(withoutMarkedDown) : params.products;
+  return products
     .filter((product) => !inStockOnly || product.colours.length > 0)
     // Without a 1С price the budget cannot be checked: such a model stays, and the agent asks about the price.
     .filter((product) => params.maxPrice === undefined || product.price === null || product.price <= params.maxPrice)
@@ -51,6 +67,7 @@ export function searchProducts(params: SearchProductsParams): Product[] {
     // A model asked for by its article is shown whatever its size, unless it is about to be suggested.
     .filter((item) => need === null || (item.score >= ARTICLE_HIT && !params.mustFit) || fitsIn(item.product, need))
     .map((item) => (hasShowableColour(item.product, params.query) ? { ...item, score: item.score + SHOWABLE_COLOUR } : item))
+    .map((item) => (markdown === 'any' || item.score >= ARTICLE_HIT ? item : { ...item, score: item.score + markdownPenalty(item.product, params.query) }))
     .sort((first, second) => second.score - first.score)
     .slice(0, params.limit ?? DEFAULT_LIMIT)
     .map((item) => item.product);

@@ -30,4 +30,12 @@ describe('correctOfferPrice', () => {
     expect(correct('Шкіряна сумочка 🤍 Вартість 2 950 грн', regular)).toBe('Шкіряна сумочка 🤍 Вартість 2 950 грн');
     expect(correct('Шкіряна сумочка', regular)).toBe('Шкіряна сумочка. Вартість 2950 грн');
   });
+
+  it('never calls a new bag on sale a flawed one, and names the price once (2026-12-30)', () => {
+    const colour = { variant: '2003 COFFEE', available: 1, price: 2360, fullPrice: 2950 };
+    const product = { key: '2003', title: '', names: [], price: 2360, size: null, colours: [colour], photoIds: [] };
+
+    expect(correctOfferPrice({ text: 'Шоколадний бочонок 🤎 Ця з уцінкою — 2360 грн замість повної ціни 2950 грн, є нюанси', product, colour })).toBe('Шоколадний бочонок 🤎 Вартість зі знижкою — 2360 грн замість 2950 грн');
+    expect(correctOfferPrice({ text: 'Шоколадний бочонок. Зі знижкою — 2360 грн замість 2950 грн. Вартість 2360 грн 🌸', product, colour })).toContain('бочонок. Вартість зі знижкою — 2360 грн замість 2950 грн');
+  });
 });

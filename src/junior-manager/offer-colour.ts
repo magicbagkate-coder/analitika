@@ -25,6 +25,9 @@ export function colourFamilies(text: string): ColourFamily[] {
     .map((item) => item.family);
 }
 
+/** The colours she named last: after «коричневі» her «а чорне що є?» is about black only (owner's test, 2026-12-30). `clientText` is newest first. */
+export const latestColours = (clientText: string): ColourFamily[] => clientText.split(' / ').map(colourFamilies).find((families) => families.length > 0) ?? [];
+
 /**
  * What a suggestion says of its own colour: the first colour word, with both halves of a double one. «Сіро-бежевий» about a bag that is
  * «бежевий» in 1С was taken for grey, and the bag was not sent (owner's test, 2026-12-29).
@@ -50,6 +53,8 @@ export function findOfferColour(params: { product: Product; wanted: string; text
   const fitting = named.filter(agrees);
   const candidates = fitting.length > 0 ? fitting : inStock.filter((colour) => isSaid(colour.name ?? ''));
   const regular = candidates.filter((colour) => !isMarkedDown(colour.variant));
-  const preferred = regular.length > 0 ? regular : candidates;
+  // «Чорний шопер з уцінкою» is about the marked-down piece, not about the full-price one of the same colour.
+  const flawed = isMarkedDown(wanted) || isMarkedDown(params.text) ? candidates.filter((colour) => isMarkedDown(colour.variant)) : [];
+  const preferred = [flawed, regular, candidates].find((list) => list.length > 0) ?? [];
   return preferred.find((colour) => photosOfColour(product, colourWord(colour.variant)).length > 0) ?? preferred[0];
 }

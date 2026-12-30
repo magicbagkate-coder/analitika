@@ -139,4 +139,15 @@ describe('JuniorReplyPlannerService', () => {
 
     expect(plan(planner, { ...REPLY, offers: [offer('C1157H'), offer('M1200')] }).parts.filter((part) => 'attachment' in part)).toEqual([{ attachment: 'url/m1' }]);
   });
+
+  it('shows a full-price bag before a marked-down one, and none with flaws to a client who wants none (2026-12-30)', () => {
+    const marked: Product = { ...PRODUCTS[1], key: 'F1', colours: [{ variant: 'F1 BLACK_УЦІНКА', available: 1, price: 2000, fullPrice: 2950 }], photoIds: ['f1'] };
+    const knowledge = { findProduct: (key: string) => [...PRODUCTS, marked].find((product) => product.key === key) ?? null, photoUrl: (id: string) => `url/${id}` };
+    const photosFor = (markdown: JuniorReply['markdown']) =>
+      plan(new JuniorReplyPlannerService(knowledge as unknown as ShopKnowledgeService), { ...REPLY, markdown, offers: [offer('F1'), offer('M1200')] }).parts.flatMap((part) => ('attachment' in part ? [part.attachment] : []));
+
+    expect(photosFor('last')).toEqual(['url/m1', 'url/f1']);
+    expect(photosFor('none')).toEqual(['url/m1']);
+    expect(photosFor('any')).toEqual(['url/f1', 'url/m1']);
+  });
 });
