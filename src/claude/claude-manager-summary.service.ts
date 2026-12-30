@@ -7,6 +7,7 @@ import { getManagerRole } from '../evaluation/manager-roles.constants';
 import type { EvaluationSource } from '../evaluation-history/evaluation-history.types';
 
 const CHARACTERISTICS_TOOL_NAME = 'submit_manager_characteristics';
+const MAX_ATTEMPTS = 3;
 
 export type ManagerRunEntry = { chatId: string; source: EvaluationSource; score: number; note: string };
 export type ManagerRunNotes = { managerName: string; entries: ManagerRunEntry[] };
@@ -29,9 +30,36 @@ export class ClaudeManagerSummaryService {
     this.client = createAnthropicClient(this.appConfig.getAnthropicApiKey());
   }
 
+  /**
+   * Asks again about the managers the answer left out. On 2026-12-29 it broke off after the first of them
+   * and the whole block was missing from the night report.
+   */
   async synthesizeCharacteristics(managers: ManagerRunNotes[]): Promise<ManagerCharacteristic[]> {
-    if (managers.length === 0) return [];
+    const found: ManagerCharacteristic[] = [];
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+      const missing = managers.filter((manager) => !found.some((item) => item.managerName === manager.managerName));
+      if (missing.length === 0) return found;
+      if (attempt > 1) this.logger.warn(`Manager characteristics, attempt ${attempt}: still missing ${missing.length} of ${managers.length}`);
+      found.push(...(await this.tryRequest(missing)));
+    }
+    const lost = managers.filter((manager) => !found.some((item) => item.managerName === manager.managerName));
+    if (lost.length > 0) this.logger.warn(`No characteristics for ${lost.map((manager) => manager.managerName).join(', ')}`);
+    return found;
+  }
 
+  /** A failed call must not lose the managers already described by an earlier one. */
+  private async tryRequest(managers: ManagerRunNotes[]): Promise<ManagerCharacteristic[]> {
+    try {
+      const names = managers.map((manager) => manager.managerName);
+      const described = await this.requestCharacteristics(managers);
+      return described.filter((item, index) => names.includes(item.managerName) && described.findIndex((other) => other.managerName === item.managerName) === index);
+    } catch (error) {
+      this.logger.warn(`Manager characteristics request failed: ${(error as Error).message}`);
+      return [];
+    }
+  }
+
+  private async requestCharacteristics(managers: ManagerRunNotes[]): Promise<ManagerCharacteristic[]> {
     const response = await withHardTimeout(
       this.client.messages.create({
         model: this.appConfig.getAnthropicModel(),
@@ -42,7 +70,7 @@ export class ClaudeManagerSummaryService {
         tool_choice: { type: 'tool', name: CHARACTERISTICS_TOOL_NAME },
         messages: [{ role: 'user', content: this.buildPrompt(managers) }],
       }),
-      'ClaudeManagerSummaryService.synthesizeCharacteristics',
+      'ClaudeManagerSummaryService.requestCharacteristics',
     );
 
     return this.extractResult(response, managers);

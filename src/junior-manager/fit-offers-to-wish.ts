@@ -7,7 +7,6 @@ import { colourFamilies, ownColours } from './offer-colour';
 
 const BACKPACK = /рюкзак/i;
 const BAG = /сум(к|оч)|клатч|шоп+ер|крос+бод/i;
-const LAPTOP = /ноут|[аa]\s?4(?!\d)|документ/i;
 const BIG_BAG = /шоп+ер|тоут|саквояж|рюкзак/i;
 const SMALL_BAG = /клатч|міні|маленьк|невелик|компактн|сумочк[аиу]? через плече/i;
 
@@ -18,7 +17,7 @@ const keepSome = (offers: JuniorOffer[], fits: (offer: JuniorOffer) => boolean):
 
 /** A shopper for a party and a suede clutch for a laptop were both suggested (rehearsal, 2026-12-29). */
 function isWrongKind(offer: JuniorOffer, clientText: string): boolean {
-  if (LAPTOP.test(clientText)) return SMALL_BAG.test(offer.text);
+  if (readFitNeed(clientText)) return SMALL_BAG.test(offer.text);
   return isFestive(clientText) && !BIG_BAG.test(clientText) && BIG_BAG.test(offer.text);
 }
 

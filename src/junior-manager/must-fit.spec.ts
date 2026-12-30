@@ -23,6 +23,33 @@ describe('readFitNeed', () => {
   });
 });
 
+describe('a roomy bag', () => {
+  const ROOMY = { long: 32, short: 21, isRoomy: true };
+
+  it('is remembered when she only asks for more (2026-12-30)', () => {
+    expect(readFitNeed('покажіть ще / містка / що є в чорному?')).toEqual(ROOMY);
+    expect(['велику сумку', 'нужна большая', 'вместительная', 'щось побільше'].map(readFitNeed)).toEqual([ROOMY, ROOMY, ROOMY, ROOMY]);
+  });
+
+  it('is forgotten after a word about a smaller one, and gives way to А4', () => {
+    expect(readFitNeed('покажіть ще / а менша є? / містка')).toBeNull();
+    expect(readFitNeed('не велика, білий колір')).toBeNull();
+    expect(readFitNeed('містка / щоб папка А4 влізла')).toEqual({ long: 32, short: 23 });
+  });
+
+  it('is not read from thanks, a discount or «more photos»', () => {
+    expect(['велика дяка', 'чи велика знижка?', 'більше фото можна?', 'большое спасибо'].map(readFitNeed)).toEqual([null, null, null, null]);
+  });
+
+  it('goes by the measures, and by the look only when there are none', () => {
+    expect(fitsIn(bag('ширина 37 см, висота 21 см'), ROOMY)).toBe(true);
+    expect(fitsIn(BARREL, ROOMY)).toBe(false);
+    expect(fitsIn({ ...bag(null), names: ["HIMAWARI рюкзак-сумка об'ємн"] }, ROOMY)).toBe(true);
+    expect(fitsIn({ ...bag(null), names: ['BALINA клатч довгий велик'] }, ROOMY)).toBe(false);
+    expect(fitsIn(bag(null), ROOMY)).toBe(false);
+  });
+});
+
 describe('fitsIn', () => {
   it('goes by the measures: a barrel bag 25 cm wide is not for a laptop (2026-12-29)', () => {
     const need = { long: 37, short: 25, inches: 15.6 };
