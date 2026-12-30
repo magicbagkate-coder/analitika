@@ -1,5 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
+import type { BagKind } from '../junior-manager/bag-kind';
 import type { MarkdownWish } from '../junior-manager/markdown-wish';
 import type { JuniorOffer } from './junior-offers';
 
@@ -17,7 +18,7 @@ const HANDOFFS: JuniorHandoff[] = ['none', 'order', 'manager'];
 export type OrderPayment = 'full' | 'on-delivery';
 /** The sides in cm a bag must have for what she carries; `inches` of her laptop when it is one. */
 export type FitNeed = { long: number; short: number; inches?: number; /** She said only «містка»: a bag without a known size counts when its name or look says it is big. */ isRoomy?: boolean; /** She asked for a small one: the sides are the largest allowed. */ isSmall?: boolean };
-export type JuniorReply = { text: string; offers?: JuniorOffer[]; /** Set by the code: she needs a bag for a party. */ isFestive?: boolean; /** Set by the code: she wants to wear it on the shoulder, the photo must show the strap. */ onShoulder?: boolean; /** Set by the code: she asks about the size, the open bag is shown with the answer. */ showInside?: boolean; /** Set by the code: what the suggested bags must hold. */ mustFit?: FitNeed; /** Set by the code: whether a marked-down bag may be suggested. */ markdown?: MarkdownWish; question?: string; modelKey: string; photosArticle: string; photoNumbers: number[]; sendOrderForm: boolean; payment?: OrderPayment; handoff: JuniorHandoff; handoffReason: string };
+export type JuniorReply = { text: string; offers?: JuniorOffer[]; /** Set by the code: she needs a bag for a party. */ isFestive?: boolean; /** Set by the code: she wants to wear it on the shoulder, the photo must show the strap. */ onShoulder?: boolean; /** Set by the code: she asks about the size, the open bag is shown with the answer. */ showInside?: boolean; /** Set by the code: what the suggested bags must hold. */ mustFit?: FitNeed; /** Set by the code: whether a marked-down bag may be suggested. */ markdown?: MarkdownWish; /** Set by the code: a backpack or a bag, by her latest word. */ kind?: BagKind | null; /** Set by the code: she named several colours or asks about colours. */ comparesColours?: boolean; question?: string; modelKey: string; photosArticle: string; photoNumbers: number[]; sendOrderForm: boolean; payment?: OrderPayment; handoff: JuniorHandoff; handoffReason: string };
 export type ReplyInput = { text?: unknown; offers?: unknown; question?: unknown; modelKey?: unknown; photosArticle?: unknown; photoNumbers?: unknown; sendOrderForm?: unknown; handoff?: unknown; handoffReason?: unknown };
 
 /** What one turn tells the model about the conversation; the same words whichever model writes the reply (2026-12-14). */

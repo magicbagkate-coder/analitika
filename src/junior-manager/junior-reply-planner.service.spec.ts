@@ -3,6 +3,7 @@ import type { Product } from './shop-data.types';
 import type { ShopKnowledgeService } from './shop-knowledge.service';
 
 import { JuniorReplyPlannerService } from './junior-reply-planner.service';
+import { planOffers } from './plan-offers';
 
 const PRODUCTS: Product[] = [
   { key: 'C1157H', title: '', names: ['BALINA шопер чорний шкіра C1157H BLACK'], price: 3600, size: null, colours: [{ variant: 'C1157H BLACK', available: 2, price: 3600 }, { variant: 'C1157H COFFEE', available: 1, price: 3600 }], photoIds: ['c1', 'c2', 'c3'], photoTags: [{ colour: 'COFFEE', view: 'front' }, { colour: 'BLACK', view: 'on_model' }, { colour: 'BLACK', view: 'front' }] },
@@ -149,5 +150,20 @@ describe('JuniorReplyPlannerService', () => {
     expect(photosFor('last')).toEqual(['url/m1', 'url/f1']);
     expect(photosFor('none')).toEqual(['url/m1']);
     expect(photosFor('any')).toEqual(['url/f1', 'url/m1']);
+  });
+
+  it('sends no shopper called a backpack and no model twice (owner, 2026-12-30)', () => {
+    const colours = [{ variant: 'S1 BLACK', available: 1 }, { variant: 'S1 COFFEE', available: 1 }];
+    const tags = [{ colour: 'BLACK', view: 'front' }, { colour: 'COFFEE', view: 'front' }];
+    const shopper: Product = { ...PRODUCTS[1], key: 'S1', names: ['BALINA шоппер шкіра'], colours, photoIds: ['s1', 's2'], photoTags: tags };
+    const backpack: Product = { ...shopper, key: 'R1', names: ['BALINA рюкзак шкіра'], photoIds: ['r1', 'r2'] };
+    const planned = planOffers({
+      offers: [{ text: 'Шкіряний рюкзак', article: 'S1', colour: 'BLACK' }, { text: 'Рюкзак з клапаном', article: 'R1', colour: 'BLACK' }, { text: 'Рюкзак з клапаном', article: 'R1', colour: 'COFFEE' }],
+      kind: 'backpack',
+      findProduct: (key) => [shopper, backpack].find((product) => product.key === key) ?? null,
+      isSent: () => false,
+    });
+
+    expect(planned.map((offer) => `${offer.product.key} ${offer.photoNumber}`)).toEqual(['R1 1']);
   });
 });

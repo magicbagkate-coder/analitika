@@ -92,4 +92,13 @@ describe('describeCapacity', () => {
     expect(describeCapacity(bag('ширина 32 см, висота 23 см'))).toContain('документи А4; ноутбук — НІ');
     expect(describeCapacity(bag(null))).toBe('');
   });
+
+  it('is measured by its own sides when it is a backpack (owner, 2026-12-30)', () => {
+    const ROOMY = { long: 32, short: 21, isRoomy: true };
+    const backpack = { ...bag('ширина 27 см, висота 31 см, глибина 15 см'), names: ['BALINA рюкзак чорний шкіра 18337'] };
+    expect(fitsIn(backpack, ROOMY)).toBe(true);
+    expect(fitsIn({ ...backpack, size: 'ширина 19 см, висота 23 см, глибина 10 см' }, ROOMY)).toBe(false);
+    expect(fitsIn({ ...backpack, size: null }, ROOMY)).toBe(true);
+    expect(fitsIn(bag('ширина 27 см, висота 31 см, глибина 15 см'), ROOMY)).toBe(false);
+  });
 });

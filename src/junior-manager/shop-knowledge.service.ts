@@ -14,6 +14,7 @@ import { isWebPhoto, mergePhotoIndexes, webPhotoUrl, type PhotoIndexFile } from 
 import { DiscountSheetService } from './discount-sheet.service';
 import { matchDiscountSheet } from './match-discount-sheet';
 import { OneCStockService } from './onec-stock.service';
+import { sayOneTexture } from './one-texture';
 import { sayRealLeather } from './real-leather';
 import { ReservedStockService } from './reserved-stock.service';
 
@@ -131,7 +132,7 @@ export class ShopKnowledgeService {
     const looks = this.readJson<{ [model: string]: string }>(join(stockDir, 'model_descriptions.json')) ?? {};
     const features = this.readJson<{ [model: string]: string }>(join(stockDir, 'model_features.json')) ?? {};
     products.forEach((product) => {
-      product.look = looks[product.key] && sayRealLeather({ text: looks[product.key], names: product.names });
+      product.look = looks[product.key] && sayOneTexture(sayRealLeather({ text: looks[product.key], names: product.names }));
       product.features = features[product.key];
     });
     return products;

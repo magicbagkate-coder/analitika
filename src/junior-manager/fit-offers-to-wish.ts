@@ -1,6 +1,7 @@
 import type { JuniorOffer } from '../claude/junior-offers';
 import type { JuniorReply } from '../claude/junior-reply-shared';
 
+import { readBagKind } from './bag-kind';
 import { readMarkdownWish } from './markdown-wish';
 import { readFitNeed } from './must-fit';
 import { isFestive } from './occasion';
@@ -8,7 +9,7 @@ import { latestColours, ownColours } from './offer-colour';
 import { wantsOnShoulder } from './shoulder-wish';
 
 const BACKPACK = /рюкзак/i;
-const BAG = /сум(к|оч)|клатч|шоп+ер|крос+бод/i;
+const ASKS_COLOURS = /(?:як|інш|какие|други)[а-яіїєґ]*\s+(?:є\s+|есть\s+)?кол[іь]?[оь]?р|цвет[аоы]/i;
 const BIG_BAG = /шоп+ер|тоут|саквояж|рюкзак/i;
 const SMALL_BAG = /клатч|міні|маленьк|невелик|компактн|сумочк[аиу]? через плече/i;
 
@@ -45,9 +46,9 @@ export function fitOffersToWish(params: { reply: JuniorReply; clientText: string
     return own.length === 0 || wanted.length === 0 || own.some((colour) => wanted.includes(colour));
   };
   const ofColour = keepSome(offers, isWantedColour);
-  const wantsBag = BAG.test(clientText) && !BACKPACK.test(clientText);
-  const wantsBackpack = BACKPACK.test(clientText) && !BAG.test(clientText);
-  const ofKind = wantsBag || wantsBackpack ? keepSome(ofColour, (offer) => BACKPACK.test(offer.text) === wantsBackpack) : ofColour;
+  const kind = readBagKind(clientText);
+  const ofKind = kind === null ? ofColour : keepSome(ofColour, (offer) => BACKPACK.test(offer.text) === (kind === 'backpack'));
+  const comparesColours = wanted.length > 1 || ASKS_COLOURS.test(clientText.split(' / ')[0]);
   const fitting = keepSome(ofKind, (offer) => !isWrongKind(offer, clientText));
-  return { ...reply, isFestive: isFestive(clientText), onShoulder: wantsOnShoulder(clientText), mustFit: readFitNeed(clientText) ?? undefined, markdown: readMarkdownWish(clientText), offers: wanted.length > 1 ? mixColours(fitting) : fitting };
+  return { ...reply, isFestive: isFestive(clientText), onShoulder: wantsOnShoulder(clientText), mustFit: readFitNeed(clientText) ?? undefined, markdown: readMarkdownWish(clientText), kind, comparesColours, offers: wanted.length > 1 ? mixColours(fitting) : fitting };
 }

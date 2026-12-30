@@ -4,6 +4,7 @@ import type { JuniorReply } from '../claude/junior-reply-shared';
 import type { OutgoingPart } from './junior-manager-sender.service';
 import type { Product } from './shop-data.types';
 
+import { isBackpack } from './bag-kind';
 import { dropUnfoundedDetails } from './drop-unfounded-details';
 import { formatProductCard } from './format-product-card';
 import { GREETING_TEXT, MAX_PHOTOS_PER_REPLY, ORDER_ACK_TEXT, VIDEO_CARD_URL } from './junior-manager.constants';
@@ -24,10 +25,12 @@ export type PlannedReply = { parts: OutgoingPart[]; reply: JuniorReply };
 
 const OFFERS_CLOSING = 'Яка Вам ближче? 🌸';
 const ONE_OFFER_CLOSING = 'Як Вам ця сумочка? 🌸';
+const BACKPACKS_CLOSING = 'Який Вам ближче? 🌸';
+const ONE_BACKPACK_CLOSING = 'Як Вам цей рюкзак? 🌸';
 /** «Підібрала три варіанти» is wrong once the code has left two of them. */
 const COUNT = /(^|[^а-яіїєґ])(дв[аіо]|обидв[аі]|три|трьох|чотири|п['’]ять)(?![а-яіїєґ])/i;
 /** «Може, хтось із цих трьох ближче?» is no way to speak of bags (rehearsal, 2026-12-30). */
-const UNCOUNTED = /хтось|хто з|цих (?:двох|трьох)/i;
+const UNCOUNTED = /хтось|хто з|(?:цих|із|з) (?:двох|трьох|чотирьох|п['’]яти)/i;
 /** «Шоколадних у нас кілька гарних. Ось кілька варіантів» (owner, 2026-12-28). */
 const CLUMSY = /кілька[^]*кілька|кілька гарних(?!\s+[а-яіїєґ])/i;
 const MAX_INTRO = 70;
@@ -100,7 +103,7 @@ export class JuniorReplyPlannerService {
   /** The bag, its photo, the next bag, its photo, and one question at the end (owner, 2026-12-28). */
   private planSuggestions(params: PlanParams): PlannedReply {
     const { chatId } = params;
-    const offers = planOffers({ offers: params.reply.offers ?? [], wornFirst: params.reply.isFestive === true, onShoulder: params.reply.onShoulder, mustFit: params.reply.mustFit, markdown: params.reply.markdown, findProduct: (key) => this.knowledge.findProduct(key), isSent: (photo) => this.isSent(chatId, photo) });
+    const offers = planOffers({ offers: params.reply.offers ?? [], wornFirst: params.reply.isFestive === true, onShoulder: params.reply.onShoulder, mustFit: params.reply.mustFit, markdown: params.reply.markdown, kind: params.reply.kind, comparesColours: params.reply.comparesColours, findProduct: (key) => this.knowledge.findProduct(key), isSent: (photo) => this.isSent(chatId, photo) });
     const chosen = { ...params.reply, modelKey: '', photosArticle: '', photoNumbers: [] };
     if (offers.length === 0) {
       this.logger.warn(`Alina suggested bags that are not in stock or not known in chat ${chatId}: ${(params.reply.offers ?? []).map((offer) => `${offer.article} ${offer.colour}`).join(', ')}`);
@@ -114,7 +117,8 @@ export class JuniorReplyPlannerService {
     const intro: OutgoingPart[] = introText.length > 0 ? [{ text: introText }] : [];
     // Her question once named a bag that had been dropped («…чи багет?», 2026-12-28): then the neutral one goes out.
     const allShown = offers.length === (params.reply.offers ?? []).length;
-    const neutral = offers.length === 1 ? ONE_OFFER_CLOSING : OFFERS_CLOSING;
+    const [oneClosing, manyClosing] = offers.every((offer) => isBackpack(offer.product)) ? [ONE_BACKPACK_CLOSING, BACKPACKS_CLOSING] : [ONE_OFFER_CLOSING, OFFERS_CLOSING];
+    const neutral = offers.length === 1 ? oneClosing : manyClosing;
     const closing = allShown && reply.question && !UNCOUNTED.test(reply.question) ? reply.question : neutral;
     return { reply, parts: [...intro, ...bags, { text: closing }] };
   }

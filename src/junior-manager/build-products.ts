@@ -62,6 +62,13 @@ function fullPriceOf(params: { variant: string; price?: number; regular?: number
   return params.price !== undefined && params.regular !== undefined && params.regular > params.price ? params.regular : undefined;
 }
 
+/** Whether the first `length` characters (spaces aside) end inside a word: "18297 C|OFFEE", but not "C1035 F| BLACK". */
+function cutsWord(label: string, length: number): boolean {
+  const rest = label.replace(new RegExp(`^(?:\\S\\s*?){${length}}`), '');
+  const last = label.charAt(label.length - rest.length - 1);
+  return /[A-Z]/.test(last) && /^[A-Z]{2}/.test(rest);
+}
+
 /**
  * The longest key a stock variant (or a size article) starts with. "1245-05" must not fall under "124": a key ending in
  * a digit may not be followed by another digit, unless the whole model equals the key.
@@ -78,6 +85,8 @@ export function findProductKey(params: { label: string; model?: string; keys: st
     if (!/[0-9]/.test(short)) return false;
     // "1881-15" belongs to "1881": the key ends right where the label has a separator.
     if (spaced(params.label).startsWith(`${spaced(key)} `)) return true;
+    // «18297 COFFEE» is not the suede "18297-C": the chocolate backpack was left without its photos (2026-12-30).
+    if (/[0-9]/.test(short) && cutsWord(spaced(params.label), short.length)) return false;
     const splitsNumber = /[0-9]/.test(short.charAt(short.length - 1)) && /[0-9]/.test(label.charAt(short.length));
     return !splitsNumber;
   };

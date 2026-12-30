@@ -1,8 +1,10 @@
 import type { JuniorOffer } from '../claude/junior-offers';
 import type { FitNeed, JuniorReply } from '../claude/junior-reply-shared';
+import type { BagKind } from './bag-kind';
 import type { MarkdownWish } from './markdown-wish';
 import type { Product } from './shop-data.types';
 
+import { isMiscalled, isOfKind } from './bag-kind';
 import { dropPlaceholders } from './drop-placeholders';
 import { dropUnfoundedDetails } from './drop-unfounded-details';
 import { isMarkedDown } from './markdown-price';
@@ -10,6 +12,7 @@ import { fitsIn } from './must-fit';
 import { findOfferColour } from './offer-colour';
 import { correctOfferPrice } from './offer-price';
 import { colourWord, photosOfColour } from './photo-menu';
+import { sayOneTexture } from './one-texture';
 import { sayRealLeather } from './real-leather';
 import { putStrapFirst, showsStrap } from './shoulder-wish';
 
@@ -18,7 +21,7 @@ export type PlannedOffer = { text: string; product: Product; photoNumber: number
 
 type CheckedOffer = PlannedOffer & { wasShown: boolean; isMarkedDown: boolean };
 
-type PlanParams = { offers: JuniorOffer[]; wornFirst?: boolean; onShoulder?: boolean; mustFit?: FitNeed; markdown?: MarkdownWish; findProduct: (key: string) => Product | null; isSent: (photo: string) => boolean };
+type PlanParams = { offers: JuniorOffer[]; wornFirst?: boolean; onShoulder?: boolean; mustFit?: FitNeed; markdown?: MarkdownWish; kind?: BagKind | null; /** She compares colours: one model may go out in two of them. */ comparesColours?: boolean; findProduct: (key: string) => Product | null; isSent: (photo: string) => boolean };
 
 const EMPTY_REPLY: JuniorReply = { text: '', modelKey: '', photosArticle: '', photoNumbers: [], sendOrderForm: false, handoff: 'none', handoffReason: '' };
 
@@ -35,10 +38,11 @@ function putWornFirst(product: Product, numbers: number[]): number[] {
   return [...numbers.filter(isWorn), ...numbers.filter((number) => !isWorn(number))];
 }
 
-function planOffer(params: { wornFirst?: boolean; onShoulder?: boolean; mustFit?: FitNeed; offer: JuniorOffer; findProduct: PlanParams['findProduct']; isSent: PlanParams['isSent'] }): CheckedOffer | null {
+function planOffer(params: { kind?: BagKind | null; wornFirst?: boolean; onShoulder?: boolean; mustFit?: FitNeed; offer: JuniorOffer; findProduct: PlanParams['findProduct']; isSent: PlanParams['isSent'] }): CheckedOffer | null {
   const product = params.findProduct(params.offer.article);
   const colour = product ? findOfferColour({ product, wanted: params.offer.colour, text: params.offer.text }) : undefined;
   if (!product || !colour) return null;
+  if (!isOfKind(product, params.kind ?? null) || isMiscalled(product, params.offer.text)) return null;
   if (params.mustFit && !fitsIn(product, params.mustFit)) return null;
   const clean = dropPlaceholders({ ...EMPTY_REPLY, text: params.offer.text });
   if (clean.handoff !== 'none') return null;
@@ -46,7 +50,7 @@ function planOffer(params: { wornFirst?: boolean; onShoulder?: boolean; mustFit?
   const worn = params.wornFirst ? putWornFirst(product, found) : found;
   const photos = params.onShoulder ? putStrapFirst(product, worn) : worn;
   const photoNumber = photos.find((number) => !params.isSent(photoMark(product, number))) ?? null;
-  return { isMarkedDown: isMarkedDown(colour.variant), text: correctOfferPrice({ text: dropUnfoundedDetails({ text: sayRealLeather({ text: clean.text, names: product.names }), product }), product, colour }), product, photoNumber, wasShown: photos.some((number) => params.isSent(photoMark(product, number))) };
+  return { isMarkedDown: isMarkedDown(colour.variant), text: correctOfferPrice({ text: dropUnfoundedDetails({ text: sayOneTexture(sayRealLeather({ text: clean.text, names: product.names })), product }), product, colour }), product, photoNumber, wasShown: photos.some((number) => params.isSent(photoMark(product, number))) };
 }
 
 /** The lower, the sooner it is shown: a full-price bag, its strap seen when she asks for one, and from the front (owner's test, 2026-12-30). */
@@ -69,6 +73,8 @@ export function planOffers(params: PlanParams): PlannedOffer[] {
   // «А є ще?» once brought back a bag she had just seen (rehearsal, 2026-12-29).
   const fresh = withPhoto.filter((offer) => !offer.wasShown);
   const best = [fresh, withPhoto, unique].find((list) => list.length > 0) ?? [];
-  const ordered = [...best].sort((first, second) => weakness(first, params) - weakness(second, params));
+  const sorted = [...best].sort((first, second) => weakness(first, params) - weakness(second, params));
+  // One shopper in two colours was all the choice she got (owner's test, 2026-12-30).
+  const ordered = params.comparesColours ? sorted : sorted.filter((offer, index) => sorted.findIndex((other) => other.product.key === offer.product.key) === index);
   return ordered.slice(0, MAX_SHOWN).map(({ text, product, photoNumber }) => ({ text, product, photoNumber }));
 }

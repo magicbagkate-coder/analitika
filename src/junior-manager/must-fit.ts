@@ -11,6 +11,7 @@ const UNCLEAR = /клатч|дуже (?:велик|маленьк)|очень (?
 const ROOMY = /містк|вместительн|вмістк|простор|об['’]?[єе]мн|побільше|побольше|більш(?:а|у|ий|ої)(?![а-яіїєґ])|больш(?:ая|ую|ой)(?![а-яіїєґ])|велик(?:а|у|ий|ої|ого|і)(?![а-яіїєґ])(?!\s+(?:подяк|дяк|знижк|різниц|вибір))/i;
 const LOOKS_ROOMY = /об['’]?[єе]мн|велик[а-яіїєґ]* (?:дорожн|сумка|шоп)|містк|шоп+ер|тоут|саквояж|дорожн/i;
 const LOOKS_SMALL = /клатч|гаман|портмоне|бананк|невелик|компактн/i;
+const SMALL_BACKPACK_LOOK = /міні|невелик|компактн|маленьк|менш/i;
 const INCHES = /(1[0-8](?:[.,]\d)?)\s*(?:["″”]|''|дюйм|inch)/i;
 /** «15.6» answers «На скільки дюймів у Вас ноутбук?»; «15 см» and «1500 грн» do not. */
 const BARE_INCHES = /(?<![\d.,/])(1[1-8](?:[.,]\d)?)(?![\d/]|[.,]\d|\s*(?:см|грн|тис|:|×|x))/i;
@@ -31,6 +32,10 @@ const ROOMY_SIDES: FitNeed = { long: 32, short: 21, isRoomy: true };
 const SMALL_SIDES: FitNeed = { long: 30, short: 23, isSmall: true };
 /** A small city backpack is taller than a small bag. */
 const SMALL_BACKPACK: FitNeed = { long: 33, short: 28, isSmall: true };
+/** By the measures of a bag not one leather backpack was roomy, and a shopper went out as a backpack (owner's test, 2026-12-30). */
+const ROOMY_BACKPACK = { long: 30, short: 25 };
+
+const isBackpackName = (product: Product): boolean => /рюкзак/i.test(product.names.join(' '));
 
 export const wantsLaptop = (text: string): boolean => LAPTOP.test(text);
 
@@ -58,6 +63,7 @@ export function readFitNeed(clientText: string): FitNeed | null {
 
 function looksRoomy(product: Product): boolean {
   const described = [...product.names, product.look ?? ''].join(' ');
+  if (isBackpackName(product)) return !SMALL_BACKPACK_LOOK.test(described);
   return LOOKS_ROOMY.test(described) && !LOOKS_SMALL.test(described);
 }
 
@@ -70,7 +76,7 @@ function isSmallBag(product: Product): boolean {
   const described = [...product.names, product.look ?? ''].join(' ');
   const sides = readSides(product);
   if (sides === null) return LOOKS_SMALL.test(described) && !LOOKS_ROOMY.test(described);
-  const largest = /рюкзак/i.test(product.names.join(' ')) ? SMALL_BACKPACK : SMALL_SIDES;
+  const largest = isBackpackName(product) ? SMALL_BACKPACK : SMALL_SIDES;
   return sides[0] <= largest.long && sides[1] <= largest.short;
 }
 
@@ -83,7 +89,8 @@ export function fitsIn(product: Product, need: FitNeed): boolean {
   if (Math.floor(need.inches ?? Infinity) <= promisedInches(product)) return true;
   const sides = readSides(product);
   if (sides === null) return need.isRoomy === true && looksRoomy(product);
-  return sides[0] >= need.long && sides[1] >= need.short;
+  const least = need.isRoomy && isBackpackName(product) ? ROOMY_BACKPACK : need;
+  return sides[0] >= least.long && sides[1] >= least.short;
 }
 
 /** A line of the model's card, so that Alina answers «чи вміститься ноутбук?» by the measures and not by the look. */

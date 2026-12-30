@@ -18,6 +18,6 @@ export function describeUnusableOffers(params: CheckParams): string | null {
   if (offers.length === 0 || offers.some((offer) => isNew(offer.article))) return null;
   const fitting = lookup({ query: offers.map((offer) => offer.text).join(' '), mustFit: true }).split('\n\n').filter((card) => !keysOf(card).some((key) => shown.includes(key)));
   if (fitting.length === 0) return null;
-  const why = 'їх немає в наявності, вони не того розміру, який просить клієнтка, або вона їх щойно бачила';
+  const why = 'їх немає в наявності, вони не того виду (рюкзак чи сумка) або розміру, який просить клієнтка, або вона їх щойно бачила';
   return `ПОМИЛКА, клієнтці нічого не надіслано: ${offers.map((offer) => offer.article).join(', ')} — ${why}. Дай ще раз send_reply з offers лише з цих моделей (або знайди інші через search_products):\n\n${fitting.join('\n\n')}`;
 }

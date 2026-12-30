@@ -71,4 +71,14 @@ describe('searchProducts', () => {
     expect(find('а без уцінок немає?')).toEqual(['B1']);
     expect(find('а зі знижкою є?')).toEqual(['A1', 'B1']);
   });
+
+  it('gives backpacks only to a client who wants one, leather before textile (2026-12-30)', () => {
+    const goods = [
+      product({ key: 'C1157H', names: ['BALINA шоппер високий чорний шкіра'], price: 3600 }),
+      product({ key: 'YX', names: ['BALINA рюкзак чорний великий текстиль+ шкіра'], price: 2800 }),
+      product({ key: '18337', names: ['BALINA рюкзак клапан чорний шкіра'], price: 3500 }),
+    ];
+
+    expect(searchProducts({ products: goods, query: 'рюкзак чорний великий шкіра', wish: 'колір будь який / рюкзак, бажано шкіра' }).map((item) => item.key)).toEqual(['18337', 'YX']);
+  });
 });

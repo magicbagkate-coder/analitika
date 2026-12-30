@@ -17,4 +17,9 @@ describe('describeKnownFacts', () => {
   it('is empty when there is nothing to remember', () => {
     expect(describeKnownFacts({ client: 'Вітаю', shop: [], hasPhoto: false })).toBe('');
   });
+
+  it('says what she looks for now and that she has changed her mind (2026-12-30)', () => {
+    expect(describeKnownFacts({ client: 'побільше / Вітаю, рюкзак цікавить', shop: [], hasPhoto: false })).toContain('РЮКЗАК, не сумку');
+    expect(describeKnownFacts({ client: 'а сумка така є? / Вітаю, рюкзак цікавить', shop: [], hasPhoto: false })).toContain('СУМКУ, не рюкзак. Щойно передумала');
+  });
 });

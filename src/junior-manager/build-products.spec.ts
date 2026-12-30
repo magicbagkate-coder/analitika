@@ -16,6 +16,10 @@ describe('findProductKey', () => {
   it('matches across spaces and dashes (stock "C1035 F BLACK" to photo key "C1035F")', () => {
     expect(findProductKey({ label: 'C1035 F BLACK', model: 'C1035', keys: ['C1035F', 'C1035'] })).toBe('C1035F');
   });
+
+  it('does not take "18297 COFFEE" for the suede "18297-C" (2026-12-30)', () => {
+    expect(findProductKey({ label: '18297 COFFEE', model: '18297', keys: ['18297', '18297-C'] })).toBe('18297');
+  });
 });
 
 describe('buildProducts', () => {

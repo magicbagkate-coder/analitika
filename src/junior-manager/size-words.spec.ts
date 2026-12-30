@@ -41,6 +41,10 @@ describe('wordSizes', () => {
     expect(say('Клатч плаский, ширина 22 см')).toBe('Клатч плаский, ширина 22 см');
   });
 
+  it('says a pair of numbers in words (2026-12-30)', () => {
+    expect(say('Рюкзак з клапаном, 27×31 см 🖤')).toBe('Рюкзак з клапаном, ширина 27 см, висота 31 см 🖤');
+  });
+
   it('keeps a real depth, dates and the suggested bags', () => {
     expect(say('Глибина 12 см, відправка 29/12/2026')).toBe('Глибина 12 см, відправка 29/12/2026');
     expect(wordSizes({ ...REPLY, offers: [{ text: 'Клатч 13/1/22 см', article: '8911', colour: 'BLACK' }] }).offers?.[0].text).toBe('Клатч ширина 22 см, висота 13 см');

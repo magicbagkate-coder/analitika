@@ -11,7 +11,7 @@ describe('askBeforeOffering', () => {
     expect(ask(text).text).not.toContain('колір');
   });
 
-  it.each(['Потрібна сумка під А4', 'нужна большая сумка', 'Є клатчі?'])('asks the colour when only the size is known: %s', (text) => {
+  it.each(['Потрібна сумка під А4', 'нужна большая сумка', 'рюкзак такий побільше', 'Є клатчі?'])('asks the colour when only the size is known: %s', (text) => {
     expect(ask(text)).toMatchObject({ offers: [], text: expect.stringContaining('Який колір розглядаєте') });
   });
 

@@ -1,5 +1,6 @@
 import type { Product } from './shop-data.types';
 
+import { isLeatherBag, isOfKind, readBagKind, wantsLeather } from './bag-kind';
 import { isMarkedDown } from './markdown-price';
 import { readMarkdownWish } from './markdown-wish';
 import { fitsIn, readFitNeed } from './must-fit';
@@ -15,6 +16,8 @@ const WORD_HIT = 1;
 const SHOWABLE_COLOUR = 0.5;
 /** Three bags with flaws were all that a client looking for a brown one saw (owner's test, 2026-12-30). */
 const ONLY_MARKED_DOWN = -0.75;
+/** She asked for leather: textile with leather trim comes after any leather bag. */
+const NOT_LEATHER = -3;
 
 const compact = (text: string): string => text.toUpperCase().replace(/[^0-9A-ZА-ЯІЇЄҐ]/g, '');
 const words = (text: string): string[] => text.toLowerCase().split(/[^0-9a-zа-яіїєґ'’,./]+/i).map((word) => word.replace(/^[,./]+|[,./]+$/g, '')).filter((word) => word.length >= 3);
@@ -57,6 +60,8 @@ export function searchProducts(params: SearchProductsParams): Product[] {
   // Her own latest word comes first: the agent went on searching «велика сумка» after «а менша є?» (rehearsal, 2026-12-30).
   const need = readFitNeed(params.wish ?? '') ?? readFitNeed(params.query);
   const markdown = readMarkdownWish(params.wish ?? '');
+  const kind = readBagKind(params.wish ?? '') ?? readBagKind(params.query);
+  const asksLeather = wantsLeather(params.wish ?? '');
   const products = markdown === 'none' ? params.products.map(withoutMarkedDown) : params.products;
   return products
     .filter((product) => !inStockOnly || product.colours.length > 0)
@@ -64,10 +69,12 @@ export function searchProducts(params: SearchProductsParams): Product[] {
     .filter((product) => params.maxPrice === undefined || product.price === null || product.price <= params.maxPrice)
     .map((product) => ({ product, score: scoreProduct(product, params.query) }))
     .filter((item) => item.score > 0)
+    .filter((item) => (item.score >= ARTICLE_HIT && !params.mustFit) || isOfKind(item.product, kind))
     // A model asked for by its article is shown whatever its size, unless it is about to be suggested.
     .filter((item) => need === null || (item.score >= ARTICLE_HIT && !params.mustFit) || fitsIn(item.product, need))
     .map((item) => (hasShowableColour(item.product, params.query) ? { ...item, score: item.score + SHOWABLE_COLOUR } : item))
     .map((item) => (markdown === 'any' || item.score >= ARTICLE_HIT ? item : { ...item, score: item.score + markdownPenalty(item.product, params.query) }))
+    .map((item) => (asksLeather && !isLeatherBag(item.product) ? { ...item, score: item.score + NOT_LEATHER } : item))
     .sort((first, second) => second.score - first.score)
     .slice(0, params.limit ?? DEFAULT_LIMIT)
     .map((item) => item.product);

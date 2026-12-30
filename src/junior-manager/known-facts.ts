@@ -1,5 +1,6 @@
 import type { ConversationTexts } from './conversation-texts';
 
+import { readBagKind } from './bag-kind';
 import { COLOUR, SIZE } from './leading-question';
 
 type FactKind = { label: string; said: RegExp };
@@ -20,16 +21,25 @@ const QUESTION = /[^.!?\n\p{Extended_Pictographic}\uFE0F]+\?/gu;
 
 const quote = (text: string): string => `«${text.length > MAX_QUOTE ? `${text.slice(0, MAX_QUOTE)}…` : text}»`;
 
+/** After three backpacks «а сумка така є?» was answered about the backpacks (rehearsal, 2026-12-30). */
+function describeKind(messages: string[]): string[] {
+  const kind = readBagKind(messages.join(' / '));
+  if (kind === null) return [];
+  const before = readBagKind(messages.slice(1).join(' / '));
+  const fact = kind === 'backpack' ? '— що шукає зараз: РЮКЗАК, не сумку' : '— що шукає зараз: СУМКУ, не рюкзак';
+  return [before === null || before === kind ? fact : `${fact}. Щойно передумала: знайди нові через search_products і покажи їх в offers, про попередні не пиши`];
+}
+
 /**
  * A note before the talk itself: she named the colour in the first message, and three messages later was asked «чорний чи шоколадний?»
  * — «надо, чтобы она умела быть в контексте» (owner, 2026-12-29). Empty while there is nothing to remember.
  */
 export function describeKnownFacts(said: ConversationTexts): string {
   const messages = said.client.split(' / ').filter((message) => message.length > 0);
-  const facts = FACTS.flatMap(({ label, said: pattern }) => {
+  const facts = [...describeKind(messages), ...FACTS.flatMap(({ label, said: pattern }) => {
     const message = messages.find((text) => pattern.test(text));
     return message ? [`— ${label}: ${quote(message)}`] : [];
-  });
+  })];
   const asked = said.shop.flatMap((text) => text.match(QUESTION) ?? []).map((question) => question.trim()).slice(0, MAX_ASKED);
   const lines = [
     ...(facts.length > 0 ? ['ЩО КЛІЄНТКА ВЖЕ СКАЗАЛА (останнє її слово важливіше за раніше; пам\'ятай це, спирайся на це у відповіді і НЕ перепитуй):', ...facts] : []),
