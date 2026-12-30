@@ -2,7 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 
 import { sameColour } from '../junior-manager/photo-menu';
 
-export type ProductLookup = (params: { query: string; maxPrice?: number }) => string;
+export type ProductLookup = (params: { query: string; maxPrice?: number; /** Also by its article only a bag of the size she asked for. */ mustFit?: boolean }) => string;
 /** A small preview of one catalogue photo with what it shows (colour and view) once it is tagged. */
 /** Where the picture comes from: a small public copy, or the bytes of an arrival photo (those are only for recognition, never sent). */
 export type PhotoSource = { type: 'url'; url: string } | { type: 'base64'; media_type: 'image/jpeg' | 'image/png'; data: string };

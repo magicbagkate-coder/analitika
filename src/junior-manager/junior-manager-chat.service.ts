@@ -109,14 +109,15 @@ export class JuniorManagerChatService implements OnModuleInit {
     const clientImages = await this.clientImages.download(hasPhoto ? turn.clientMessages : earlier.slice(-1));
     const lookup = (params: { query: string; maxPrice?: number }): string => this.lookup(params);
     const previews = (article: string): PhotoPreview[] => buildPhotoPreviews(this.knowledge, article);
-    // One identification per client turn: she asked the strongest model three times in a row once (2026-12-10).
-    // A new photo is always recognised first, by code: left to her, she once described another bag (2026-12-10).
+    // One identification per client turn, and a new photo is always recognised first, by code: she once described another bag (2026-12-10).
     let identified: Promise<Identification> | null = hasPhoto && clientImages.length > 0 ? this.identifier.identify({ question: 'Яку сумку з нашої наявності клієнтка показує на фото?', transcript, clientImages, lookup, previews }) : null;
     const recognition = identified ? await identified : null;
     if (recognition) this.logger.log(`Alina identification in chat ${chat.id}: ${recognition.text.slice(0, 500)}`);
-    // The recognised model goes into the conversation at once: its card (price, size, colours, photo numbers per colour) lets Alina
-    // answer in one step instead of searching and paging photos herself (2026-12-11: 3-5 paid steps per answer). A new photo that is
-    // not recognised clears the old model, so its facts are not carried over to another bag.
+    // The recognised model goes into the conversation at once: its card lets Alina answer in one step (2026-12-11: 3-5 paid steps per
+    // answer). A new photo that is not recognised clears the old model, so its facts are not carried over to another bag.
+    const lastClientText = joinTexts(turn.clientMessages);
+    const picked = hasPhoto ? '' : this.planner.pickShown({ chatId: chat.id, text: lastClientText });
+    if (picked) this.modelByChat.set(chat.id, picked);
     if (recognition?.sure && this.knowledge.findProduct(recognition.modelKey)) this.modelByChat.set(chat.id, recognition.modelKey);
     if (recognition && !recognition.sure) this.modelByChat.delete(chat.id);
     if (recognition) this.unknownPhotoByChat.set(chat.id, recognition.sure ? '' : recognition.text);
@@ -135,7 +136,7 @@ export class JuniorManagerChatService implements OnModuleInit {
       transcript: `${describeKnownFacts(readConversationTexts(messages, clientId))}${transcript}`,
       greetingSent: !greeted,
       knownModel: this.planner.describeModel({ chatId: chat.id, key: this.modelByChat.get(chat.id) ?? '' }),
-      offeredModels: this.planner.describeOffered({ chatId: chat.id, knownKey: this.modelByChat.get(chat.id) ?? '' }),
+      offeredModels: this.planner.describeOffered({ chatId: chat.id, knownKey: this.modelByChat.get(chat.id) ?? '', picked }),
       playbooks: selectPlaybooks({ similar, playbooks: this.knowledge.getData().playbooks }),
       clientImages,
       lookup: (params) => this.lookup({ ...params, wish: readConversationTexts(messages, clientId).client }),
@@ -149,7 +150,6 @@ export class JuniorManagerChatService implements OnModuleInit {
     if (this.newestClientMessageId(await this.readMessages(chat.id), clientId) !== newestClient.id) return 0;
 
     this.answeredAt.set(chat.id, messages[0].id);
-    const lastClientText = joinTexts(turn.clientMessages);
     // Asked in this turn by Alina herself, the recognition may have found the bag as well: without this its card was dropped as made up.
     const foundNow = identified ? await identified : null;
     if (foundNow?.sure && this.knowledge.findProduct(foundNow.modelKey)) this.modelByChat.set(chat.id, foundNow.modelKey);
@@ -231,7 +231,7 @@ export class JuniorManagerChatService implements OnModuleInit {
     return findSimilarReplies({ exchanges: this.knowledge.getData().exchanges, clientText: joinTexts(clientMessages), limit: SIMILAR_REPLIES });
   }
 
-  private lookup(params: { query: string; maxPrice?: number; wish?: string }): string {
+  private lookup(params: { query: string; maxPrice?: number; mustFit?: boolean; wish?: string }): string {
     const found = searchProducts({ products: this.knowledge.getData().products, ...params });
     return found.length === 0 ? 'Нічого не знайдено в наявності.' : found.map(formatProductCard).join('\n\n');
   }

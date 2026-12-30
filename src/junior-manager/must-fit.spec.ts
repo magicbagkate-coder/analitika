@@ -32,8 +32,6 @@ describe('a roomy bag', () => {
   });
 
   it('is forgotten after a word about a smaller one, and gives way to А4', () => {
-    expect(readFitNeed('покажіть ще / а менша є? / містка')).toBeNull();
-    expect(readFitNeed('не велика, білий колір')).toBeNull();
     expect(readFitNeed('містка / щоб папка А4 влізла')).toEqual({ long: 32, short: 23 });
   });
 
@@ -47,6 +45,28 @@ describe('a roomy bag', () => {
     expect(fitsIn({ ...bag(null), names: ["HIMAWARI рюкзак-сумка об'ємн"] }, ROOMY)).toBe(true);
     expect(fitsIn({ ...bag(null), names: ['BALINA клатч довгий велик'] }, ROOMY)).toBe(false);
     expect(fitsIn(bag(null), ROOMY)).toBe(false);
+  });
+});
+
+describe('a small bag', () => {
+  const SMALL = { long: 30, short: 23, isSmall: true };
+
+  it('is remembered after «ще покажіть», in place of the big one (2026-12-30)', () => {
+    expect(readFitNeed('ще покажіть / а менша є? / велику сумку на роботу')).toEqual(SMALL);
+    expect(['невеличка через плече', 'не велика, білий колір', 'компактна', 'ця завелика'].map(readFitNeed)).toEqual([SMALL, SMALL, SMALL, SMALL]);
+  });
+
+  it('is not read from a clutch, a daughter, an unclear word or both sizes at once', () => {
+    expect(['а клатч є?', 'для маленької доньки', 'дуже велика', 'занадто маленька', 'невеличка, але містка'].map(readFitNeed)).toEqual([null, null, null, null, null]);
+    expect(readFitNeed('невелика, але щоб А4 влізло')).toEqual({ long: 32, short: 23 });
+  });
+
+  it('leaves out the wide ones, and allows a taller backpack', () => {
+    expect(fitsIn(BARREL, SMALL)).toBe(true);
+    expect(fitsIn(bag('ширина 35 см, висота 27 см'), SMALL)).toBe(false);
+    expect(fitsIn({ ...bag('ширина 26 см, висота 30,5 см'), names: ['BALINA рюкзак'] }, SMALL)).toBe(true);
+    expect(fitsIn(bag(null), SMALL)).toBe(false);
+    expect(fitsIn({ ...bag(null), look: 'Невелика плечова сумка' }, SMALL)).toBe(true);
   });
 });
 

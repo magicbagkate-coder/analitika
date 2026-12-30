@@ -7,6 +7,7 @@ import type { JuniorReply, ReplyInput } from '../claude/junior-reply-shared';
 import type { MistralMessage, MistralResponse, MistralUsage } from './mistral.types';
 
 import { fetchWithRateLimit } from '../ai-limits/fetch-with-rate-limit';
+import { describeUnusableOffers } from '../claude/check-offers';
 import { runJuniorTool } from '../claude/claude-junior-manager.service';
 import { GOODS_TOOLS } from '../claude/junior-goods-tools';
 import { buildJuniorInstructions, buildPlaybookBlock } from '../claude/junior-manager-prompt';
@@ -51,6 +52,7 @@ export class MistralJuniorManagerService {
     const tools = [...GOODS_TOOLS, ...buildJuniorReplyTools()].map((tool: Anthropic.Tool) => ({ type: 'function', function: { name: tool.name, description: tool.description ?? '', parameters: tool.input_schema } }));
 
     let costUsd = 0;
+    let wasCorrected = false;
     for (let step = 0; step < MAX_STEPS; step += 1) {
       const response = await this.call({ apiKey, body: { model, messages, tools, tool_choice: 'any', max_tokens: 2000 } });
       costUsd += this.estimateCost(response.usage ?? {});
@@ -60,8 +62,16 @@ export class MistralJuniorManagerService {
       calls.forEach((call) => this.logger.log(`Alina tool ${call.function.name}: ${call.function.arguments.slice(0, LOGGED_CHARS)}`));
       const reply = calls.find((call) => call.function.name === REPLY_TOOL);
       if (reply) {
-        this.logger.log(`Alina turn cost ≈ $${costUsd.toFixed(4)} (${step + 1} steps, ${model}, without the recognition)`);
-        return parseJuniorReply(this.parseArguments(reply.function.arguments));
+        const parsed = parseJuniorReply(this.parseArguments(reply.function.arguments));
+        const correction = wasCorrected ? null : describeUnusableOffers({ offers: parsed.offers ?? [], lookup: params.lookup, offeredModels: params.offeredModels });
+        if (!correction) {
+          this.logger.log(`Alina turn cost ≈ $${costUsd.toFixed(4)} (${step + 1} steps, ${model}, without the recognition)`);
+          return parsed;
+        }
+        wasCorrected = true;
+        this.logger.warn('Alina suggested only bags that cannot be shown: asked again');
+        messages.push({ role: 'assistant', content: message.content ?? '', tool_calls: [reply] }, { role: 'tool', tool_call_id: reply.id, name: REPLY_TOOL, content: correction });
+        continue;
       }
       if (calls.length === 0) throw new Error(`Mistral ${model} gave no tool call`);
       messages.push({ role: 'assistant', content: message.content ?? '', tool_calls: calls });

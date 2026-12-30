@@ -50,6 +50,18 @@ describe('JuniorReplyPlannerService', () => {
     expect(planner.offeredKeys('chat')).toEqual([]);
   });
 
+  it('knows which of the bags shown last «друга» is, until the conversation is reset (2026-12-30)', () => {
+    const planner = createPlanner();
+    plan(planner, { ...REPLY, offers: [offer('C1157H'), offer('M1200')] });
+    expect(planner.pickShown({ chatId: 'chat', text: 'друга гарна' })).toBe('M1200');
+    expect(planner.describeOffered({ chatId: 'chat', knownKey: '' })).toContain('перша — C1157H, друга — M1200');
+    const picked = planner.describeOffered({ chatId: 'chat', knownKey: 'M1200', picked: 'M1200' });
+    expect(picked).toContain('це M1200');
+    expect(picked).not.toContain('C1157H');
+    planner.reset('chat');
+    expect(planner.pickShown({ chatId: 'chat', text: 'друга гарна' })).toBe('');
+  });
+
   it('picks the photos itself when the text promises them without numbers', () => {
     const { parts, reply } = plan(createPlanner(), { ...REPLY, text: 'Звісно, надсилаю фото 🌸' }, 'C1157H');
 

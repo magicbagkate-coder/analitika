@@ -20,7 +20,7 @@ function createService(messages: unknown[]) {
     removeTags: jest.fn(async (params: { chat: ChatListItem; tags: string[] }) => ({ ...params.chat, tags: params.chat.tags.filter((tag) => !params.tags.includes(tag)) })),
   };
   const knowledge = { getData: () => ({ golden: [], exchanges: [], playbooks: [], products: [] }), findProduct: () => null };
-  const planner = { reset: jest.fn(), describeModel: () => '', describeOffered: () => '', offeredKeys: () => [], plan: (params: { reply: typeof ANSWER }) => ({ reply: params.reply, parts: [{ text: params.reply.text }] }) };
+  const planner = { reset: jest.fn(), describeModel: () => '', describeOffered: () => '', offeredKeys: () => [], pickShown: () => '', plan: (params: { reply: typeof ANSWER }) => ({ reply: params.reply, parts: [{ text: params.reply.text }] }) };
   const parts = [config, { listMessages: async () => ({ data: messages }) }, knowledge, { replyToClient: async () => ANSWER }, {}, planner, { download: async () => [] }, sender, {}, {}];
   return { service: new JuniorManagerChatService(...(parts as unknown as Dependencies)), sender, planner, sent };
 }

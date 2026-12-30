@@ -44,6 +44,16 @@ describe('searchProducts', () => {
 
     expect(find('сумка шкіра')).toEqual(['C1157H']);
     expect(find('C0835B')).toEqual(['C0835B']);
+    expect(searchProducts({ products: [small, big], query: 'C0835B', wish: 'під ноутбук 15,6', mustFit: true })).toEqual([]);
+  });
+
+  it('goes by her latest word about the size, not by the agent\'s query (2026-12-30)', () => {
+    const sized = (key: string, size: string): Product => ({ ...product({ key, names: ['сумка велика шкіра'], price: 2950 }), size });
+    const products = [sized('A1', 'ширина 25 см, висота 16 см'), sized('B1', 'ширина 38 см, висота 37 см')];
+    const find = (wish: string): string[] => searchProducts({ products, query: 'велика сумка', wish }).map((found) => found.key);
+
+    expect(find('ще покажіть / а менша є? / велику на роботу')).toEqual(['A1']);
+    expect(find('ще покажіть')).toEqual(['B1']);
   });
 
   it('puts a bag with a photo of the colour she named before an equal one without it (2026-12-29)', () => {

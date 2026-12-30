@@ -30,6 +30,17 @@ describe('MistralJuniorManagerService', () => {
     expect(second.messages[3]).toEqual({ role: 'tool', tool_call_id: 'c1', name: 'search_products', content: 'M1103: 3800 грн' });
   });
 
+  it('asks once more when she suggests a bag that does not exist (2026-12-30)', async () => {
+    const reply = (article: string): unknown => ({ id: article, function: { name: 'send_reply', arguments: JSON.stringify({ text: 'Ось 🌸', offers: [{ text: 'Чорна сумочка', article, colour: 'BLACK' }] }) } });
+    fetchMock.mockResolvedValueOnce(answer([reply('X')])).mockResolvedValueOnce(answer([reply('M1103')]));
+    const lookup = ({ query }: { query: string }): string => (/M1103|Чорна/.test(query) ? 'Ключ моделі: M1103' : 'Нічого не знайдено в наявності.');
+
+    const written = await new MistralJuniorManagerService(CONFIG as never).replyToClient({ ...PARAMS, lookup });
+
+    expect(written.offers).toEqual([expect.objectContaining({ article: 'M1103' })]);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string).messages[3].content).toContain('ПОМИЛКА');
+  });
+
   it('throws on an HTTP error so Claude can take the turn', async () => {
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 503 }));
 

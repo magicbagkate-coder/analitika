@@ -30,6 +30,8 @@ export type BuildProductsParams = {
   regularPrices?: { [variant: string]: number };
   /** photo_tags.json: per model and photo number, the colour and the view of each catalogue photo. */
   photoTags?: { [article: string]: { [number: string]: { c: string; v: string; m?: string } } };
+  /** photo_straps.json: by photo id, how surely the bag hangs on the shoulder in it. */
+  strapScores?: { [photoId: string]: number };
 };
 
 /**
@@ -94,10 +96,10 @@ function isSeparateArticle(params: { model: string; key: string; stockModels: Se
 }
 
 /** The tag of one catalogue photo, or null while it is not tagged. */
-function tagOf(params: { tags: BuildProductsParams['photoTags']; article: string; photo: PhotoRef }): PhotoTag | null {
+function tagOf(params: { tags: BuildProductsParams['photoTags']; straps: BuildProductsParams['strapScores']; article: string; photo: PhotoRef }): PhotoTag | null {
   const tag = params.tags?.[params.article]?.[String(params.photo.n)];
   if (!tag) return null;
-  const seen: PhotoTag = { colour: tag.c, view: tag.v, sameModel: tag.m };
+  const seen: PhotoTag = { colour: tag.c, view: tag.v, sameModel: tag.m, strapScore: params.straps?.[params.photo.id] };
   return params.photo.c === undefined ? seen : { ...seen, office: true };
 }
 
@@ -136,7 +138,7 @@ export function buildProducts(params: BuildProductsParams): Product[] {
     if (existing) return existing;
     const catalogPrice = params.catalogPrices[key]?.price;
     const agreed = !params.onecPrices && catalogPrice !== undefined && params.invoicePrices[key] === catalogPrice ? catalogPrice : null;
-    const created: Product = { key, title: '', names: [], price: agreed, size: null, colours: [], photoIds: (params.photos[key] ?? []).map((photo) => photo.id), photoTags: (params.photos[key] ?? []).map((photo) => tagOf({ tags: params.photoTags, article: key, photo })) };
+    const created: Product = { key, title: '', names: [], price: agreed, size: null, colours: [], photoIds: (params.photos[key] ?? []).map((photo) => photo.id), photoTags: (params.photos[key] ?? []).map((photo) => tagOf({ tags: params.photoTags, straps: params.strapScores, article: key, photo })) };
     products.set(key, created);
     return created;
   };

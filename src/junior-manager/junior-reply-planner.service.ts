@@ -5,6 +5,7 @@ import type { OutgoingPart } from './junior-manager-sender.service';
 import type { PlannedOffer } from './plan-offers';
 import type { Product } from './shop-data.types';
 
+import { dropUnfoundedDetails } from './drop-unfounded-details';
 import { formatProductCard } from './format-product-card';
 import { GREETING_TEXT, MAX_PHOTOS_PER_REPLY, ORDER_ACK_TEXT, VIDEO_CARD_URL } from './junior-manager.constants';
 import { neutralPhotoColour, pickInsidePhoto } from './inside-photo';
@@ -12,7 +13,9 @@ import { photosOfNamedColours } from './named-colour-photos';
 import { orderFormText } from './order-form';
 import { callManagerForPhotos, dropPhotoPromise, photosForPromise, promisesPhoto } from './photo-promise';
 import { colourWord, sameColour } from './photo-menu';
+import { describeOrder, describePicked, pickByOrder } from './pick-by-order';
 import { photoMark, planOffers } from './plan-offers';
+import { isSendable } from './sendable-photo';
 import { ShopKnowledgeService } from './shop-knowledge.service';
 import { varyPhotos } from './varied-photos';
 
@@ -29,9 +32,7 @@ const MAX_INTRO = 70;
 const SENTENCE_BREAK = /(?<=[.!?…\p{Extended_Pictographic}])\s+/u;
 const NEUTRAL_INTRO = 'Підібрала для Вас 🌸';
 const NOTHING_TO_OFFER = 'Підберу для Вас гарні варіанти і одразу надішлю фото 🌸';
-const MAX_REMEMBERED_OFFERS = 4;
-/** Several bags in one shot: under «шоколадна» the grey one stood in front (2026-12-28). */
-const GROUP_VIEW = 'group';
+const MAX_REMEMBERED_OFFERS = 6;
 const MORE_PHOTOS = /(більше|ще|інші|додаткові)\s+фото/i;
 const INSIDE_OF_ANOTHER_COLOUR = 'А так виглядає всередині, на фото інший колір 🌸';
 const OTHER_COLOUR_SAID = /інш(ий|ого|ому) кол/i;
@@ -46,6 +47,8 @@ export class JuniorReplyPlannerService {
   private readonly sentPhotos = new Map<string, Set<string>>();
   /** Keys of the bags suggested in each chat, the newest last: «а замшева?» is about one of them. */
   private readonly offered = new Map<string, string[]>();
+  /** The last bags shown, in their order: «друга гарна» was taken for the second card, not for the second bag (rehearsal, 2026-12-30). */
+  private readonly lastShown = new Map<string, string[]>();
 
   constructor(private readonly knowledge: ShopKnowledgeService) {}
 
@@ -53,6 +56,7 @@ export class JuniorReplyPlannerService {
   reset(chatId: string): void {
     this.sentPhotos.delete(chatId);
     this.offered.delete(chatId);
+    this.lastShown.delete(chatId);
   }
 
   offeredKeys(chatId: string): string[] {
@@ -60,9 +64,17 @@ export class JuniorReplyPlannerService {
   }
 
   /** The cards of the suggested bags, without the one whose card is already shown as the known model. */
-  describeOffered(params: { chatId: string; knownKey: string }): string {
+  describeOffered(params: { chatId: string; knownKey: string; picked?: string }): string {
     const { chatId, knownKey } = params;
-    return this.offeredKeys(chatId).filter((key) => key !== knownKey).map((key) => this.describeModel({ chatId, key })).filter((card) => card.length > 0).join('\n\n');
+    // With the cards of the others before her, she answered «друга гарна» about another bag (rehearsal, 2026-12-30).
+    if (params.picked) return describePicked(params.picked);
+    const cards = this.offeredKeys(chatId).filter((key) => key !== knownKey).map((key) => this.describeModel({ chatId, key })).filter((card) => card.length > 0);
+    return [describeOrder(this.lastShown.get(chatId) ?? []), ...cards].filter((part) => part.length > 0).join('\n\n');
+  }
+
+  /** The bag «друга гарна» is about, '' when she names none. */
+  pickShown(params: { chatId: string; text: string }): string {
+    return pickByOrder({ text: params.text, shown: this.lastShown.get(params.chatId) ?? [] });
   }
 
   describeModel(params: { chatId: string; key: string }): string {
@@ -89,7 +101,7 @@ export class JuniorReplyPlannerService {
   /** The bag, its photo, the next bag, its photo, and one question at the end (owner, 2026-12-28). */
   private planSuggestions(params: PlanParams): PlannedReply {
     const { chatId } = params;
-    const offers = planOffers({ offers: params.reply.offers ?? [], wornFirst: params.reply.isFestive === true, mustFit: params.reply.mustFit, findProduct: (key) => this.knowledge.findProduct(key), isSent: (photo) => this.isSent(chatId, photo) });
+    const offers = planOffers({ offers: params.reply.offers ?? [], wornFirst: params.reply.isFestive === true, onShoulder: params.reply.onShoulder, mustFit: params.reply.mustFit, findProduct: (key) => this.knowledge.findProduct(key), isSent: (photo) => this.isSent(chatId, photo) });
     const chosen = { ...params.reply, modelKey: '', photosArticle: '', photoNumbers: [] };
     if (offers.length === 0) {
       this.logger.warn(`Alina suggested bags that are not in stock or not known in chat ${chatId}: ${(params.reply.offers ?? []).map((offer) => `${offer.article} ${offer.colour}`).join(', ')}`);
@@ -127,7 +139,7 @@ export class JuniorReplyPlannerService {
     const photos = [...named, ...this.insideParts({ ...params, alreadySending: named.length })];
     const written = photos.length === 0 && promisesPhoto(params.reply.text) ? callManagerForPhotos(params.reply) : params.reply;
     const reply = photos.length > 0 ? this.askAfterPhotos(written) : written;
-    const spoken = neutralPhotoColour({ text: reply.text, meant: this.meantPhotos(params), sent: named.flatMap((part) => ('attachment' in part ? [part.attachment] : [])) });
+    const spoken = neutralPhotoColour({ text: dropUnfoundedDetails({ text: reply.text, product: this.knowledge.findProduct(reply.modelKey || reply.photosArticle || params.modelKey) }), meant: this.meantPhotos(params), sent: named.flatMap((part) => ('attachment' in part ? [part.attachment] : [])) });
     const text: OutgoingPart[] = spoken.length > 0 ? [{ text: spoken }] : [];
     const form: OutgoingPart[] = reply.sendOrderForm ? [{ text: orderFormText(reply.payment) }] : [];
     const ack: OutgoingPart[] = reply.handoff === 'order' ? [{ text: ORDER_ACK_TEXT }] : [];
@@ -154,9 +166,9 @@ export class JuniorReplyPlannerService {
       this.logger.warn(`Junior manager asked for photos of an unknown model "${key}"`);
       return [];
     }
-    const named = reply.photoNumbers.filter((n) => this.isSendable(product, n) && !this.isSent(chatId, photoMark(product, n)) && typeof product.photoIds[n - 1] === 'string').slice(0, MAX_PHOTOS_PER_REPLY);
+    const named = reply.photoNumbers.filter((n) => isSendable(product, n) && !this.isSent(chatId, photoMark(product, n)) && typeof product.photoIds[n - 1] === 'string').slice(0, MAX_PHOTOS_PER_REPLY);
     const isSent = (photo: string): boolean => this.isSent(chatId, photo);
-    const byColour = photosOfNamedColours({ product, reply, isUnsent: (n) => this.isSendable(product, n) && !isSent(photoMark(product, n)) });
+    const byColour = photosOfNamedColours({ product, reply, isUnsent: (n) => isSendable(product, n) && !isSent(photoMark(product, n)) });
     if (byColour && byColour.numbers.length > 0) return this.toAttachments({ chatId, product, numbers: this.fewerBeforeForm(reply, byColour.numbers) });
     const wanted = named.length > 0 ? varyPhotos({ product, numbers: named, wantsMore: MORE_PHOTOS.test(reply.text), isSent }) : [];
     const numbers = this.fewerBeforeForm(reply, wanted.length === 0 && promised ? photosForPromise({ product, isSent }) : wanted);
@@ -217,6 +229,8 @@ export class JuniorReplyPlannerService {
 
   private toAttachments(params: { chatId: string; product: Product; numbers: number[] }): OutgoingPart[] {
     const sent = this.sentPhotos.get(params.chatId) ?? new Set<string>();
+    // Several photos of one bag: «друга» may now be the second colour.
+    if (params.numbers.length > 1) this.lastShown.delete(params.chatId);
     params.numbers.forEach((n) => sent.add(photoMark(params.product, n)));
     this.sentPhotos.set(params.chatId, sent);
     return params.numbers.map((n) => ({ attachment: this.knowledge.photoUrl(params.product.photoIds[n - 1]) }));
@@ -229,20 +243,7 @@ export class JuniorReplyPlannerService {
   private rememberOffers(chatId: string, offers: PlannedOffer[]): void {
     const keys = offers.map((offer) => offer.product.key);
     const earlier = this.offeredKeys(chatId).filter((key) => !keys.includes(key));
+    if (keys.length > 1) this.lastShown.set(chatId, keys);
     this.offered.set(chatId, [...earlier, ...keys].slice(-MAX_REMEMBERED_OFFERS));
-  }
-
-  /**
-   * The code-level guard behind the colour rule (owner, 2026-12-11: a blue bag went out in a list of black/brown): a tagged photo of a
-   * colour we do not sell, or with no bag, is never sent. The inside of the bag (open, detail) may be of another colour, but an open-bag
-   * shot only if the strong model confirmed it is this model (owner, 2026-12-11: «это другая модель»).
-   */
-  private isSendable(product: Product, number: number): boolean {
-    const tag = product.photoTags?.[number - 1];
-    if (!tag) return true;
-    if (tag.view === GROUP_VIEW) return false;
-    if (tag.view === 'open') return tag.sameModel === 'yes';
-    if (tag.view === 'detail') return tag.colour !== 'NONE';
-    return tag.colour !== 'OTHER' && tag.colour !== 'NONE';
   }
 }

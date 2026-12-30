@@ -40,6 +40,10 @@ describe('fitOffersToWish', () => {
     expect(fitOffersToWish({ reply, clientText: 'під ноутбук 14' }).mustFit).toEqual({ long: 34, short: 24, inches: 14 });
   });
 
+  it('keeps a small bag when she asks for a smaller one after a big one (2026-12-30)', () => {
+    expect(fit('а менша є? / велика шоколадна на роботу', ['Шоколадний клатч', 'Шоколадна сумочка'])).toHaveLength(2);
+  });
+
   it('leaves everything when she named no colour or asked for a backpack', () => {
     expect(fit('який є рюкзак?', ['Чорний рюкзак', 'Сірий рюкзак'])).toHaveLength(2);
   });

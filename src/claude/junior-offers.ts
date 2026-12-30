@@ -14,6 +14,8 @@ export const cleanClientText = (text: string): string =>
   softenMissingPhrases(
     text
       .trim()
+      // «Мал 19 см з гладкої шкіри»: a 1С shortening instead of a word (rehearsal, 2026-12-30).
+      .replace(/^мал\.?\s+\d+\s*см(?=\s)/i, 'Маленька сумочка')
       .replace(/«?поцілуйчик[а-яіїєґ]*»?/gi, 'фермуар')
       .replace(/поцілун(?:чик|ок|к)(ом|а)?(?![а-яіїєґ])/gi, (_, ending?: string) => `фермуар${ending ?? ''}`)
       // «Сумка-клапан» is not a word a client knows (owner, 2026-12-28: «как-то не очень грамотно»).
@@ -26,7 +28,7 @@ export const OFFERS_SCHEMA = {
   items: {
     type: 'object',
     properties: {
-      text: { type: 'string', description: 'One or two short, natural sentences in correct Ukrainian about THIS bag only, the way a friendly manager writes, naming its colour and one detail, ending with the price, 20 words at most. Check the grammar ("дві ручки", not "два ручки"). Not a stock line with dashes and commas. Example: "Замшева сумочка шоколадного кольору, закривається на поворотний замочок 🤎 Вартість 2800 грн". Add the size only if she asked about size or what fits. No promise of a photo.' },
+      text: { type: 'string', description: 'One or two short, natural sentences in correct Ukrainian about THIS bag only, the way a friendly manager writes, naming its colour and one detail WRITTEN IN ITS CARD (never guess the clasp, the metal colour or the strap), ending with the price, 20 words at most. Check the grammar ("дві ручки", not "два ручки"). Not a stock line with dashes and commas. Example: "Замшева сумочка шоколадного кольору, закривається на поворотний замочок 🤎 Вартість 2800 грн". Add the size only if she asked about size or what fits. No promise of a photo.' },
       article: { type: 'string', description: 'Model key from search_products.' },
       colour: { type: 'string', description: 'Colour word of the in-stock variant to show, as in the card: "BLACK", "D.APRICOT".' },
     },

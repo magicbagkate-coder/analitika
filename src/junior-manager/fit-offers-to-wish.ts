@@ -4,6 +4,7 @@ import type { JuniorReply } from '../claude/junior-reply-shared';
 import { readFitNeed } from './must-fit';
 import { isFestive } from './occasion';
 import { colourFamilies, ownColours } from './offer-colour';
+import { wantsOnShoulder } from './shoulder-wish';
 
 const BACKPACK = /рюкзак/i;
 const BAG = /сум(к|оч)|клатч|шоп+ер|крос+бод/i;
@@ -17,7 +18,8 @@ const keepSome = (offers: JuniorOffer[], fits: (offer: JuniorOffer) => boolean):
 
 /** A shopper for a party and a suede clutch for a laptop were both suggested (rehearsal, 2026-12-29). */
 function isWrongKind(offer: JuniorOffer, clientText: string): boolean {
-  if (readFitNeed(clientText)) return SMALL_BAG.test(offer.text);
+  const need = readFitNeed(clientText);
+  if (need && !need.isSmall) return SMALL_BAG.test(offer.text);
   return isFestive(clientText) && !BIG_BAG.test(clientText) && BIG_BAG.test(offer.text);
 }
 
@@ -46,5 +48,5 @@ export function fitOffersToWish(params: { reply: JuniorReply; clientText: string
   const wantsBackpack = BACKPACK.test(clientText) && !BAG.test(clientText);
   const ofKind = wantsBag || wantsBackpack ? keepSome(ofColour, (offer) => BACKPACK.test(offer.text) === wantsBackpack) : ofColour;
   const fitting = keepSome(ofKind, (offer) => !isWrongKind(offer, clientText));
-  return { ...reply, isFestive: isFestive(clientText), mustFit: readFitNeed(clientText) ?? undefined, offers: wanted.length > 1 ? mixColours(fitting) : fitting };
+  return { ...reply, isFestive: isFestive(clientText), onShoulder: wantsOnShoulder(clientText), mustFit: readFitNeed(clientText) ?? undefined, offers: wanted.length > 1 ? mixColours(fitting) : fitting };
 }
